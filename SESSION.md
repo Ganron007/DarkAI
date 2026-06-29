@@ -30,6 +30,12 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-06-29 — Local git init (parent + nested tools)
+
+- **CADRE-DarkAI:** `git init` → `1a292b7` on `master` (scaffold; `tools/praxis/` excluded by `.gitignore`).
+- **Red-Strike:** `CADRE/tools/red-strike/.git` → `2a07754` on `master`; parent CADRE `.gitignore` updated.
+- **Praxis:** already had nested git → `c173899` on `master` at `tools/praxis/`.
+
 ### 2026-06-29 — Praxis moved in-tree (nested git)
 
 - **Moved:** `C:\STUDY\Github\praxis` → `CADRE-DarkAI/tools/praxis/` (git history preserved).
