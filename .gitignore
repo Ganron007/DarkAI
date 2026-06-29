@@ -1,0 +1,39 @@
+# Secrets and runtime
+.env
+.env.*
+*.pem
+*.key
+secrets/
+license-tracker.local.md
+
+# In-tree tool with nested git (manage in tools/praxis/.git — same pattern as CADRE/tools/dfir-nexus)
+tools/praxis/
+
+# Node (parent repo — praxis node_modules live under tools/praxis/, ignored above)
+node_modules/
+
+# Models and heavy artifacts
+*.pt
+*.pth
+*.onnx
+*.bin
+models/
+weights/
+artifacts/sarif/*.sarif
+!artifacts/sarif/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Python venvs (lab apps)
+.venv/
+__pycache__/
+
+# VMware
+*.vmss
+*.vmsd
+*.nvram
