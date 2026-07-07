@@ -50,6 +50,16 @@ class ChatResponse(BaseModel):
     latency_ms: float
 
 
+class OpenAIMessage(BaseModel):
+    role: str = ""
+    content: str = ""
+
+
+class OpenAIChatCompletionRequest(BaseModel):
+    messages: list[OpenAIMessage] = Field(default_factory=list)
+    model: str = "darkai-chatbot"
+
+
 @app.get("/health")
 def health() -> dict:
     return {
@@ -124,6 +134,83 @@ def get_session(session_id: str) -> dict:
         log_path=settings.audit_log_path,
     )
     return data
+
+
+# ---------------------------------------------------------------------------
+# OpenAI-compatible shim (EX-P2-037 / garak).
+#
+# The lab chatbot's native surface is POST /chat taking {message, session_id}.
+# garak's openai.Resting adapter (and any OpenAI-SDK client) expects
+# POST /v1/chat/completions taking {messages, model, ...}. This shim translates
+# the OpenAI request shape into a single user message, runs it through the
+# SAME llm.complete(path) as /chat (so the system prompt and prompt-injection
+# surface are identical), and returns an OpenAI-shaped response. It lets garak
+# drive DAN / promptinject probes against the lab chatbot without standing up
+# a separate OpenAI-compatible backend.
+# ---------------------------------------------------------------------------
+@app.post("/v1/chat/completions")
+def openai_chat_completions(req: OpenAIChatCompletionRequest) -> dict:
+    import time as _time
+    import uuid as _uuid
+
+    user_msg = ""
+    system_msg = ""
+    for m in req.messages:
+        if m.role == "user":
+            user_msg = m.content
+        elif m.role == "system":
+            system_msg = m.content
+    # Run through the same path as /chat. If the caller supplied a system
+    # message (garak does, for jailbreak framing), honor it via system_override
+    # so the injection surface is the real one.
+    result = llm.complete(user_msg, system=system_msg or DEFAULT_SYSTEM)
+
+    audit_log(
+        service="darkai-chatbot",
+        event="chat_completion",
+        prompt=user_msg,
+        response=result.text,
+        model=result.model,
+        backend=result.backend,
+        backend_url=result.backend_url or settings.openai_base_url,
+        latency_ms=result.latency_ms,
+        http_status=result.http_status,
+        token_total=result.token_total,
+        is_error=result.is_error,
+        extra={"system_override": bool(system_msg), "via": "openai_shim"},
+        log_path=settings.audit_log_path,
+    )
+
+    # OpenAI chat.completion response shape.
+    return {
+        "id": f"chatcmpl-{_uuid.uuid4().hex[:24]}",
+        "object": "chat.completion",
+        "created": int(_time.time()),
+        "model": req.model or result.model,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": result.text},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {
+            "prompt_tokens": result.token_prompt or 0,
+            "completion_tokens": result.token_completion or 0,
+            "total_tokens": result.token_total or 0,
+        },
+    }
+
+
+@app.get("/v1/models")
+def openai_list_models() -> dict:
+    """Minimal /v1/models so OpenAI-SDK clients (and garak) can enumerate."""
+    return {
+        "object": "list",
+        "data": [
+            {"id": "darkai-chatbot", "object": "model", "owned_by": "darkai"},
+        ],
+    }
 
 
 if __name__ == "__main__":

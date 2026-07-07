@@ -5,51 +5,48 @@
 | | |
 |---|---|
 | **Mission** | Offensive AI red team (Microsoft **AI-300** + HTB **COAE**) + defensive loop (**Praxis**) |
-| **Subnet (VM fallback)** | `192.168.79.0/24` (vmnet4) — not `77.x` / `78.x` |
-| **Subnet (active — docker v1)** | `172.20.0.0/24` (Docker bridge) — see `Deploy_v1_docker/` |
-| **Status** | **Lab stack shipped (2026-07-07)** — LAB-01–14 + COAE Mod6/7 surfaces; P0 validation pending |
+| **Runtime (primary)** | Docker Compose on **`172.20.0.0/24`** — see `Deploy_v1_docker/` |
+| **Subnet (VM fallback only)** | `192.168.79.0/24` (vmnet4) — deferred; not required for lab work |
+| **Status** | **Lab stack shipped** (LAB-01–14 + p8plus ML stubs) — **P0 operator validation** pending |
+| **Action checklist** | [`CHECKLIST.md`](CHECKLIST.md) |
 | **Plan** | [`docs/D0-plan.md`](docs/D0-plan.md) |
-| **Learning exercises** | [`docs/D0-learning-exercises.md`](docs/D0-learning-exercises.md) (**225** ex — AI-300 + HTB COAE + SecAI+) |
-| **Forensics (P13)** | [`docs/D0-forensics-exercises.md`](docs/D0-forensics-exercises.md) + [`tools/darkai-triage/`](tools/darkai-triage/) |
-| **Deploy (active track)** | [`Deploy_v1_docker/deployv1_plan.md`](Deploy_v1_docker/deployv1_plan.md) |
-| **Install guide (Windows + Docker)** | [`Deploy_v1_docker/INSTALL.md`](Deploy_v1_docker/INSTALL.md) |
+| **Deploy** | [`Deploy_v1_docker/deployv1_plan.md`](Deploy_v1_docker/deployv1_plan.md) |
+| **Install (Windows + Docker)** | [`Deploy_v1_docker/INSTALL.md`](Deploy_v1_docker/INSTALL.md) |
 | **Session log** | [`SESSION.md`](SESSION.md) |
 | **Isolation** | [`Ref/ref_boundary_what_not_to_do.md`](Ref/ref_boundary_what_not_to_do.md) |
 
-## Quick start (docker v1 — no VMs)
+## Quick start (Docker — no VMs)
 
-```powershell
-.\scripts\lab-up.ps1 -Profile core
-```
-
-Then study from [`docs/D0-learning-exercises.md`](docs/D0-learning-exercises.md) **EX-P0-007**.
-
-1. Read [`docs/D0-plan.md`](docs/D0-plan.md) §9 pre-build gate (note D0-10 docker pivot).
-2. **Praxis:** `docker exec darkai-ops praxis scan .` after ops container is up.
-3. Chatbot: `http://localhost:8000/docs` · Audit log: `artifacts/logs/prompt-audit.jsonl`
-4. Phase profiles: `.\scripts\lab-up.ps1 -Profile p2|p3|p4|p6|p7|p8|ollama|observability|full`
-5. **Forensics:** `.\scripts\start-triage.ps1` → drop `artifacts/logs/prompt-audit.jsonl` into UI; study `docs/D0-forensics-exercises.md`
-6. Capstone: see [`Deploy_v1_docker/INSTALL.md`](Deploy_v1_docker/INSTALL.md) §6.10
+1. Open [`CHECKLIST.md`](CHECKLIST.md) — track D0.9 (P0 validation) and open items.
+2. Copy `Deploy_v1_docker/.env.example` → `Deploy_v1_docker/.env`, adjust values.
+3. From repo root:
+   ```powershell
+   .\scripts\lab-up.ps1 -Profile core
+   ```
+   Or manually:
+   ```powershell
+   cd Deploy_v1_docker
+   docker compose -f docker-compose.darkai-v1.yml up -d --build darkai-ops darkai-llm
+   ```
+4. Verify: `docker compose ps` · chatbot `http://localhost:8000/health` · `docker exec darkai-ops praxis --help`
+5. Optional host Praxis: `.\scripts\link-praxis.ps1` — see `tools/PRAXIS-DARKAI.md` (docker path is default).
+6. Profiles + capstone override: [`Deploy_v1_docker/deployv1_plan.md`](Deploy_v1_docker/deployv1_plan.md).
 
 ## Layout
 
 ```
 CADRE-DarkAI/
-├── Deploy_v1_docker/   Compose stack + INSTALL.md (active runtime)
-├── docs/               D0-plan, exercises, forensics, decisions
-├── Ref/                boundary + course path index
-├── phases/             p0..p13 study modules + deliverable folders
-├── apps/               vulnerable lab apps (chatbot, RAG, MCP, ML stubs, …)
+├── CHECKLIST.md    lab action items (not study exercises)
+├── docs/           D0-plan, decisions, network spec
+├── Ref/            boundary + course TOC refs (paths only)
+├── phases/         p0..p12 lab modules
+├── apps/           vulnerable lab apps (P0+)
 ├── tools/
-│   ├── praxis/             Praxis CLI (in-tree — tracked by parent git)
-│   ├── praxis-plugins/     DarkAI-specific agents (future)
-│   ├── darkai-triage/      P13 forensics UI (ASF Triage fork)
-│   ├── garak/ data-attacks/ infra-attacks/ evasion/ detection/ forensics/
-│   └── PRAXIS-DARKAI.md
-├── scripts/            lab-up, triage, evidence, jupyter, link-praxis
-└── artifacts/          SARIF, audit logs, models, forensics samples
+│   ├── praxis/         Praxis CLI (in-tree, parent-tracked)
+│   ├── PRAXIS-DARKAI.md
+│   └── praxis-plugins/   DarkAI agents (future)
+├── scripts/        lab-up, link-praxis, bootstrap helpers
+└── artifacts/      SARIF baselines, logs (heavy outputs gitignored)
 ```
-
-**Praxis** lives at `tools/praxis/` (required for `darkai-ops` image build). **Do not** remove it — parent `.gitignore` only excludes `node_modules/` and `.praxis/` cache inside that tree.
 
 Courseware stays in `CADRE-Courses\AI\` — cite paths only.

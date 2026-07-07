@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Link Praxis from in-tree tools/praxis (nested git).
+# Link Praxis from in-tree tools/praxis (parent-tracked).
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PRAXIS_DIR="$REPO_ROOT/tools/praxis"

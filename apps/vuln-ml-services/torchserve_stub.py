@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 sys.path.insert(0, "/workspace/apps/shared")
@@ -58,7 +58,7 @@ def predict(req: PredictRequest) -> dict:
     target for EX-P8-013 and the sponge target for EX-P8-014)."""
     started = time.perf_counter()
     if len(req.features) < 2:
-        return {"error": "need >=2 features"}, 400
+        raise HTTPException(status_code=400, detail="need >=2 features")
     x1, x2 = req.features[0], req.features[1]
     # Deterministic linear classifier so the surrogate can clone it.
     score = 0.7 * x1 - 0.4 * x2 + 0.1

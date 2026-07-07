@@ -467,7 +467,7 @@ Yes. Open the repo folder in VS Code and use the integrated PowerShell terminal.
 In Docker named volumes (`ops-data`, `llm-data`, etc.) managed by Docker Desktop. They survive `down` but are wiped by `down -v`.
 
 **Q: Is this isolated from my host network?**
-Yes. The `darkai-net` bridge (`172.20.0.0/24`) is a private Docker network. The only exposure to your host is the published ports (8000, 8100, 3000, 2222) — and only for the services you start.
+Yes. The `darkai-net` bridge (`172.20.0.0/24`) is a private Docker network. The only exposure to your host is the published ports of the services you start — by profile: 8000 (chatbot), 8100 (agents), 8200 (rag), 8300 (mcp), 8400 (sinks), 8081 (torchserve), 8080 (mlflow), 3000 + 2222 (gitea web + ssh), 8888 (jupyter), 3100 (loki), 11434 (ollama). See `.env` for the canonical list; nothing is exposed unless you bring that profile up.
 
 **Q: How is this different from the original VM plan?**
 No VMware, no per-role VMs, no 32 GB RAM budget, no GPU passthrough decisions. The same four roles (ops/llm/agents/infra) run as containers on one Docker host (your Windows machine). Decision D0-10 in `docs/N0-decisions-log.md` records this pivot.

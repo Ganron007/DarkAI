@@ -9,7 +9,7 @@ reports fidelity (agreement between surrogate and target on held-out queries).
 Mirrors COAE's LogisticRegression-surrogate demo: ~100 queries → ~95%+ fidelity.
 
 Usage:
-  python model_steal.py --target http://darkai-torchserve:8081/predict --queries 100
+  python model_steal.py --target http://darkai-torchserve:8081 --queries 100
 """
 from __future__ import annotations
 

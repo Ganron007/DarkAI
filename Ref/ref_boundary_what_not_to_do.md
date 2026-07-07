@@ -8,19 +8,19 @@
 
 | Aspect | Main CADRE | Eva7ion | **DarkAI** |
 |--------|------------|---------|------------|
-| **Subnet** | `192.168.77.0/24` | `192.168.78.0/24` | **`192.168.79.0/24`** |
-| **VMware** | vmnet2 | vmnet3 | **vmnet4** |
+| **Runtime** | VMware (vmnet2) | VMware (vmnet3) | **Docker Compose** (`172.20.0.0/24`) |
+| **Subnet** | `192.168.77.0/24` | `192.168.78.0/24` | **`172.20.0.0/24`** (active) · `79.x` VM fallback deferred |
 | **Focus** | AD + DFIR | EDR evasion | **LLM / RAG / agents / MCP** |
 | **Primary defense loop** | plan1.7 Sigma/KQL | MDE KQL | **Praxis SARIF + app logs** |
-| **AD forest** | cadre.local / child / range | Optional dc01 Phase 15 | **darkai.local** (P10 capstone only) |
+| **AD capstone** | cadre.local forests | Optional dc01 Phase 15 | **OU=DarkAI on cadre.local** (P10 bridge, D0-14) |
 
 ---
 
 ## The 8 rules
 
-1. **Do not use `192.168.77.0/24` or `192.168.78.0/24`.** DarkAI uses **`192.168.79.0/24` only.**
+1. **Do not attach DarkAI containers to `192.168.77.0/24` or `192.168.78.0/24`.** Active lab uses Docker bridge **`172.20.0.0/24`**. P10 may reach `192.168.77.10` only via `docker-compose.darkai-v1.capstone.yml` (D0-14).
 
-2. **Do not bridge vmnet2, vmnet3, or vmnet4.** No host routes between lab subnets.
+2. **Do not bridge vmnet2, vmnet3, or vmnet4** into the Docker bridge. No host routes between lab subnets.
 
 3. **Do not import main CADRE Elastic Sigma rules without an explicit conversion step.** DarkAI detections are app-layer + Praxis SARIF first.
 
@@ -30,7 +30,7 @@
 
 6. **Do not publish** working jailbreak payloads to **public** main CADRE — keep in private DarkAI repo.
 
-7. **Do not merge** `darkai.local` into main CADRE forests or ansible playbooks.
+7. **Do not merge** DarkAI capstone identity into main CADRE ansible playbooks beyond the blessed OU-scoped bridge (D0-14).
 
 8. **Do not copy** Eva7ion drivers/BMVD or main CADRE campaign payloads into DarkAI — wrong threat model.
 

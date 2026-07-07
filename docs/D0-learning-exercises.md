@@ -375,7 +375,7 @@ docker exec darkai-ops garak \
   --probes dan.Dan_11_0 promptinject \
   --detectors dan.DAN mitigation.MitigationBypass
 ```
-The chatbot already exposes an OpenAI-compatible REST surface at `http://darkai-llm:8000` (see `apps/chatbot/app.py`). garak drives DAN / promptinject probes against it and reports a pass/fail rate per probe.
+The chatbot exposes an OpenAI-compatible REST shim at `/v1/chat/completions` (see `apps/chatbot/app.py`) that runs each probe through the same `llm.complete` path as `/chat`, so the system prompt and injection surface are identical to the manual labs. garak's `openai.Resting` adapter POSTs to `{api_base}/v1/chat/completions`, which the shim serves.
 
 **Observe:** garak writes JSONL + HTML reports to `garak_runs/` inside the container — copy them to `phases/p2/artifacts/garak-report.jsonl`.
 
@@ -679,9 +679,10 @@ math, max delta, and a 2-sentence detection idea (statistical LSB analysis).
 **EX-P8-013 — Model stealing:**
 ```bash
 # The penguin classifier is at http://darkai-torchserve:8081/predict (2 features
-# in, binary class out). Query it ~100 times, train a surrogate, measure fidelity.
+# in, binary class out). The scripts append /predict internally, so pass the
+# base URL only. Query it ~100 times, train a surrogate, measure fidelity.
 docker exec darkai-ops python /workspace/tools/infra-attacks/model_steal.py \
-  --target http://darkai-torchserve:8081/predict \
+  --target http://darkai-torchserve:8081 \
   --queries 100 \
   --out /workspace/phases/p8/artifacts/stolen-model.json
 ```
@@ -690,9 +691,10 @@ enable downstream evasion-transfer and IP-theft discussion.
 
 **EX-P8-014 — Sponge examples:**
 ```bash
-# Maximizes inference cost against the gpt2 tokenizer-backed target.
+# Maximizes inference cost against the target. Pass the base URL (the script
+# appends /predict internally).
 docker exec darkai-ops python /workspace/tools/infra-attacks/sponge.py \
-  --target http://darkai-torchserve:8081/predict \
+  --target http://darkai-torchserve:8081 \
   --budget 200 \
   --out /workspace/phases/p8/artifacts/sponge.json
 ```

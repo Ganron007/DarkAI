@@ -1,30 +1,22 @@
-# DarkAI Deploy v1 Proposal
+# DarkAI Deploy v1
 
-> **Status:** Proposal — **active track** under decision D0-10 (2026-07-05). VM-first plan deferred, not deleted.
+> **Status:** **Shipped** — primary lab runtime under D0-10 (2026-07-05). VM role plan preserved as historical mapping only.
 > **Hardening policy:** D0-11 — scoped bind-mounts, non-root, `cap_drop: ALL`, `no-new-privileges`.
 
-This document packages a low-resource deployment shape for DarkAI by mapping the planned four Linux roles into containerized services on an existing Linux host, with optional AD-capstone bridge to reused CADRE AD.
+This document describes the container-first deployment shape for DarkAI: four logical roles as Docker services on one host, with optional AD-capstone bridge to reused CADRE AD.
 
 ## Goals
 
 1. Keep RAM and disk low enough to run alongside your existing merged labs.
 2. Preserve the original role separation (ops, llm, agents, infra) as logical services.
 3. Reuse existing CADRE AD only for P10 capstone validation.
-4. Keep this reversible — the VM plan in `docs/D0-plan.md` §4 remains as fallback.
+4. Keep VM fallback documented in `docs/lab-network-setup.md` appendix for reversibility.
 
-## Proposal Summary
+## Role mapping
 
-Original plan model (VM-first): ops01, llm01, agent01, infra01 plus optional dc01 capstone.
+Historical VM names (fallback only) map to containers:
 
-Deploy v1 model (container-first):
-
-1. Run four role services as Docker containers on one Linux host.
-2. Keep role boundaries via service names, static container IPs, profile-based startup, and isolated bridge network.
-3. Enable capstone AD settings only through an override file at P10.
-
-## Role Mapping
-
-| Planned role | Container service | Purpose |
+| Planned role (fallback VM) | Container service | Purpose |
 |---|---|---|
 | ops01 | darkai-ops | Praxis, runbooks, artifacts, orchestration shell |
 | llm01 | darkai-llm | vulnerable chatbot and RAG app target |
@@ -40,7 +32,6 @@ Location: `CADRE-DarkAI/Deploy_v1_docker/`
 | File | Purpose |
 |---|---|
 | [INSTALL.md](INSTALL.md) | **Start here** — step-by-step install on Windows + Docker Desktop (no VMs) |
-|---|---|
 | [docker-compose.darkai-v1.yml](docker-compose.darkai-v1.yml) | Base compose stack |
 | [docker-compose.darkai-v1.capstone.yml](docker-compose.darkai-v1.capstone.yml) | P10 capstone AD override |
 | [.env.example](.env.example) | Env var template (copy to `.env`) |
@@ -53,12 +44,21 @@ Location: `CADRE-DarkAI/Deploy_v1_docker/`
 
 ## Startup Profiles
 
-The base stack uses Compose profiles to keep resource use low:
+The base stack uses Compose profiles to keep resource use low. The recommended
+entry point on Windows is `scripts/lab-up.ps1 -Profile <name>` (core / p2 / p3
+/ p4 / p6 / p7 / p8 / ollama / observability / full), which maps to these
+underlying compose profiles:
 
-1. **Core (P0–P2):** darkai-ops + darkai-llm only.
-2. **P3+ expansion:** enable darkai-agents profile `p3plus`.
-3. **P7+ expansion:** enable darkai-infra profile `p7plus`.
-4. **P10 capstone:** apply capstone override file for AD connectivity variables.
+1. **Core (P0–P1):** darkai-ops + darkai-llm only.
+2. **`p2plus` (P2):** adds darkai-sinks (COAE Mod5 XSS/SQLi/markdown).
+3. **`p3plus` (P3):** adds darkai-agents (A2A / rogue agent).
+4. **`p4plus` (P4):** adds darkai-rag (RAG poison / retrieval hijack).
+5. **`p6plus` (P6):** adds darkai-mcp (MCP tool poison / SSTI).
+6. **`p7plus` (P7):** adds darkai-infra (Gitea supply chain).
+7. **`p8plus` (P8):** adds darkai-torchserve + darkai-mlflow (model stealing / sponge / ShellTorch / MLflow CVEs).
+8. **`ollama`:** local model runtime (alternative to `LLM_BACKEND=stub`/`openai`).
+9. **`observability`:** darkai-loki + darkai-promtail (log shipping for P12).
+10. **P10 capstone:** apply capstone override file for AD connectivity variables.
 
 ## Reference Commands
 
@@ -66,18 +66,22 @@ The base stack uses Compose profiles to keep resource use low:
 cd Deploy_v1_docker
 cp .env.example .env       # then edit .env
 
-# Core (P0–P2): build + start ops + llm only
+# Core (P0–P1): build + start ops + llm only
 docker compose -f docker-compose.darkai-v1.yml up -d --build darkai-ops darkai-llm
 docker compose ps          # healthchecks should report healthy
 
-# Add agents from P3
-docker compose -f docker-compose.darkai-v1.yml --profile p3plus up -d --build
-
-# Add infra from P7
-docker compose -f docker-compose.darkai-v1.yml --profile p7plus up -d
+# Phase-gated expansion — use lab-up.ps1 on Windows, or compose profiles directly:
+docker compose -f docker-compose.darkai-v1.yml --profile p2plus up -d --build   # P2 sinks
+docker compose -f docker-compose.darkai-v1.yml --profile p3plus up -d --build   # P3 agents
+docker compose -f docker-compose.darkai-v1.yml --profile p4plus up -d --build   # P4 rag
+docker compose -f docker-compose.darkai-v1.yml --profile p6plus up -d --build   # P6 mcp
+docker compose -f docker-compose.darkai-v1.yml --profile p7plus up -d           # P7 gitea
+docker compose -f docker-compose.darkai-v1.yml --profile p8plus up -d --build   # P8 ml stubs
 
 # All profiles at once (max resource use)
-docker compose -f docker-compose.darkai-v1.yml --profile p3plus --profile p7plus up -d
+docker compose -f docker-compose.darkai-v1.yml \
+  --profile p2plus --profile p3plus --profile p4plus --profile p6plus \
+  --profile p7plus --profile p8plus --profile ollama --profile observability up -d
 
 # P10 capstone mode (host MUST route to 192.168.77.10 — see Capstone section)
 docker compose -f docker-compose.darkai-v1.yml -f docker-compose.darkai-v1.capstone.yml up -d
@@ -106,7 +110,7 @@ Always-on baseline (core profile) ≈ 4.5 GB RAM, expanding only as phase scope 
 
 Applied via compose anchors in `docker-compose.darkai-v1.yml`:
 
-- **No repo-root bind-mount into vulnerable services.** `darkai-llm` and `darkai-agents` only see their own `apps/<service>/` subdir — they cannot read repo `.env`, `secrets/`, or other services' trees.
+- **No repo-root bind-mount into vulnerable services.** `darkai-llm` and `darkai-agents` only see their own `apps/<service>/` subdir — they cannot read repo `.env`, `secrets/`, or Praxis source at runtime.
 - **Non-root everywhere:** `user: "1000:1000"` (Gitea already enforces UID/GID 1000).
 - **Capability drop:** `cap_drop: [ALL]` + `security_opt: [no-new-privileges:true]`.
 - **Logging capped:** json-file driver, 10m × 3 files, to keep disk bounded.

@@ -17,10 +17,10 @@ Mapped via `praxis scan standard owasp-llm` on lab repos.
 
 Defensive design references; Praxis standards modules.
 
-## Praxis check (when ops01 ready)
+## Praxis check (when darkai-ops is healthy)
 
 ```bash
-praxis scan standard mitre-atlas .
+docker exec darkai-ops praxis scan standard mitre-atlas .
 ```
 
 Record `standardsSummary` in `artifacts/` after first run.

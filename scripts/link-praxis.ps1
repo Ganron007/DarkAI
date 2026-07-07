@@ -1,4 +1,4 @@
-# Link Praxis from in-tree tools/praxis (nested git) into global npm.
+# Link Praxis from in-tree tools/praxis (parent-tracked) into global npm.
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path $PSScriptRoot -Parent
 $PraxisDir = Join-Path $RepoRoot "tools\praxis"

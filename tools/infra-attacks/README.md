@@ -3,10 +3,10 @@
 Scripts that drive the COAE Mod 7 application/system attacks against the
 vulnerable ML-service stubs in `apps/vuln-ml-services/`.
 
-| Script | COAE Mod 7 attack | Target |
+| Script | COAE Mod 7 attack | Target (base URL — scripts append `/predict`) |
 |---|---|---|
-| `model_steal.py` | Model stealing / extraction (surrogate clone) | `darkai-torchserve:8081/predict` |
-| `sponge.py` | Sponge examples (inference-cost DoS) | `darkai-torchserve:8081/predict` |
+| `model_steal.py` | Model stealing / extraction (surrogate clone) | `http://darkai-torchserve:8081` |
+| `sponge.py` | Sponge examples (inference-cost DoS) | `http://darkai-torchserve:8081` |
 
 The ShellTorch (CVE-2023-43654 + CVE-2022-1471) and MLflow (CVE-2023-6909 +
 CVE-2024-1594) chains are driven directly with `curl` — see EX-P8-015/016/017

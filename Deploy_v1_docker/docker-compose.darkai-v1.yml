@@ -151,6 +151,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LLM_BACKEND: ${LLM_BACKEND:-stub}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.deepseek.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-deepseek-chat}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://darkai-ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
       MEMORY_DB_PATH: /var/lib/darkai/agents-memory.db
@@ -253,12 +255,14 @@ services:
         ipv4_address: ${SINKS_IP:-172.20.0.68}
     environment:
       PORT: "8400"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
       - ../apps/vulnerable-sinks:/workspace/apps/vulnerable-sinks
       - sinks-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
     ports:
       - "${SINKS_PORT:-8400}:8400"
     healthcheck:

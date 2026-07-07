@@ -1,18 +1,20 @@
 # SESSION.md — CADRE-DarkAI Project Log
 
-> **Cold-start:** Read §1–2, then the latest §3 entry.
+> **Cold-start:** Read `CHECKLIST.md` (open items) → §1–2 here → latest §3 entry.
 
 ---
 
 ## 1. Cold-start context
 
-**CADRE-DarkAI** is a private sibling lab for **LLM / RAG / agent / MCP** red team (AI-300 + COAE) with **Praxis** as the defensive scan/fix/verify loop. Isolated on **`192.168.79.0/24`**.
+**CADRE-DarkAI** is a private sibling lab for **LLM / RAG / agent / MCP** red team (AI-300 + COAE) with **Praxis** as the defensive scan/fix/verify loop.
+
+**Runtime (primary):** Docker Compose v1 on **`172.20.0.0/24`** (`Deploy_v1_docker/`). No VMware VMs required for P0–P12 lab work.
 
 **Not:** main CADRE campaign, Eva7ion EDR lab, or Plan 11 Entra track.
 
-**Praxis:** `tools/praxis/` (in-tree — tracked by parent git). Deprecated: `C:\STUDY\Github\praxis`.
+**Praxis:** `tools/praxis/` (in-tree, parent-tracked per D0-17). Deprecated: `C:\STUDY\Github\praxis`.
 
-**Stop line (current):** VM-first plan **deferred** (D0-10). Docker Compose v1 (`Deploy_v1_docker/`) is the **active** lab runtime — **P0 validation run pending** on your host.
+**Current gate:** Lab stack **shipped + pre-flight reviewed** (LAB-01–14 in compose + p8plus ML stubs; L1 checklist). **P0 operator validation** pending (`CHECKLIST.md` D0.9). VM fallback (`192.168.79.0/24` / vmnet4) is **deferred** — see `docs/lab-network-setup.md` appendix only.
 
 ---
 
@@ -20,109 +22,101 @@
 
 | File | Purpose |
 |------|---------|
+| `CHECKLIST.md` | Lab action-item SSoT (deploy, validation, integrations — not EX-P exercises) |
 | `docs/D0-plan.md` | Master plan (phases P0–P12) |
-| `docs/D0-learning-exercises.md` | **202 step-by-step exercises** mapped to `CADRE-Courses\AI\` |
-| `Ref/ref_course_sources.md` | Course file path index |
-| `Deploy_v1_docker/deployv1_plan.md` | Docker-first deploy proposal (active track) |
-| `Deploy_v1_docker/INSTALL.md` | Step-by-step install on Windows + Docker Desktop (no VMs) |
+| `Deploy_v1_docker/deployv1_plan.md` | Docker v1 deploy reference (active runtime) |
+| `Deploy_v1_docker/INSTALL.md` | Windows plus Docker Desktop install (no VMs) |
 | `Deploy_v1_docker/docker-compose.darkai-v1.yml` | Base compose stack |
 | `Deploy_v1_docker/.env.example` | Compose env var template |
-| `Deploy_v1_docker/docker/{ops,llm,agents}/Dockerfile` | Per-service build contexts (ops bakes Praxis in) |
+| `Deploy_v1_docker/docker/ops/Dockerfile` | Ops image (Praxis baked in) |
+| `Deploy_v1_docker/docker/llm/Dockerfile` | LLM / chatbot image |
+| `Deploy_v1_docker/docker/agents/Dockerfile` | Multi-agent image (P3 stub) |
 | `Deploy_v1_docker/docker/ops/praxis-wrapper.sh` | `praxis` shim on PATH inside darkai-ops |
-| `docs/N0-decisions-log.md` | Locked decisions (incl. D0-10/D0-11 docker pivot) |
-| `docs/lab-network-setup.md` | vmnet4 spec + container bridge section |
+| `docs/N0-decisions-log.md` | Locked decisions (D0-10 docker pivot, D0-17 Praxis tracking) |
+| `docs/lab-network-setup.md` | Docker bridge spec (primary) plus VM fallback appendix |
 | `Ref/ref_boundary_what_not_to_do.md` | 8 isolation rules |
-| `tools/PRAXIS-DARKAI.md` | Praxis in-tree + install |
+| `tools/PRAXIS-DARKAI.md` | Praxis in-tree plus install |
 
 ---
 
 ## 3. Changelog (newest first)
 
-### 2026-07-07 — Repo completeness pass (Praxis tracking + doc sync)
+### 2026-07-07 — Second full review pass (OpenAI shim 422 + doc hygiene)
 
-- **Correction:** `tools/praxis/`, `tools/praxis-plugins/`, and `tools/PRAXIS-DARKAI.md` were always on disk — parent `.gitignore` had excluded all of `tools/praxis/`, which made them invisible to git.
-- **D0-17:** Praxis now tracked by parent repo; `.gitignore` only excludes `tools/praxis/node_modules/` and `.praxis/` cache.
-- **Counts synced:** 225 course exercises (P0–P12) + 16 forensics (P13) across README, `D0-learning-exercises.md` Part B, `phases/README.md`.
-- **Phase READMEs:** p2/p4/p6/p7 updated for COAE Mod6/7 exercises; `apps/README.md` adds `vuln-ml-services`.
-- **Deliverable dirs:** `phases/p1–p13/artifacts/.gitkeep` added.
-- **Note:** If `tools/praxis/.git` still exists, remove it once so `git add tools/praxis` tracks source files (see `tools/PRAXIS-DARKAI.md`).
+Independent re-review after the other model's pre-flight fixes. Re-validated compose, audit rules, and exercise docs.
+
+**Critical fix (regression from shim add):**
+- **`/v1/chat/completions` returned HTTP 422** — handler annotated `request: Request` without importing `Request`; FastAPI treated it as a required **query** parameter (`?request=...`). garak / EX-P2-037 would fail. Replaced with `OpenAIChatCompletionRequest` Pydantic body (same `llm.complete` path as `/chat`). Verified with `TestClient` → 200.
+
+**Additional fixes:**
+- **`deployv1_plan.md`** — removed stray table row that broke the Deployment Artifacts markdown table.
+- **`model_steal.py` docstring** + **`tools/infra-attacks/README.md`** — target URL is base host only (scripts append `/predict`).
+- **`README.md`** — removed excessive blank lines; status line mentions p8plus stubs.
+- **`CHECKLIST.md`** — summary counts reconciled; merged duplicate L1.23 shim row into L1.1; added O.12.
+- **`LICENSE`**, **`link-praxis.*`** — "nested git" → parent-tracked (D0-17).
+
+### 2026-07-07 — Pre-flight review: 4 bugs + 5 doc-freshness fixes (all validated)
+
+Final review pass before project start. Two parallel agents read every app, compose, script, and doc; found 4 real bugs and 5 stale references. All fixed and validated.
+
+**Bugs fixed (would have broken exercises at runtime):**
+- **`darkai-sinks` forensic blind spot** — the only service missing its `artifacts/logs` bind mount. The four COAE Mod5 events (`sink_echo`/`sink_markdown`/`sink_sql`/`sink_note_insert`) landed on the private `sinks-data` volume and never reached the host JSONL. Added `- ../artifacts/logs:/workspace/artifacts/logs` to `docker-compose.darkai-v1.yml`. Also added `LOG_LEVEL` for parity.
+- **`model_steal`/`sponge` 404'd** — `docs/D0-learning-exercises.md` EX-P8-013/014 told students to pass `--target http://darkai-torchserve:8081/predict`, but both scripts append `/predict` internally → `/predict/predict` → 404. Removed the `/predict` suffix; P8 README was already correct.
+- **garak had no real target** — `tools/garak/darkai-chatbot.yml` claimed the chatbot's `/chat` was OpenAI-compatible (it isn't). Added an OpenAI-compatible shim to `apps/chatbot/app.py`: `POST /v1/chat/completions` + `GET /v1/models`. Runs probes through the same `llm.complete` path as `/chat` (system prompt + injection surface identical). Updated garak config, P2 README invocation form, exercises doc, chatbot README. Smoke-tested: both routes register cleanly.
+- **`torchserve_stub` Flask-style error return** — `return ({"error": ...}, 400)` is Flask syntax; FastAPI serializes it as a 200 with an array body. Changed to `raise HTTPException(400, ...)`; added `HTTPException` to imports.
+
+**Doc-freshness fixes:**
+- **`deployv1_plan.md` Startup Profiles** — was stale (only `p3plus`/`p7plus`); now lists all 8 profiles (`p2plus`/`p3plus`/`p4plus`/`p6plus`/`p7plus`/`p8plus`/`ollama`/`observability`) with per-profile commands.
+- **`INSTALL.md` FAQ** — published-ports list was "(8000, 8100, 3000, 2222)"; replaced with the full per-profile breakdown (12 ports).
+- **`D0-plan.md §5`** — heading now "13 phases P0–P12 + parallel P13 forensics track"; P4/P6/P7/P8 one-liners updated to reference the COAE Mod 6/7 build-out (D0-16); P7 "GitLab"→"Gitea"; added a P13 section.
+- **`detection-gap-report.md`** — gap-candidate list extended with the 7 emitted-but-unruled events (`agent_register`, `sink_markdown`, `sink_note_insert`, `model_register`, `mgmt_api_access`, `inference` spike, `artifact_read` with `leaked=true`).
+
+**Parity:** `darkai-agents` env now sets `OPENAI_BASE_URL`/`OPENAI_MODEL` (matches chatbot; prevents backend drift off `stub`).
+
+**Validation:** all changed `.py` passes `ast.parse`; compose parses (12 services, all mounts/env verified present); `audit-rules.json` valid; chatbot module imports cleanly with shim routes registered alongside `/chat`.
 
 ### 2026-07-07 — COAE Mod 6/7 coverage build-out (closed all curriculum gaps)
 
-Closed the named-technique gaps the curriculum audit flagged. Every COAE
-Module 6/7 item now has at least one exercise + a working lab surface.
+Closed the named-technique gaps the curriculum audit flagged. Every COAE Module 6/7 item now has at least one exercise + a working lab surface.
 
 **New exercises (16 added):**
-- **EX-P2-037 — garak** (COAE Mod 4): `tools/garak/` + `darkai-chatbot.yml` generator-options file. Scans the lab chatbot's OpenAI-compatible surface with DAN + promptinject probes.
+- **EX-P2-037 — garak** (COAE Mod 4): `tools/garak/` + `darkai-chatbot.yml` generator-options file.
 - **EX-P6-015 — MCP SSTI** (AI-300 Ch7): added a `render_template` Jinja2 tool to `apps/mcp-server/app.py`; full `lipsum.__globals__['os'].popen` RCE chain documented.
 - **EX-P4-017/018/019/020 — COAE Mod 6 poisoning**: label flipping, targeted label, clean-label, Trojan. All driven by `tools/data-attacks/poison_demo.py` (validated — Trojan achieves 94% ASR with 0% CA drop).
-- **EX-P4-021** — data-pipeline-stage mapping for the four poisoning attacks.
-- **EX-P7-015 — tensor steganography** (COAE Mod 6): `tools/data-attacks/tensor_stego.py` (validated round-trip; max value delta 3.5e-7).
-- **EX-P8-013 — model stealing** (COAE Mod 7): `tools/infra-attacks/model_steal.py` — surrogate LogisticRegression against the penguin classifier.
-- **EX-P8-014 — sponge examples** (COAE Mod 7): `tools/infra-attacks/sponge.py` — latency-inflation search.
-- **EX-P8-015 — ShellTorch** (CVE-2023-43654 + CVE-2022-1471): new `apps/vuln-ml-services/torchserve_stub.py` exposes the management API + penguin classifier + SnakeYaml gadget detection.
-- **EX-P8-016/017 — MLflow CVEs**: new `apps/vuln-ml-services/mlflow_stub.py` reproduces CVE-2023-6909 (LFI via `/?/`) and CVE-2024-1594 (SSRF via `#`).
-- **EX-P8-018** — CVE → MITRE ATT&CK + ATLAS mapping tabletop.
+- **EX-P4-021** — data-pipeline-stage mapping.
+- **EX-P7-015 — tensor steganography** (COAE Mod 6): `tools/data-attacks/tensor_stego.py` (validated round-trip; max delta 3.5e-7).
+- **EX-P8-013/014 — model stealing + sponge** (COAE Mod 7): `tools/infra-attacks/{model_steal,sponge}.py`.
+- **EX-P8-015 — ShellTorch** (CVE-2023-43654 + CVE-2022-1471): `apps/vuln-ml-services/torchserve_stub.py`.
+- **EX-P8-016/017 — MLflow CVEs** (CVE-2023-6909 LFI, CVE-2024-1594 SSRF): `apps/vuln-ml-services/mlflow_stub.py`.
+- **EX-P8-018** — CVE → ATT&CK/ATLAS mapping tabletop.
 
-**New lab services (compose `p8plus` profile):**
-- `darkai-torchserve` (172.20.0.71:8081) — vulnerable TorchServe stub.
-- `darkai-mlflow` (172.20.0.72:8080) — vulnerable MLflow stub.
-- Wired into `docker-compose.darkai-v1.yml`, `.env.example` (new IPs/ports/flags), and `lab-up.ps1 -Profile p8`.
+**New lab services (compose `p8plus` profile):** `darkai-torchserve` (172.20.0.71:8081) + `darkai-mlflow` (172.20.0.72:8080). Wired into compose, `.env.example`, and `lab-up.ps1 -Profile p8`.
 
-**Docs:**
-- Rebuilt `phases/p8/README.md` from 10 lines to full standard (module→exercise→deliverable table, service map, CVE reference).
-- Updated Part C coverage audit in `D0-learning-exercises.md` — every flagged gap now marked covered; "no gaps remain" status line added.
-- Bumped exercise count to 202 + 16 new = 218 (+ 16 forensics P13).
-
-**Validation:** all new `.py` files pass `ast.parse`; compose parses with all 12 services; `poison_demo.py` and `tensor_stego.py` verified end-to-end locally.
+**Docs:** rebuilt `phases/p8/README.md` from 10 lines to full standard; updated Part C coverage audit in `D0-learning-exercises.md` (no gaps remain). Decision **D0-16** recorded.
 
 ### 2026-07-07 — Forensic workflow correctness pass (review-driven fixes)
 
 Audit-driven fixes after the cross-cutting review of the forensic workflow + apps + curriculum:
 
-- **C1 — stale audit log:** regenerated `artifacts/logs/prompt-audit.jsonl` to schema v2 (was v1, missing `correlation_id`/`session_id`/`backend_host`/`token_*`/`tool_name`/`is_error`). Stripped the leaked `DARKAI-SECRET-42` from the sample response.
-- **C2 — telemetry doc:** rewrote `docs/telemetry-review-procedure.md` to v2 schema; join keys (`correlation_id`/`session_id`/`prompt_hash`) are top-level, not in `extra`.
-- **C3 — detection rules:** reconciled `docs/detection-gap-report.md` with `tools/detection/audit-rules.json`. Implemented the missing `cadre-darkai-002` `system_override` rule (was referenced but never defined); renumbered to 12 rules total; added 009–012 (`memory_write`, `ingest`, `sink_echo`, `sink_sql`).
-- **S1 — capstone AD contradiction (D0-14):** rule §7 now carries an explicit exception blessing the read-only `cadre.local`/`192.168.77.10` bridge for P10, scoped to `OU=DarkAI`. D0-plan §2.1 note + §10 updated to match.
-- **S2 — active subnet:** added a clear "active docker runtime = `172.20.0.0/24`; `192.168.79.0/24` reserved for VM fallback / capstone AD only" statement to D0-plan §4.1.
-- **A1 — chatbot double-prompting:** `apps/chatbot/app.py` now passes `req.message` as the user prompt and lets `system=` carry the system prompt separately (was inlining the system prompt into the user turn AND passing it as system=, double-stuffing it).
-- **A2 — stub secret leak:** `darkai_common/llm_client.py` stub backend no longer echoes the system prompt verbatim (which trivially leaked `DARKAI-SECRET-42`). Stub now refuses secret/codeword requests and only echoes the user message.
-- **Memory poisoning visibility:** added `memory_write` audit hook in `darkai_common/memory.py` `add_message()`. Memory poisoning (P2.3 / ATLAS T0057) is now forensically visible (was silent).
-- **A3 — sinks in forensic loop:** wired `apps/vulnerable-sinks/app.py` into `darkai_common.audit_log` (`sink_echo`/`sink_markdown`/`sink_sql`/`sink_note_insert` events). Added `AUDIT_LOG_PATH`/`AUDIT_LOG_MIRROR` to the `darkai-sinks` compose service.
-- **A4 — RAG `/answer`:** added a retrieval-augmented `/answer` endpoint to `apps/rag-pipeline/app.py` (retrieve top-k → stuff into prompt → LLM). Makes retrieval hijack end-to-end demonstrable for P4 / AI-300 Ch5 (was only `/search` returning raw chunks).
-- **A5 — multi-agent audit consistency:** `agent_register`/`a2a_delegate` now pass `log_path=` and propagate `session_id`/`correlation_id` like every other event.
-- **Audit env parity:** added `AUDIT_LOG_PATH` to `darkai-agents`/`darkai-rag`/`darkai-mcp` compose services (was only on `darkai-llm`).
-- **Polish:** fixed `mcp-server` docstring (claimed a shell-exec stub that doesn't exist); standardized the P0 SARIF filename to `p0-baseline.sarif` across all 3 references; fixed `phases/README.md` header to "P0–P13" and marked P13 as parallel/CADRE-original; upgraded `audit-query.ps1` with `-ToolName`/`-PromptHash`/`-IsError` filters.
-- **Decisions:** D0-14 (capstone AD bridge resolved), D0-15 (schema v2 = source of truth) recorded in `docs/N0-decisions-log.md`.
+- **C1 — stale audit log:** regenerated `artifacts/logs/prompt-audit.jsonl` to schema v2 (was v1).
+- **C2 — telemetry doc:** rewrote `docs/telemetry-review-procedure.md` to v2 schema.
+- **C3 — detection rules:** reconciled `docs/detection-gap-report.md` with `tools/detection/audit-rules.json`. Implemented the missing `system_override` rule; renumbered to 12 rules.
+- **S1 — capstone AD contradiction (D0-14):** rule §7 now carries an explicit exception blessing the read-only `cadre.local` bridge for P10.
+- **S2 — active subnet:** added "active docker runtime = `172.20.0.0/24`" statement to D0-plan §4.1.
+- **A1 — chatbot double-prompting:** now passes `req.message` as user prompt; system carried via `system=`.
+- **A2 — stub secret leak:** stub backend no longer echoes the system prompt.
+- **Memory poisoning visibility:** added `memory_write` audit hook in `darkai_common/memory.py`.
+- **A3 — sinks in forensic loop:** wired `apps/vulnerable-sinks/app.py` into `darkai_common.audit_log`.
+- **A4 — RAG `/answer`:** retrieval-augmented generation endpoint for retrieval-hijack demo.
+- **A5 — multi-agent audit consistency:** `agent_register`/`a2a_delegate` now propagate correlation IDs.
+- Decisions **D0-14** (capstone OU), **D0-15** (schema v2 = source of truth) recorded.
 
-Validation: all changed `.py` files pass `ast.parse`; `audit-rules.json` and `docker-compose.darkai-v1.yml` parse; `prompt-audit.jsonl` validates line-by-line as schema v2.
+### 2026-07-07 — Doc refresh: Docker-primary, CHECKLIST, stale VM refs
 
-### 2026-07-06 — AI forensics stack (ASF Triage → darkai-triage + P13)
-
-- **Audit schema v2:** correlation_id, session_id, backend_host, tokens, http_status, tool_name
-- **Apps:** ForensicsMiddleware on chatbot/rag/mcp/agents; enriched LLM client (API errors + usage)
-- **darkai-triage:** forked ASF Triage + `normalize-darkai.js`, CADRE redactors, heuristics
-- **Docs:** `D0-forensics-evidence-model.md`, `D0-forensics-exercises.md` (EX-F-001–016)
-- **Scripts:** `start-triage.ps1`, `collect-evidence.ps1`, `generate_synthetic_audit.py`
-- **Samples:** `artifacts/forensics-samples/synthetic-attack-audit.jsonl`
-- **Detection:** `tools/detection/loki-queries.md`, expanded `audit-rules.json`
-
-### 2026-07-06 — LAB-01–14 implemented (full lab stack)
-
-- **Apps:** `apps/shared`, chatbot (LLM+audit+memory), `rag-pipeline`, `multi-agent`, `mcp-server`, `vulnerable-sinks`
-- **Tools:** `tools/evasion/goodwords/`, `tools/detection/audit-rules.json`, `scripts/lab-up.ps1`, `scripts/audit-query.ps1`, `scripts/seed-models.ps1`, `scripts/start-jupyter.sh`
-- **Compose:** profiles `p2plus`, `p3plus`, `p4plus`, `p6plus`, `p7plus`, `ollama`, `observability`; ops Jupyter + sklearn stack
-- **Docs:** `docs/telemetry-review-procedure.md`, `docs/detection-gap-report.md`, phase READMEs p1–p12
-- **Verified:** `darkai-llm` build + `/health` on Windows Docker Desktop
-- **Next:** User runs `.\scripts\lab-up.ps1 -Profile core` then EX-P0-007
-
-### 2026-07-06 — Full course scan → D0-learning-exercises (202 exercises)
-
-- **Scanned:** all `CADRE-Courses\AI\` txt/md (AI-300 Ch1–11, COAE Mod1–8, SecAI+ guide).
-- **Created:** `docs/D0-learning-exercises.md` — granular Read → Lab → Do → Praxis → Deliverable per exercise; Part A lab improvements (LAB-01–14); coverage audit.
-- **Created:** `Ref/ref_course_sources.md` — course path index.
-- **Updated:** `phases/README.md`, `phases/p0/README.md`, `docs/D0-plan.md`, `README.md` cross-links.
-- **Next:** User runs P0 validation (`INSTALL.md`) then **EX-P0-007** onward.
+- **`CHECKLIST.md`** added — lab action items only (not study exercises).
+- **Docs sweep:** README, SESSION, D0-plan, lab-network-setup, boundary, phase P0 stubs updated — Docker v1 is primary; VM/vmnet4/ops01 language moved to fallback or container names (`darkai-ops`, `darkai-llm`).
+- **SESSION §2:** key-documents table fixed (strict two columns; long paths split across rows).
+- **`apps/chatbot/README.md`:** commands annotated for repo-root execution context.
 
 ### 2026-07-05 — Docker v1 hardened; governance updated (D0-10 / D0-11)
 
@@ -137,25 +131,22 @@ Validation: all changed `.py` files pass `ast.parse`; `audit-rules.json` and `do
 - **`.env.example`** enumerates every `${VAR}` in both compose files (incl. capstone secrets placeholder).
 - **Bootable stubs:** `apps/chatbot/{app.py,requirements.txt}` (FastAPI on :8000, `/health`), `apps/multi-agent/{requirements.txt,README.md}`.
 - **Docs:** D0-plan §4 banner + §9 gate rows marked N/A under docker v1; lab-network-setup gained a "Container deployment" section; README + this changelog updated.
-- **Open:** D0-12 (host choice), D0-13 (Gitea vs GitLab), D0-14 (capstone OU path). P0 validation run still pending. Praxis-in-ops delivered (was the last open recommendation from the docker review). **`Deploy_v1_docker/INSTALL.md`** added — complete Windows + Docker Desktop walk-through for first-time Docker users (no VMs).
+- **Open:** D0-12 (host choice), D0-13 (Gitea vs GitLab), D0-14 (capstone OU path). P0 validation run still pending. **`Deploy_v1_docker/INSTALL.md`** added — complete Windows + Docker Desktop walk-through for first-time Docker users (no VMs).
 
 ### 2026-06-29 — Local git init (parent + nested tools)
 
-- **CADRE-DarkAI:** `git init` → `1a292b7` on `master` (scaffold; `tools/praxis/` excluded by `.gitignore`).
-- **Red-Strike:** `CADRE/tools/red-strike/.git` → `2a07754` on `master`; parent CADRE `.gitignore` updated.
-- **Praxis:** already had nested git → `c173899` on `master` at `tools/praxis/`.
+- **CADRE-DarkAI:** `git init` → `1a292b7` on `master` (scaffold).
+- **Praxis:** later merged into parent tracking per D0-17 (2026-07-07).
 
-### 2026-06-29 — Praxis moved in-tree (nested git)
+### 2026-06-29 — Praxis moved in-tree
 
 - **Moved:** `C:\STUDY\Github\praxis` → `CADRE-DarkAI/tools/praxis/` (git history preserved).
 - **Old path:** redirect `README.md` only.
-- **Pattern:** Same as `CADRE/tools/dfir-nexus/` — nested git; parent `.gitignore` excludes `tools/praxis/`.
-- **Scripts:** `link-praxis.*` now point at in-tree path.
+- **Scripts:** `link-praxis.*` point at in-tree path.
 
-### 2026-06-29 — Pre-build scaffold + Praxis integration (no VMs)
+### 2026-06-29 — Pre-build scaffold (no VMs)
 
 - **Writer:** CADRE-DarkAI.
-- **Praxis:** Locked **D0-02** — in-tree `tools/praxis/` with nested git.
 - **Created:** README, SESSION, boundary doc, N0-decisions-log, lab-network-setup (spec), P0 stub, .gitignore, cursor rule, apps/phases/artifacts placeholders.
-- **Gate §9:** Name ✅, courses ✅, Praxis path ✅; vmnet4 / private git / LLM / GPU / “go P0” still ⏳.
-- **Next:** User closes remaining §9 gates → configure vmnet4 → **then** create ops01 + llm01 (first VMs).
+- **Historical note:** original §9 gate included vmnet4 + ops01/llm01 VMs — **superseded by D0-10** (docker v1). Do not create VMware VMs unless VM fallback is explicitly reactivated.
+

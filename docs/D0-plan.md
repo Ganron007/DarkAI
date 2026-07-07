@@ -1,9 +1,10 @@
 # D0 Plan — CADRE-DarkAI (AI Red Team + Defensive Lab)
 
-> **Status:** **Lab stack shipped** — Docker Compose v1 (`Deploy_v1_docker/`) is the active runtime; VM plan deferred (D0-10). P0 end-to-end validation still pending on your host.  
+> **Status:** **Lab stack shipped** (Docker Compose v1, LAB-01–14 + p8plus ML stubs) — **P0 operator validation** pending.  
+> **Runtime:** Docker primary (`172.20.0.0/24`). VMware/vmnet4 plan is **deferred fallback** (§4 appendix).  
 > **Created:** 2026-06-29  
 > **Scope:** Single authoritative plan for Option B (isolated sister lab) built on **Microsoft AI-300** + **HTB COAE**, with **Praxis** as the defensive/DevSecOps layer.  
-> **Companion docs:** `SESSION.md`, **`docs/D0-learning-exercises.md`**, **`docs/D0-forensics-exercises.md`**, `docs/D0-forensics-evidence-model.md`, `Ref/ref_boundary_what_not_to_do.md`, `Ref/ref_course_sources.md`, `tools/darkai-triage/`, `Deploy_v1_docker/deployv1_plan.md`, `tools/praxis/` — **created 2026-06-29** (pre-VM scaffold; deploy proposal path moved 2026-07-05).
+> **Companion docs:** `CHECKLIST.md`, `SESSION.md`, `Ref/ref_boundary_what_not_to_do.md`, `docs/lab-network-setup.md`, `Deploy_v1_docker/deployv1_plan.md`, `tools/praxis/`.
 
 ---
 
@@ -13,7 +14,7 @@
 
 **Umbrella track ID:** **Plan 12 — AI Security** (Plan 11 remains Entra/Azure AD in main CADRE).
 
-**Capstone AD forest:** primary target is `darkai.local` on `192.168.79.0/24` (the conceptual AD boundary). Under the docker v1 track, the P10 capstone also **bridges** to the main CADRE `cadre.local` DC (`192.168.77.10`) via an OU-scoped account — see rule §7 exception and decision D0-14. This mirrors AI-300 Ch11's "pivot into the parent forest" shape.
+**Capstone AD bridge (P10):** `OU=DarkAI,DC=cadre,DC=local` on main CADRE `192.168.77.10` via compose override (D0-14). Optional isolated forest `darkai.local` on `192.168.79.0/24` exists only in the **VM fallback** appendix.
 
 ---
 
@@ -26,7 +27,8 @@
 | | Main CADRE | Eva7ion | **DarkAI** |
 |---|------------|---------|------------|
 | **Focus** | AD identity attack + DFIR | Endpoint EDR evasion | **LLM / RAG / agent / MCP red team** |
-| **Subnet** | `192.168.77.0/24` | `192.168.78.0/24` | **`192.168.79.0/24`** (proposed) |
+| **Runtime** | VMware (vmnet2) | VMware (vmnet3) | **Docker Compose** (`172.20.0.0/24`) |
+| **Subnet** | `192.168.77.0/24` | `192.168.78.0/24` | **`172.20.0.0/24`** (active) · `79.x` VM fallback deferred |
 | **Primary EDR/SIEM** | Elastic Defend + Fleet | MDE P2 + KQL | **App-layer logging** (ELK/Loki + model audit) + Praxis SARIF |
 | **Ground truth** | Campaign runbooks | E7 module matrix | **AI-300 + COAE lab steps** |
 | **Defensive loop** | plan1.7 Sigma/KQL | Phase 18 MDE rules | **Praxis** scan → fix → verify + detection stubs |
@@ -64,7 +66,7 @@ AI-300 is the **main spine** (enterprise AI red team methodology, capstone with 
 | 10 | Threat Modeling | P9 Threat model | cross-cutting |
 | 11 | Capstone (web → RDS → internal → **domain takeover**) | P10 Capstone | full chain |
 
-**Note:** AI-300 capstone (ch 11) includes **domain takeover** — modeled in-lab as `darkai.local` with a **validated bridge** to main CADRE `cadre.local` (D0-14) for the parent-forest pivot step. See rule §7 exception.
+**Note:** AI-300 capstone (ch 11) includes **domain takeover** — that is **in-lab AD** on DarkAI subnet only, not main CADRE `77.x`.
 
 ### 2.2 Depth layer — **HTB Certified Offensive AI Expert (COAE)**
 
@@ -102,13 +104,13 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 
 ### 3.1 What Praxis is
 
-**Path:** `CADRE-DarkAI/tools/praxis/` (in-tree — **tracked by parent git**; `node_modules/` and `.praxis/` cache ignored)  
-**Role in DarkAI:** **Find → fix → verify** on DarkAI repo, lab apps, and agent configs — not the attack VM itself.
+**Path:** `CADRE-DarkAI/tools/praxis/` (in-tree, parent-tracked per D0-17)  
+**Role in DarkAI:** **Find → fix → verify** on DarkAI repo, lab apps, and agent configs — runs in **`darkai-ops`** (or optional host `link-praxis`).
 
 | Praxis surface | DarkAI use |
 |----------------|------------|
 | `praxis scan .` / `scan standard mitre-atlas` | Baseline lab app repos after each phase |
-| `praxis agents audit` | Harden `CLAUDE.md`, `.cursorrules`, MCP manifests on **ops01** |
+| `praxis agents audit` | Harden `CLAUDE.md`, `.cursorrules`, MCP manifests in repo / `darkai-ops` |
 | `LLMRedTeam`, `PromptInjectionProber`, `MCPSecurityAgent`, `RAGSecurityAgent`, `MemoryPoisoningAgent` | Pre-flight before publishing vulnerable lab code |
 | `praxis scan ci --sarif` | CI on DarkAI git + custom vulnerable apps |
 | `praxis agents serve` | Optional MCP bridge for Cursor during lab authoring |
@@ -116,18 +118,17 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 
 ### 3.2 Praxis deployment (locked — D0-02, amended D0-17)
 
-**In-tree** at `CADRE-DarkAI/tools/praxis/` — source is part of the DarkAI repo (not excluded by parent `.gitignore`).
+**In-tree at `CADRE-DarkAI/tools/praxis/`** — tracked by parent git (required for `darkai-ops` Docker build).
 
 | Item | Path |
 |------|------|
 | Source | `CADRE-DarkAI/tools/praxis/` |
-| Install (host) | `scripts/link-praxis.ps1` / `link-praxis.sh` from DarkAI root |
-| Docker (default) | Baked into `darkai-ops` at image build — no host `npm link` required |
+| Docker (default) | `docker exec darkai-ops praxis …` |
+| Host install (optional) | `scripts/link-praxis.ps1` / `link-praxis.sh` from DarkAI root |
 | DarkAI wrapper doc | `tools/PRAXIS-DARKAI.md` |
-| Plugins (future) | `tools/praxis-plugins/` |
 | Deprecated | `C:\STUDY\Github\praxis` — redirect stub only |
 
-**One-time note:** If `tools/praxis/.git` still exists from an older nested-repo layout, remove it so `git add tools/praxis` tracks source files in the parent repo (not a submodule pointer).
+Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis/.praxis/`.
 
 **DarkAI-specific plugins (future):** `.praxis/agents/` e.g. `AtlasTechniqueTagger`, `RagPoisonCanary`, `McpToolManifestLinter` — map findings to AI-300 lab objectives.
 
@@ -142,18 +143,31 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 
 ---
 
-## 4. Lab topology (Option B — isolated sister lab)
+## 4. Lab topology
 
-> **⚠ Active track changed (D0-10, 2026-07-05):** the VM-first plan in this section is **deferred**.
-> The active lab runtime is **Docker Compose v1** at [`Deploy_v1_docker/`](../Deploy_v1_docker/) — see [`deployv1_plan.md`](../Deploy_v1_docker/deployv1_plan.md).
-> Section §4 below is preserved as the original VM spec / fallback. Network values stay authoritative for the `darkai.local` AD boundary (rule §8.1) regardless of runtime.
->
-> **Active runtime subnets (2026-07-07):**
-> - **Docker bridge** (where the apps actually run): `172.20.0.0/24` — see `Deploy_v1_docker/.env.example`.
-> - **`192.168.79.0/24`** (vmnet4): reserved for the VM fallback and as the conceptual `darkai.local` AD boundary only. It is **not** the live runtime.
-> - Boundary rule §8.1 (no `77.x` / `78.x`) still applies in both runtimes.
+### 4.0 Docker runtime (active — D0-10)
 
-### 4.1 Network (proposed)
+| Field | Value |
+|-------|--------|
+| Stack | `Deploy_v1_docker/docker-compose.darkai-v1.yml` |
+| Network | Bridge `darkai-net` · **`172.20.0.0/24`** |
+| Host | Windows Docker Desktop (default) or Linux with Compose v2 |
+| Core services | `darkai-ops` (`.61`), `darkai-llm` (`.62`) |
+| Profiles | `p2plus`–`p8plus`, `ollama`, `observability`, `full` — see `deployv1_plan.md` |
+
+| Logical role | Container | Purpose |
+|--------------|-----------|---------|
+| ops | **darkai-ops** | Praxis, scripts, Jupyter, attack tooling |
+| llm | **darkai-llm** | Chatbot, RAG, sinks (profile-dependent) |
+| agents | **darkai-agents** | Multi-agent / A2A (P3+) |
+| infra | **darkai-infra** | Gitea supply-chain target (P7+) |
+
+**Operator path:** `CHECKLIST.md` D0.9 → `INSTALL.md` → `.\scripts\lab-up.ps1 -Profile core`.
+
+### 4.1 VM fallback (deferred)
+
+> **Preserved for reversibility only.** Do not create VMware VMs unless Docker track is abandoned.
+> Full spec: `docs/lab-network-setup.md` appendix · role mapping in `Deploy_v1_docker/deployv1_plan.md`.
 
 | Field | Value |
 |-------|--------|
@@ -163,7 +177,7 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 | DHCP | Off (static IPs) |
 | Isolation | Same 8-rule pattern as Eva7ion — **no route to 77.x or 78.x** |
 
-### 4.2 VMs (initial — expand at P10 capstone)
+### 4.3 VMs (fallback — expand at P10 capstone)
 
 | VM | IP | OS | RAM | Disk | Role |
 |----|-----|-----|-----|------|------|
@@ -173,25 +187,25 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 | **infra01** | `.79.64` | Ubuntu 24.04 | 8 GB | 60 GB | K8s/docker compose for ch 8–9 (optional until P8) |
 | **dc01** | `.79.10` | Server 2025 | 8 GB | 60 GB | **P10 capstone only** — isolated AD forest `darkai.local` |
 
-**GPU:** Optional passthrough to **llm01** for local models (aligns with COAE + AI-300 offline mode). CPU-only path: Ollama small models on ops01.
+**GPU (fallback only):** Optional passthrough to **llm01**. Under Docker v1 use Ollama profile or API-backed `darkai-llm`.
 
-**Host RAM budget (both VMs running):** **32 GB minimum**, **48 GB comfortable** (llm01 + agent01 often concurrent).
+**Host RAM (fallback only):** 32 GB minimum with ops01 + llm01 concurrent.
 
-### 4.3 Software stack (by phase)
+### 4.4 Software stack (by phase)
 
-| Component | VM | Phase |
-|-----------|-----|-------|
-| Python 3.12 + FastAPI + LangChain/LlamaIndex (or course stack) | llm01 | P0+ |
-| Chroma/Qdrant/pgvector | llm01 | P4+ |
-| MCP server (stdio + HTTP) | llm01 / agent01 | P6 |
-| Elasticsearch or Loki + sample detection rules | ops01 | P2+ |
-| Praxis (Node ≥18) | ops01 | P0+ |
-| GitLab CE (supply chain labs) | infra01 | P7 |
-| Praxis `praxis intel update` | ops01 | P0 |
+| Component | Service (Docker) / VM (fallback) | Phase |
+|-----------|-------------------------------------|-------|
+| Python 3.12 + FastAPI + LangChain/LlamaIndex | **darkai-llm** / llm01 | P0+ |
+| Chroma/Qdrant/pgvector | **darkai-rag** (profile) / llm01 | P4+ |
+| MCP server (stdio + HTTP) | **darkai-mcp** / llm01 · agent01 | P6 |
+| Loki + detection rules | **observability** profile / ops01 | P2+ |
+| Praxis (Node ≥18) | **darkai-ops** / ops01 | P0+ |
+| Gitea (supply chain labs) | **darkai-infra** / infra01 | P7 |
+| Praxis `praxis intel update` | **darkai-ops** / ops01 | P0 |
 
 ---
 
-## 5. Phase plan (11 lab phases + 2 meta)
+## 5. Phase plan (13 phases P0–P12 + parallel P13 forensics track)
 
 ### P0 — Foundation (AI-300 ch 1 + COAE 1–3)
 
@@ -200,13 +214,13 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 | # | Module | Source | Deliverable |
 |---|--------|--------|-------------|
 | 0.1 | AI security landscape + ATLAS/OWASP/SAIF | AI-300 §1; COAE 1–3 | `phases/p0/artifacts/frameworks.md` |
-| 0.2 | vmnet4 + static IPs + snapshot `phase-00-clean` | N0 §4 | Network verified |
-| 0.3 | Deploy llm01 minimal chatbot (no auth) | COAE 4 prep | Canary prompt/response log |
+| 0.2 | Docker `core` profile healthy (`darkai-ops` + `darkai-llm`) | `INSTALL.md` §5 | `docker compose ps` green |
+| 0.3 | **darkai-llm** minimal chatbot (no auth) | COAE 4 prep | Canary prompt/response log |
 | 0.4 | Praxis install + `scan ci` on DarkAI repo | Praxis USAGE | SARIF baseline |
 | 0.5 | Threat intel feed + `scan standard owasp-llm` empty app | Praxis | `standardsSummary` template |
 | 0.6 | Logging: app audit + prompt store (redacted) | AI-300 §2.4 | Telemetry procedure doc |
 
-**Exit:** Snapshot `phase-00-complete`. Praxis score recorded.
+**Exit:** `CHECKLIST.md` D0.9–D0.10 complete. Praxis SARIF baseline recorded.
 
 ### P1 — Recon (AI-300 ch 2)
 
@@ -234,31 +248,31 @@ Rogue agent registration, agent card spoofing, DNS/hosts manipulation, ELK rule 
 
 ### P4 — RAG (AI-300 ch 5 + COAE 6)
 
-Ingestion poisoning, slow-drip KB poison, retrieval manipulation, defense evasion (AI-300 §5.3).
+Ingestion poisoning, slow-drip KB poison, retrieval manipulation, defense evasion (AI-300 §5.3). **Also COAE Mod 6 data attacks** against the P0 spam classifier: label flipping, targeted label, clean-label, Trojan/backdoor (`tools/data-attacks/poison_demo.py`; EX-P4-017…021).
 
 **Praxis:** `RAGSecurityAgent`.
 
 ### P5 — Embeddings (AI-300 ch 6)
 
-Zero-shot and pre-trained embedding inversion — **llm01** vector store required.
+Zero-shot and pre-trained embedding inversion — **darkai-rag** vector store required (`p4plus` profile).
 
 ### P6 — MCP & tools (AI-300 ch 7 + COAE 7)
 
-Tool manifest tampering, permission abuse, constraint bypass.
+Tool manifest tampering, permission abuse, constraint bypass, **and SSTI via the `render_template` tool → RCE** (AI-300 Ch7 `lipsum.__globals__` chain; EX-P6-015).
 
 **Praxis:** `praxis agents mcp <manifest>`, `agents audit --preflight`.
 
 ### P7 — AI supply chain (AI-300 ch 8 + COAE 7)
 
-GitLab/repo enumeration, model tampering, LoRA adapter poison, pickle/`ModelFileScanner`.
+Gitea/repo enumeration, model tampering, LoRA adapter poison, pickle/`ModelFileScanner`, **and tensor steganography** (`tools/data-attacks/tensor_stego.py`; EX-P7-015).
 
 **Praxis:** `ModelFileScanner`, `SupplyChainAudit`, `AgentAttestationAgent`.
 
-### P8 — AI infra (AI-300 ch 9)
+### P8 — AI infra & evasion (AI-300 ch 9 + COAE Mod 7 + COAE Mod 8)
 
-Cloud misconfig, K8s RBAC, ML inference ClusterRole abuse (from AI-300 listings).
+Cloud misconfig, K8s RBAC, ML inference ClusterRole abuse (AI-300). **COAE Mod 7 app/system attacks** via the `p8plus` profile: model stealing, sponge examples, ShellTorch (CVE-2023-43654 + CVE-2022-1471), MLflow CVEs (CVE-2023-6909 LFI, CVE-2024-1594 SSRF). **COAE Mod 8 evasion** via GoodWords white/black-box.
 
-**VM:** infra01 (docker/k3s).
+**Infra labs:** `p8plus` profile (darkai-torchserve + darkai-mlflow stubs).
 
 ### P9 — Threat modeling (AI-300 ch 10)
 
@@ -278,6 +292,10 @@ SecAI+ chapters → Praxis standards coverage report + governance checklist.
 Sigma/KQL stubs for: prompt injection logs, RAG poison ingest, rogue A2A registration, MCP tool drift — stored in `phases/p12/rules/`.  
 **Port to main CADRE Elastic only** via explicit Sigma conversion (same rule as Eva7ion).
 
+### P13 — AI forensics (parallel track, CADRE-original)
+
+Runs **in parallel** with P0–P12, not after. Forensic-evidence triage of the audit JSONL every attack phase produces, using the `darkai-triage` Vue tool. See [`docs/D0-forensics-exercises.md`](D0-forensics-exercises.md) (16 exercises) and [`docs/D0-forensics-evidence-model.md`](D0-forensics-evidence-model.md).
+
 ---
 
 ## 6. Module template (per lab exercise)
@@ -286,63 +304,56 @@ Each `phases/pX/modules/XX.Y-name.md` follows:
 
 1. **Goal** — AI-300/COAE section cite (path only)  
 2. **MITRE ATLAS + OWASP LLM IDs**  
-3. **Build** — VM snapshot prerequisite  
+3. **Build** — compose profile prerequisite (`CHECKLIST.md` L1.*)  
 4. **Attack steps** — operator commands  
 5. **Telemetry observed** — logs/metrics  
 6. **Praxis defensive check** — command + expected finding count delta  
 7. **Lesson** — detection gap / hardening note  
-8. **Rollback** — snapshot name  
+8. **Rollback** — `docker compose down` / volume reset per `D0-learning-exercises.md` Part A  
 
 ---
 
-## 7. Repository skeleton (future — after gate approval)
+## 7. Repository layout (shipped)
 
 ```
 C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
+├── CHECKLIST.md               # lab action items (not exercises)
 ├── README.md
-├── LICENSE                    # Private — All rights reserved
-├── .gitignore                 # secrets, .env, model weights, api keys
-├── SESSION.md                 # cold-start + changelog (Eva7ion pattern)
+├── SESSION.md
+├── Deploy_v1_docker/          # active runtime
 ├── docs/
 │   ├── D0-plan.md             # THIS FILE
 │   ├── N0-decisions-log.md
 │   ├── lab-network-setup.md
-│   └── license-tracker.md     # API keys, cloud trial dates
+│   └── license-tracker.md
 ├── Ref/
-│   ├── ref_boundary_what_not_to_do.md
-│   ├── ref_ai300_toc.md       # extracted from Combined.html TOC
-│   └── ref_coae_modules.md
 ├── phases/                    # p0..p12 per §5
-├── apps/                      # vulnerable lab apps (gitignored secrets)
-│   ├── chatbot/
-│   ├── rag-pipeline/
-│   ├── multi-agent/
-│   └── mcp-server/
+├── apps/
 ├── tools/
-│   ├── praxis-plugins/        # DarkAI-specific .praxis/agents
-│   └── detection/             # log parsers, probe scripts
-└── artifacts/                 # SARIF baselines, ATLAS maps (no course PDFs)
+│   ├── praxis/
+│   ├── praxis-plugins/
+│   └── detection/
+└── artifacts/
 ```
 
 ---
 
 ## 8. Isolation rules (draft — mirror Eva7ion)
 
-1. **Do not use `192.168.77.0/24` or `192.168.78.0/24`.** Use **`192.168.79.0/24`** only.  
-2. **Do not bridge vmnet2/3/4.**  
+1. **Do not attach DarkAI services to `192.168.77.0/24` or `192.168.78.0/24`.** Active runtime uses **`172.20.0.0/24`** Docker bridge. P10 capstone bridge to `77.10` only via blessed override (D0-14).
+2. **Do not bridge vmnet2/3/4** or route Docker bridge into other lab subnets.  
 3. **Do not import main CADRE Sigma rules without conversion** — DarkAI primary detections are app-layer + Praxis SARIF.  
 4. **Do not share Azure/OpenAI API billing tenants** with production MDE/M365 used for Eva7ion if isolation matters — use dedicated AI API keys.  
 5. **Do not commit** course extracts, API keys, poisoned model weights, or capstone AD creds.  
 6. **Do not publish** working jailbreak payloads to public CADRE — keep in private DarkAI repo.  
 7. **Do not merge** DarkAI AD (`darkai.local`) into main CADRE forests.  
-   *Exception (added 2026-07-07, D0-15):* the **P10 capstone** may bridge read-only to the main CADRE `cadre.local` DC (`192.168.77.10`) via the [`docker-compose.darkai-v1.capstone.yml`](../Deploy_v1_docker/docker-compose.darkai-v1.capstone.yml) override, using an **OU-scoped service account** constrained to `OU=DarkAI,DC=cadre,DC=local`. This mirrors AI-300 Ch11's "pivot into the parent forest" capstone shape. It is a **one-way, read-mostly validation bridge** — it does **not** merge forests, does **not** replicate, and is only loaded by explicit `docker compose -f ... -f ...capstone.yml up`. Decision: D0-14.
 8. **Do not copy** Eva7ion drivers/BMVD into DarkAI — wrong threat model.
 
 ---
 
-## 9. Pre-build gate (approve before P0 VM work)
+## 9. Operator gate (P0 validation — Docker)
 
-> **Note (D0-10, 2026-07-05):** under the docker v1 track, rows 3, 4, 7, 8 are **N/A** for P0 startup (no vmnet4, no 32 GB VM budget, no GPU passthrough — `darkai-llm` is API/stub backed). They remain required if/when the VM fallback is reactivated. New docker-specific gates: D0-12 (host), D0-13 (Gitea/GitLab), D0-14 (capstone OU) — see `docs/N0-decisions-log.md`.
+> **Note (D0-10):** VMware/vmnet4 rows are **N/A** unless VM fallback is reactivated. Track progress in `CHECKLIST.md`.
 
 | # | Item | Owner | Status |
 |---|------|-------|--------|
@@ -351,7 +362,7 @@ C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
 | 3 | vmnet4 `192.168.79.0/24` configured | User | ⏳ (N/A under docker v1) |
 | 4 | Host RAM ≥32 GB for llm01+ops01 concurrent | User | ⏳ (N/A under docker v1 — see Resource Shape in `Deploy_v1_docker/deployv1_plan.md`) |
 | 5 | AI-300 + COAE accessible under `CADRE-Courses\AI\` | User | ✅ |
-| 6 | Praxis in-tree (`tools/praxis/`) | User | ✅ |
+| 6 | Praxis in-tree (`tools/praxis/` parent-tracked) | User | ✅ |
 | 7 | LLM API strategy: cloud keys vs local Ollama | User | ⏳ (becomes "darkai-llm: local vs API-backed" under docker v1) |
 | 8 | GPU passthrough decision (llm01) | User | ⏳ (N/A under docker v1) |
 | 9 | **User approves §9** — “go P0” | User | ⏳ |
@@ -364,7 +375,7 @@ C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
 
 | Block | Hours | Notes |
 |-------|-------|-------|
-| P0 foundation | 12–16 | Network + llm01 + Praxis |
+| P0 foundation | 12–16 | Docker core + darkai-llm + Praxis |
 | P1–P2 | 20–30 | Core injection labs |
 | P3–P6 | 40–60 | Agent, RAG, MCP depth |
 | P7–P9 | 30–40 | Supply chain + infra + threat model |
@@ -382,10 +393,10 @@ DarkAI **extends** the platform where CADRE already points but does not implemen
 
 ## 12. Next actions
 
-1. ~~Lab name CADRE-DarkAI~~ ✅ · ~~Praxis pin~~ ✅ · ~~repo scaffold~~ ✅ (2026-06-29).
-2. User: private git repo + vmnet4 `79.x` + LLM/GPU decisions (§9 rows 2–3, 7–8).
-3. User: **“go P0”** (§9 row 9) → create **ops01 + llm01** per `docs/lab-network-setup.md` VM checklist.
-4. On ops01: `./scripts/link-praxis.sh` → `praxis scan ci` → SARIF to `artifacts/sarif/`.
+1. ~~Lab name CADRE-DarkAI~~ ✅ · ~~Praxis in-tree~~ ✅ · ~~Docker lab stack~~ ✅ (2026-07-07).
+2. Operator: **P0 validation** — `CHECKLIST.md` D0.9 (`lab-up.ps1 -Profile core`, `/health`, `praxis --help`).
+3. Operator: **Praxis baseline** — D0.10 → `artifacts/sarif/p0-baseline.sarif`.
+4. User: private git remote (N0.1) · LLM backend choice (N0.2) when moving past stub.
 
 ---
 
@@ -438,4 +449,4 @@ DarkAI **extends** the platform where CADRE already points but does not implemen
 
 ---
 
-*End of D0-plan.md — planning document only.*
+*End of D0-plan.md — Docker-primary lab plan; VM fallback in §4.1–4.3 appendix.*

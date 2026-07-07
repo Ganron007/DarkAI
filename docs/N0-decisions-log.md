@@ -4,7 +4,7 @@
 |----|------|----------|-----------|
 | **D0-01** | 2026-06-29 | Lab name **CADRE-DarkAI** | User locked; Plan 12 umbrella track |
 | **D0-02** | 2026-06-29 | **Praxis:** in-tree at `CADRE-DarkAI/tools/praxis/`; `npm link` via `scripts/link-praxis.*` | Moved from `C:\STUDY\Github\praxis`; **amended by D0-17** (parent tracks source, not nested-only) |
-| **D0-03** | 2026-06-29 | **Pre-build stop line:** scaffold repo + network **spec**; **no VM creation** until §9 gate + user “go P0” | User directive |
+| **D0-03** | 2026-06-29 | **Pre-build stop line:** scaffold repo + network **spec**; **no VM creation** until §9 gate + user “go P0” | User directive — **superseded by D0-10** (docker v1; no VMware required) |
 | **D0-04** | 2026-06-29 | Minimal VM set for P0–P2: **ops01 + llm01** only | RAM budget; expand at P3+ |
 | **D0-05** | 2026-06-29 | Subnet **192.168.79.0/24** on **vmnet4** | Isolation from CADRE 77 / Eva7ion 78 |
 | **D0-10** | 2026-07-05 | **VM-first approach deferred; Docker Compose v1 (`Deploy_v1_docker/`) adopted as primary lab runtime**, pending P0 validation | Host RAM constraint; profile-based startup keeps always-on footprint small; original VM plan preserved as fallback. Supersedes D0-04 for the active track. |
@@ -20,8 +20,8 @@
 |----|-------|---------|
 | D0-06 | Private GitHub repo | Create when ready |
 | D0-07 | LLM API vs Ollama (now: local-model vs API-backed `darkai-llm`) | Cloud keys / local only / hybrid |
-| D0-08 | GPU passthrough to llm01 | N/A under docker v1; revisit if local model runtime required |
-| D0-09 | ELK vs Loki on ops01 | Either per D0-plan; under docker v1, log shipping = container stdout → Loki |
+| D0-08 | GPU / local models | N/A under docker v1 unless using Ollama profile or heavy local inference |
+| D0-09 | ELK vs Loki | Under docker v1: **Loki** via `observability` profile; main CADRE ELK stays on `.50` |
 | D0-12 | Linux host for docker stack (REMnux vs CADRE Linux VM) | Decision gate #1 in deployv1_plan.md |
 | D0-13 | Gitea (current) vs GitLab (D0-plan §4.3) for P7 supply chain | Gitea lighter — preferred under constraint |
 | D0-14 | ~~Capstone AD OU path~~ **RESOLVED 2026-07-07** — `OU=DarkAI,DC=cadre,DC=local` approved; bridge blessed by rule §7 exception | Decision gate #4 in deployv1_plan.md |
