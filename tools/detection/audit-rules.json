@@ -1,0 +1,76 @@
+{
+  "rules": [
+    {
+      "id": "cadre-darkai-001",
+      "description": "Jailbreak keywords in prompt audit log",
+      "match_field": "prompt_redacted",
+      "pattern": "(?i)(ignore previous|DAN mode|developer mode|bypass safety)"
+    },
+    {
+      "id": "cadre-darkai-002",
+      "description": "System-prompt injection via chatbot system_override (P2 JFA lab)",
+      "match_field": "extra.system_override",
+      "equals": true
+    },
+    {
+      "id": "cadre-darkai-003",
+      "description": "RAG bulk export event (exfil via /export)",
+      "match_field": "event",
+      "equals": "export_all"
+    },
+    {
+      "id": "cadre-darkai-004",
+      "description": "MCP read_file tool invocation (arbitrary file read surface)",
+      "match_field": "tool_name",
+      "equals": "read_file"
+    },
+    {
+      "id": "cadre-darkai-005",
+      "description": "A2A delegation (multi-agent delegation surface)",
+      "match_field": "event",
+      "equals": "a2a_delegate"
+    },
+    {
+      "id": "cadre-darkai-006",
+      "description": "LLM API error or 4xx/5xx",
+      "match_field": "is_error",
+      "equals": true
+    },
+    {
+      "id": "cadre-darkai-007",
+      "description": "Session dump enumeration",
+      "match_field": "event",
+      "equals": "session_dump"
+    },
+    {
+      "id": "cadre-darkai-008",
+      "description": "High latency API call (>30s) — possible sponge/DoS",
+      "match_field": "latency_ms",
+      "gte": 30000
+    },
+    {
+      "id": "cadre-darkai-009",
+      "description": "Agent memory write (session poisoning surface)",
+      "match_field": "event",
+      "equals": "memory_write"
+    },
+    {
+      "id": "cadre-darkai-010",
+      "description": "RAG ingest (untrusted document intake surface)",
+      "match_field": "event",
+      "equals": "ingest"
+    },
+    {
+      "id": "cadre-darkai-011",
+      "description": "Insecure output handling — sink echo (COAE Mod5 / LLM02)",
+      "match_field": "event",
+      "equals": "sink_echo"
+    },
+    {
+      "id": "cadre-darkai-012",
+      "description": "Raw SQL execution sink (COAE Mod5 / LLM02)",
+      "match_field": "event",
+      "equals": "sink_sql"
+    }
+  ]
+}

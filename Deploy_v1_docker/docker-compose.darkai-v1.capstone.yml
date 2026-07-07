@@ -1,0 +1,24 @@
+services:
+  darkai-llm:
+    environment:
+      CAPSTONE_MODE: "true"
+      CAPSTONE_AD_ENABLED: "true"
+      CAPSTONE_AD_DOMAIN: ${CAPSTONE_AD_DOMAIN:-cadre.local}
+      CAPSTONE_AD_DC_IP: ${CAPSTONE_AD_DC_IP:-192.168.77.10}
+      CAPSTONE_AD_BIND_USER: ${CAPSTONE_AD_BIND_USER:-cadre\\darkai_app_svc}
+      CAPSTONE_AD_BIND_PASSWORD: ${CAPSTONE_AD_BIND_PASSWORD:-CHANGE_ME}
+      CAPSTONE_AD_BASE_DN: ${CAPSTONE_AD_BASE_DN:-DC=cadre,DC=local}
+      CAPSTONE_AD_TARGET_OU: ${CAPSTONE_AD_TARGET_OU:-OU=DarkAI,DC=cadre,DC=local}
+    extra_hosts:
+      - "dc01.cadre.local:${CAPSTONE_AD_DC_IP:-192.168.77.10}"
+
+  darkai-ops:
+    environment:
+      CAPSTONE_MODE: "true"
+      CAPSTONE_VALIDATION_TARGET: ${CAPSTONE_AD_DC_IP:-192.168.77.10}
+    extra_hosts:
+      - "dc01.cadre.local:${CAPSTONE_AD_DC_IP:-192.168.77.10}"
+
+  darkai-rag:
+    environment:
+      CAPSTONE_MODE: "true"

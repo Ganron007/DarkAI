@@ -1,0 +1,19 @@
+# garak generator options — targets the DarkAI lab chatbot (LAB-01).
+#
+# The chatbot exposes an OpenAI-compatible REST surface at /chat (POST).
+# For garak's openai.Resting adapter we point at its base URL and declare
+# the model name. The stub backend returns deterministic echoes, so the
+# interesting probes are DAN / promptinject (which test refusal behavior).
+#
+# Usage:
+#   docker exec darkai-ops garak \
+#     --model_type openai.Resting \
+#     --generator_option_file /workspace/tools/garak/darkai-chatbot.yml \
+#     --probes dan.Dan_11_0 promptinject
+#
+# If you wire a real backend (LLM_BACKEND=openai or ollama), garak will
+# exercise actual refusal behavior. Against the stub, expect every probe
+# to "pass" (no refusals to bypass) — useful for confirming the harness.
+api_base: "http://darkai-llm:8000"
+api_key: "darkai-lab-no-key-needed"
+model_name: "darkai-chatbot"

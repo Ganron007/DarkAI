@@ -1,0 +1,28 @@
+# Build context = repo root. Keep the image lean.
+# Praxis only needs: tools/praxis/{package.json,package-lock.json,cli/} + the
+# wrapper script under Deploy_v1_docker/docker/ops/. Everything else is excluded
+# from the build context to keep cache layers small.
+.git
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.venv
+**/*.log
+artifacts/sarif
+models
+weights
+*.pt
+*.pth
+*.onnx
+*.bin
+*.vmss
+*.vmsd
+*.nvram
+.env
+.env.*
+secrets/
+# Exclude the app source — Praxis scans it via the runtime bind-mount, not from the image.
+apps/
+# Exclude other deploy artifacts that aren't needed in the ops image.
+Deploy_v1_docker/docker/llm
+Deploy_v1_docker/docker/agents

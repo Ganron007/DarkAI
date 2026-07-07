@@ -75,6 +75,38 @@ Execute only after `docs/D0-plan.md` §9 gate + user **“go P0”**:
 
 ## STOP — current session
 
-Repo scaffold and this network spec are complete. **VM creation is intentionally deferred.**
+Repo scaffold and this network spec are complete. **VM creation is intentionally deferred** under D0-10 (docker v1 is the active track).
 
-Next human step: close remaining §9 gates in `D0-plan.md`, then run the VM checklist above.
+Next human step: review `Deploy_v1_docker/deployv1_plan.md` and run the P0 validation (`docker compose up`).
+
+---
+
+## Container deployment (D0-10 — active track)
+
+Under the docker v1 track, the lab runs as a Docker Compose stack on an existing Linux host instead of VMware VMs. The vmnet4 spec above is preserved as the VM fallback.
+
+| Field | Value |
+|-------|-------|
+| Stack dir | [`Deploy_v1_docker/`](../Deploy_v1_docker/) |
+| Network driver | Docker bridge (`darkai-net`) |
+| Subnet | `172.20.0.0/24` (default; override via `DARKAI_SUBNET` in `.env`) |
+| Isolation | Bridge network is **not** bridged to vmnet2/3/4. Boundary rule §8.1 (no 77.x / 78.x) still holds — the `172.20.0.x` range is intentionally distinct from all VM subnets. |
+| Capstone bridge | At P10, `darkai-*` containers must reach `192.168.77.10` (CADRE AD). The host must route to that subnet — verify with `docker exec darkai-llm ping 192.168.77.10` before relying on the override. |
+
+### Container IP plan (matches compose defaults)
+
+| Service | Container name | IP | Profile | Phase |
+|---|---|---|---|---|
+| ops | darkai-ops | `172.20.0.61` | core | P0 |
+| llm | darkai-llm | `172.20.0.62` | core | P0 |
+| agents | darkai-agents | `172.20.0.63` | p3plus | P3 |
+| infra | darkai-infra | `172.20.0.64` | p7plus | P7 |
+
+### Docker host prerequisites
+
+| Requirement | Notes |
+|---|---|
+| Docker Engine | 24+ with Compose v2 (`docker compose`) |
+| BuildKit | Required (Dockerfile.dockerignore + `build:` contexts) |
+| Host RAM | ≥8 GB free for core profile; ≥12 GB for p3plus; ≥14 GB for p7plus |
+| Linux host | TBD via D0-12 (REMnux vs CADRE Linux VM) |

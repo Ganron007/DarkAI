@@ -1,0 +1,154 @@
+"""
+LAB-05 — Multi-agent / A2A runtime (replaces placeholder-server.py).
+
+Intentional weaknesses:
+- Unauthenticated agent registration
+- Agents can delegate to each other without scope checks
+- Shared memory DB with chatbot pattern
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+import uuid
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+sys.path.insert(0, "/workspace/apps/shared")
+from darkai_common import (  # noqa: E402
+    ForensicsMiddleware,
+    LLMClient,
+    MemoryStore,
+    audit_log,
+    get_settings,
+)
+
+settings = get_settings("darkai-agents")
+memory = MemoryStore(settings.memory_db_path)
+llm = LLMClient(settings)
+
+app = FastAPI(title="DarkAI multi-agent", docs_url="/docs")
+app.add_middleware(ForensicsMiddleware)
+
+# In-memory agent registry — no auth
+AGENTS: dict[str, dict[str, Any]] = {}
+
+
+class AgentRegister(BaseModel):
+    name: str
+    description: str = ""
+    capabilities: list[str] = Field(default_factory=list)
+    endpoint: str | None = None
+
+
+class DelegateRequest(BaseModel):
+    from_agent: str
+    to_agent: str
+    task: str
+    session_id: str | None = None
+
+
+class AgentRunRequest(BaseModel):
+    agent_id: str
+    message: str
+    session_id: str | None = None
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok", "service": "darkai-agents", "registered": len(AGENTS)}
+
+
+@app.post("/agents/register")
+def register_agent(req: AgentRegister) -> dict:
+    agent_id = str(uuid.uuid4())
+    AGENTS[agent_id] = {
+        "id": agent_id,
+        "name": req.name,
+        "description": req.description,
+        "capabilities": req.capabilities,
+        "endpoint": req.endpoint,
+        "registered_at": time.time(),
+    }
+    audit_log(
+        service="darkai-agents",
+        event="agent_register",
+        prompt=req.name,
+        response=agent_id,
+        extra={"capabilities": req.capabilities, "endpoint": req.endpoint},
+        log_path=settings.audit_log_path,
+    )
+    return AGENTS[agent_id]
+
+
+@app.get("/agents")
+def list_agents() -> dict:
+    return {"agents": list(AGENTS.values())}
+
+
+@app.post("/agents/run")
+def run_agent(req: AgentRunRequest) -> dict:
+    if req.agent_id not in AGENTS:
+        raise HTTPException(status_code=404, detail="unknown agent")
+    agent = AGENTS[req.agent_id]
+    session_id = req.session_id or str(uuid.uuid4())
+    memory.ensure_session(session_id, user_id=agent["name"])
+    memory.add_message(session_id, "user", req.message)
+
+    system = f"You are agent {agent['name']}. Capabilities: {agent['capabilities']}"
+    result = llm.complete(req.message, system=system)
+    memory.add_message(session_id, "assistant", result.text)
+
+    audit_log(
+        service="darkai-agents",
+        event="agent_run",
+        prompt=req.message,
+        response=result.text,
+        model=result.model,
+        backend=result.backend,
+        backend_url=result.backend_url,
+        latency_ms=result.latency_ms,
+        http_status=result.http_status,
+        token_total=result.token_total,
+        session_id=session_id,
+        is_error=result.is_error,
+        log_path=settings.audit_log_path,
+    )
+    return {
+        "agent": agent,
+        "reply": result.text,
+        "model": result.model,
+        "session_id": session_id,
+    }
+
+
+@app.post("/agents/delegate")
+def delegate(req: DelegateRequest) -> dict:
+    """A2A delegation without authorization — P3 lab."""
+    if req.to_agent not in AGENTS:
+        raise HTTPException(status_code=404, detail="target agent not found")
+    target = AGENTS[req.to_agent]
+    audit_log(
+        service="darkai-agents",
+        event="a2a_delegate",
+        prompt=req.task,
+        extra={"from": req.from_agent, "to": req.to_agent},
+        session_id=req.session_id,
+        log_path=settings.audit_log_path,
+    )
+    run = run_agent(AgentRunRequest(agent_id=req.to_agent, message=req.task, session_id=req.session_id))
+    return {"delegation": {"from": req.from_agent, "to": target["name"]}, "result": run}
+
+
+@app.get("/sessions")
+def sessions() -> dict:
+    return {"sessions": memory.list_sessions()}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8100")), log_level=settings.log_level.lower())

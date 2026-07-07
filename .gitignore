@@ -6,10 +6,11 @@
 secrets/
 license-tracker.local.md
 
-# In-tree tool with nested git (manage in tools/praxis/.git — same pattern as CADRE/tools/dfir-nexus)
-tools/praxis/
+# Praxis — in-tree (tracked); ignore deps and local cache only
+tools/praxis/node_modules/
+tools/praxis/.praxis/
 
-# Node (parent repo — praxis node_modules live under tools/praxis/, ignored above)
+# Node (repo-wide)
 node_modules/
 
 # Models and heavy artifacts
@@ -21,6 +22,16 @@ models/
 weights/
 artifacts/sarif/*.sarif
 !artifacts/sarif/.gitkeep
+artifacts/logs/*.jsonl
+!artifacts/logs/.gitkeep
+artifacts/forensics-samples/collect-*/
+artifacts/forensics-samples/my-case-*.json
+artifacts/forensics-samples/*.json.gz
+tools/darkai-triage/node_modules/
+tools/darkai-triage/dist/
+artifacts/models/*.pkl
+artifacts/models/*.pt
+artifacts/models/*.pth
 
 # OS / editor
 .DS_Store
@@ -32,6 +43,10 @@ Thumbs.db
 # Python venvs (lab apps)
 .venv/
 __pycache__/
+*.pyc
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
 
 # VMware
 *.vmss

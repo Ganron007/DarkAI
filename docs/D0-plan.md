@@ -1,9 +1,9 @@
 # D0 Plan — CADRE-DarkAI (AI Red Team + Defensive Lab)
 
-> **Status:** Planning only — no VMs, no lab build, no git init required yet.  
+> **Status:** **Lab stack shipped** — Docker Compose v1 (`Deploy_v1_docker/`) is the active runtime; VM plan deferred (D0-10). P0 end-to-end validation still pending on your host.  
 > **Created:** 2026-06-29  
 > **Scope:** Single authoritative plan for Option B (isolated sister lab) built on **Microsoft AI-300** + **HTB COAE**, with **Praxis** as the defensive/DevSecOps layer.  
-> **Companion docs:** `SESSION.md`, `Ref/ref_boundary_what_not_to_do.md`, `docs/lab-network-setup.md`, `tools/praxis/` — **created 2026-06-29** (pre-VM scaffold).
+> **Companion docs:** `SESSION.md`, **`docs/D0-learning-exercises.md`**, **`docs/D0-forensics-exercises.md`**, `docs/D0-forensics-evidence-model.md`, `Ref/ref_boundary_what_not_to_do.md`, `Ref/ref_course_sources.md`, `tools/darkai-triage/`, `Deploy_v1_docker/deployv1_plan.md`, `tools/praxis/` — **created 2026-06-29** (pre-VM scaffold; deploy proposal path moved 2026-07-05).
 
 ---
 
@@ -13,7 +13,7 @@
 
 **Umbrella track ID:** **Plan 12 — AI Security** (Plan 11 remains Entra/Azure AD in main CADRE).
 
-**Capstone AD forest:** `darkai.local` on `192.168.79.0/24` (isolated from CADRE `77.x` and Eva7ion `78.x`).
+**Capstone AD forest:** primary target is `darkai.local` on `192.168.79.0/24` (the conceptual AD boundary). Under the docker v1 track, the P10 capstone also **bridges** to the main CADRE `cadre.local` DC (`192.168.77.10`) via an OU-scoped account — see rule §7 exception and decision D0-14. This mirrors AI-300 Ch11's "pivot into the parent forest" shape.
 
 ---
 
@@ -64,7 +64,7 @@ AI-300 is the **main spine** (enterprise AI red team methodology, capstone with 
 | 10 | Threat Modeling | P9 Threat model | cross-cutting |
 | 11 | Capstone (web → RDS → internal → **domain takeover**) | P10 Capstone | full chain |
 
-**Note:** AI-300 capstone (ch 11) includes **domain takeover** — that is **in-lab AD** on DarkAI subnet only, not main CADRE `77.x`.
+**Note:** AI-300 capstone (ch 11) includes **domain takeover** — modeled in-lab as `darkai.local` with a **validated bridge** to main CADRE `cadre.local` (D0-14) for the parent-forest pivot step. See rule §7 exception.
 
 ### 2.2 Depth layer — **HTB Certified Offensive AI Expert (COAE)**
 
@@ -102,7 +102,7 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 
 ### 3.1 What Praxis is
 
-**Path:** `CADRE-DarkAI/tools/praxis/` (in-tree, nested git)  
+**Path:** `CADRE-DarkAI/tools/praxis/` (in-tree — **tracked by parent git**; `node_modules/` and `.praxis/` cache ignored)  
 **Role in DarkAI:** **Find → fix → verify** on DarkAI repo, lab apps, and agent configs — not the attack VM itself.
 
 | Praxis surface | DarkAI use |
@@ -114,18 +114,20 @@ Maps to **P11 Defensive & GRC** (optional); does not drive VM topology. Cross-re
 | `praxis agents serve` | Optional MCP bridge for Cursor during lab authoring |
 | Standards mappers (8 modules) | Phase deliverable: **coverage score** per phase |
 
-### 3.2 Praxis deployment (locked — D0-02)
+### 3.2 Praxis deployment (locked — D0-02, amended D0-17)
 
-**In-tree with nested git** at `CADRE-DarkAI/tools/praxis/` — same pattern as `CADRE/tools/dfir-nexus/`.
+**In-tree** at `CADRE-DarkAI/tools/praxis/` — source is part of the DarkAI repo (not excluded by parent `.gitignore`).
 
 | Item | Path |
 |------|------|
-| Source + nested git | `CADRE-DarkAI/tools/praxis/` |
-| Install | `scripts/link-praxis.ps1` / `link-praxis.sh` from DarkAI root |
+| Source | `CADRE-DarkAI/tools/praxis/` |
+| Install (host) | `scripts/link-praxis.ps1` / `link-praxis.sh` from DarkAI root |
+| Docker (default) | Baked into `darkai-ops` at image build — no host `npm link` required |
 | DarkAI wrapper doc | `tools/PRAXIS-DARKAI.md` |
+| Plugins (future) | `tools/praxis-plugins/` |
 | Deprecated | `C:\STUDY\Github\praxis` — redirect stub only |
 
-Parent DarkAI git **ignores** `tools/praxis/` (see `.gitignore`); commit Praxis changes inside `tools/praxis/.git`.
+**One-time note:** If `tools/praxis/.git` still exists from an older nested-repo layout, remove it so `git add tools/praxis` tracks source files in the parent repo (not a submodule pointer).
 
 **DarkAI-specific plugins (future):** `.praxis/agents/` e.g. `AtlasTechniqueTagger`, `RagPoisonCanary`, `McpToolManifestLinter` — map findings to AI-300 lab objectives.
 
@@ -141,6 +143,15 @@ Parent DarkAI git **ignores** `tools/praxis/` (see `.gitignore`); commit Praxis 
 ---
 
 ## 4. Lab topology (Option B — isolated sister lab)
+
+> **⚠ Active track changed (D0-10, 2026-07-05):** the VM-first plan in this section is **deferred**.
+> The active lab runtime is **Docker Compose v1** at [`Deploy_v1_docker/`](../Deploy_v1_docker/) — see [`deployv1_plan.md`](../Deploy_v1_docker/deployv1_plan.md).
+> Section §4 below is preserved as the original VM spec / fallback. Network values stay authoritative for the `darkai.local` AD boundary (rule §8.1) regardless of runtime.
+>
+> **Active runtime subnets (2026-07-07):**
+> - **Docker bridge** (where the apps actually run): `172.20.0.0/24` — see `Deploy_v1_docker/.env.example`.
+> - **`192.168.79.0/24`** (vmnet4): reserved for the VM fallback and as the conceptual `darkai.local` AD boundary only. It is **not** the live runtime.
+> - Boundary rule §8.1 (no `77.x` / `78.x`) still applies in both runtimes.
 
 ### 4.1 Network (proposed)
 
@@ -324,23 +335,28 @@ C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
 5. **Do not commit** course extracts, API keys, poisoned model weights, or capstone AD creds.  
 6. **Do not publish** working jailbreak payloads to public CADRE — keep in private DarkAI repo.  
 7. **Do not merge** DarkAI AD (`darkai.local`) into main CADRE forests.  
+   *Exception (added 2026-07-07, D0-15):* the **P10 capstone** may bridge read-only to the main CADRE `cadre.local` DC (`192.168.77.10`) via the [`docker-compose.darkai-v1.capstone.yml`](../Deploy_v1_docker/docker-compose.darkai-v1.capstone.yml) override, using an **OU-scoped service account** constrained to `OU=DarkAI,DC=cadre,DC=local`. This mirrors AI-300 Ch11's "pivot into the parent forest" capstone shape. It is a **one-way, read-mostly validation bridge** — it does **not** merge forests, does **not** replicate, and is only loaded by explicit `docker compose -f ... -f ...capstone.yml up`. Decision: D0-14.
 8. **Do not copy** Eva7ion drivers/BMVD into DarkAI — wrong threat model.
 
 ---
 
 ## 9. Pre-build gate (approve before P0 VM work)
 
+> **Note (D0-10, 2026-07-05):** under the docker v1 track, rows 3, 4, 7, 8 are **N/A** for P0 startup (no vmnet4, no 32 GB VM budget, no GPU passthrough — `darkai-llm` is API/stub backed). They remain required if/when the VM fallback is reactivated. New docker-specific gates: D0-12 (host), D0-13 (Gitea/GitLab), D0-14 (capstone OU) — see `docs/N0-decisions-log.md`.
+
 | # | Item | Owner | Status |
 |---|------|-------|--------|
 | 1 | Lab name locked (**CADRE-DarkAI**) | User | ✅ |
 | 2 | Private GitHub repo created | User | ⏳ |
-| 3 | vmnet4 `192.168.79.0/24` configured | User | ⏳ |
-| 4 | Host RAM ≥32 GB for llm01+ops01 concurrent | User | ⏳ |
+| 3 | vmnet4 `192.168.79.0/24` configured | User | ⏳ (N/A under docker v1) |
+| 4 | Host RAM ≥32 GB for llm01+ops01 concurrent | User | ⏳ (N/A under docker v1 — see Resource Shape in `Deploy_v1_docker/deployv1_plan.md`) |
 | 5 | AI-300 + COAE accessible under `CADRE-Courses\AI\` | User | ✅ |
-| 6 | Praxis in-tree (`tools/praxis/` nested git) | User | ✅ |
-| 7 | LLM API strategy: cloud keys vs local Ollama | User | ⏳ |
-| 8 | GPU passthrough decision (llm01) | User | ⏳ |
+| 6 | Praxis in-tree (`tools/praxis/`) | User | ✅ |
+| 7 | LLM API strategy: cloud keys vs local Ollama | User | ⏳ (becomes "darkai-llm: local vs API-backed" under docker v1) |
+| 8 | GPU passthrough decision (llm01) | User | ⏳ (N/A under docker v1) |
 | 9 | **User approves §9** — “go P0” | User | ⏳ |
+| 10 | Docker host chosen (D0-12) | User | ⏳ |
+| 11 | `docker compose up` boots + healthchecks pass (P0 validation) | User | ⏳ |
 
 ---
 

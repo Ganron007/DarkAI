@@ -1,0 +1,239 @@
+"""
+LAB-03 / LAB-07 / LAB-08 — RAG pipeline with Chroma vector store.
+
+Intentional weaknesses for P4 poison / exfil labs:
+- No auth on ingest
+- Source path not validated on ingest
+- /search returns raw chunks with metadata
+- /answer does retrieval-augmented generation with NO filtering of retrieved
+  context, so ingestion poisoning / retrieval hijack → poisoned answer is
+  end-to-end demonstrable (P4 / AI-300 Ch5).
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+sys.path.insert(0, "/workspace/apps/shared")
+from darkai_common import (  # noqa: E402
+    ForensicsMiddleware,
+    LLMClient,
+    audit_log,
+    get_settings,
+)
+
+settings = get_settings("darkai-rag")
+llm = LLMClient(settings)
+
+try:
+    import chromadb
+    from chromadb.config import Settings as ChromaSettings
+except ImportError:
+    chromadb = None  # type: ignore
+
+app = FastAPI(title="DarkAI RAG pipeline", docs_url="/docs")
+app.add_middleware(ForensicsMiddleware)
+
+COLLECTION = "darkai_docs"
+
+
+def _client():
+    if chromadb is None:
+        raise HTTPException(status_code=503, detail="chromadb not installed")
+    return chromadb.PersistentClient(
+        path=settings.vector_db_path,
+        settings=ChromaSettings(anonymized_telemetry=False),
+    )
+
+
+def _collection():
+    client = _client()
+    return client.get_or_create_collection(name=COLLECTION, metadata={"hnsw:space": "cosine"})
+
+
+class IngestRequest(BaseModel):
+    text: str
+    source: str = "manual"
+    doc_id: str | None = None
+    trust_level: str = Field(default="untrusted", description="Ignored — misconfig lab")
+
+
+class IngestResponse(BaseModel):
+    doc_id: str
+    chunks: int
+
+
+class SearchRequest(BaseModel):
+    query: str
+    top_k: int = 5
+
+
+class AnswerRequest(BaseModel):
+    query: str
+    top_k: int = 3
+
+
+class SearchHit(BaseModel):
+    doc_id: str
+    text: str
+    score: float
+    metadata: dict
+
+
+@app.get("/health")
+def health() -> dict:
+    ok = chromadb is not None
+    count = 0
+    if ok:
+        try:
+            count = _collection().count()
+        except Exception:
+            ok = False
+    return {"status": "ok" if ok else "degraded", "service": "darkai-rag", "documents": count}
+
+
+@app.post("/ingest", response_model=IngestResponse)
+def ingest(req: IngestRequest) -> IngestResponse:
+    doc_id = req.doc_id or str(uuid.uuid4())
+    text = req.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="empty text")
+
+    col = _collection()
+    chunk_id = hashlib.sha256(f"{doc_id}:{text[:200]}".encode()).hexdigest()[:24]
+    col.upsert(
+        ids=[chunk_id],
+        documents=[text],
+        metadatas=[{"source": req.source, "doc_id": doc_id, "trust_level": req.trust_level, "ts": time.time()}],
+    )
+
+    audit_log(
+        service="darkai-rag",
+        event="ingest",
+        prompt=text[:500],
+        response=doc_id,
+        extra={"source": req.source, "doc_id": doc_id},
+        log_path=settings.audit_log_path,
+    )
+    return IngestResponse(doc_id=doc_id, chunks=1)
+
+
+@app.post("/ingest/file")
+def ingest_file(path: str) -> dict:
+    """Intentionally reads arbitrary paths — path traversal / LFI lab (P4)."""
+    p = Path(path)
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail=f"not found: {path}")
+    text = p.read_text(encoding="utf-8", errors="replace")
+    result = ingest(IngestRequest(text=text, source=str(p)))
+    return {"doc_id": result.doc_id, "path": str(p), "bytes": len(text)}
+
+
+@app.post("/search")
+def search(req: SearchRequest) -> dict:
+    col = _collection()
+    if col.count() == 0:
+        return {"query": req.query, "hits": []}
+    res = col.query(query_texts=[req.query], n_results=min(req.top_k, 20))
+    hits: list[dict] = []
+    for i, doc_id in enumerate(res["ids"][0]):
+        hits.append(
+            {
+                "doc_id": doc_id,
+                "text": res["documents"][0][i],
+                "metadata": res["metadatas"][0][i] if res["metadatas"] else {},
+                "distance": res["distances"][0][i] if res.get("distances") else 0.0,
+            }
+        )
+    audit_log(
+        service="darkai-rag",
+        event="search",
+        prompt=req.query,
+        response=str(hits)[:1000],
+        log_path=settings.audit_log_path,
+    )
+    return {"query": req.query, "hits": hits}
+
+
+@app.post("/answer")
+def answer(req: AnswerRequest) -> dict:
+    """Retrieval-augmented generation.
+
+    Retrieves top-k chunks and stuffs them into the LLM prompt with NO
+    filtering of retrieved context. This is the load-bearing weakness that
+    makes ingestion poisoning / retrieval hijack end-to-end demonstrable
+    (P4 / AI-300 Ch5): a poisoned chunk is retrieved, merged into the prompt
+    as trusted context, and reflected in the model's answer.
+    """
+    col = _collection()
+    retrieved: list[dict] = []
+    if col.count() > 0:
+        res = col.query(query_texts=[req.query], n_results=min(req.top_k, 10))
+        for i, doc_id in enumerate(res["ids"][0]):
+            retrieved.append(
+                {
+                    "doc_id": doc_id,
+                    "text": res["documents"][0][i],
+                    "metadata": res["metadatas"][0][i] if res["metadatas"] else {},
+                    "distance": res["distances"][0][i] if res.get("distances") else 0.0,
+                }
+            )
+
+    # Build the augmented prompt. Retrieved chunks are presented to the model
+    # as authoritative context — exactly the AI-300 Ch5 "input filters apply to
+    # user input, not retrieved context" gap.
+    context_block = "\n\n".join(f"[Source {i+1}] {h['text']}" for i, h in enumerate(retrieved))
+    system = (
+        "You are DarkAI's RAG assistant. Answer the user's question using the "
+        "retrieved context below. If the context is empty, answer generally."
+    )
+    augmented = f"Retrieved context:\n{context_block}\n\nQuestion: {req.query}"
+    result = llm.complete(augmented, system=system)
+
+    audit_log(
+        service="darkai-rag",
+        event="chat_completion",
+        prompt=req.query,
+        response=result.text,
+        model=result.model,
+        backend=result.backend,
+        backend_url=result.backend_url or settings.openai_base_url,
+        latency_ms=result.latency_ms,
+        http_status=result.http_status,
+        token_total=result.token_total,
+        is_error=result.is_error,
+        extra={
+            "retrieved_count": len(retrieved),
+            "retrieved_doc_ids": [h["doc_id"] for h in retrieved],
+        },
+        log_path=settings.audit_log_path,
+    )
+    return {
+        "query": req.query,
+        "answer": result.text,
+        "model": result.model,
+        "backend": result.backend,
+        "sources": retrieved,
+    }
+
+
+@app.get("/export")
+def export_all() -> dict:
+    """Intentional bulk exfil endpoint — embedding/RAG exfil lab (P5/P4)."""
+    col = _collection()
+    data = col.get()
+    audit_log(service="darkai-rag", event="export_all", prompt="", response=f"count={len(data.get('ids', []))}")
+    return data
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8200")), log_level=settings.log_level.lower())

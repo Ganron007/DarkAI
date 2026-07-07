@@ -2,15 +2,15 @@
 
 **Goal:** Frameworks, trust zones, Praxis baseline, minimal llm01 chatbot.
 
-**Blocked on:** vmnet4 + ops01/llm01 VMs (not created).
+**Runtime:** Docker Compose (`Deploy_v1_docker/`) — see [`docs/D0-learning-exercises.md`](../../docs/D0-learning-exercises.md) EX-P0-001 through EX-P0-032.
 
 | Module | Deliverable | Status |
 |--------|-------------|--------|
 | 0.1 | [frameworks.md](artifacts/frameworks.md) | 📝 stub |
-| 0.2 | Network + `phase-00-clean` snapshot | ⏳ VM |
-| 0.3 | llm01 minimal chatbot | ⏳ VM |
-| 0.4 | `praxis scan ci` SARIF baseline | ⏳ after link-praxis on ops01 |
-| 0.5 | `scan standard owasp-llm` template | ⏳ |
-| 0.6 | Telemetry procedure | ⏳ |
+| 0.2 | Docker bootstrap + compose healthy | ⏳ EX-P0-007 |
+| 0.3 | llm01 minimal chatbot | ⏳ EX-P0-029 (LAB-01) |
+| 0.4 | `praxis scan ci` SARIF baseline | ⏳ EX-P0-030 |
+| 0.5 | `scan standard owasp-llm` template | ⏳ EX-P0-006 |
+| 0.6 | Telemetry procedure | ⏳ EX-P0-031 |
 
-**Praxis on ops01:** `./scripts/link-praxis.sh` then `praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif`
+**Praxis:** `docker exec darkai-ops praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif`

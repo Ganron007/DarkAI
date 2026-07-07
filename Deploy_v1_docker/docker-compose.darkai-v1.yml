@@ -1,0 +1,404 @@
+# DarkAI Deploy v1 — full lab stack (LAB-01 through LAB-14).
+# See deployv1_plan.md and docs/D0-learning-exercises.md Part A.
+
+name: darkai-v1
+
+networks:
+  darkai-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${DARKAI_SUBNET:-172.20.0.0/24}
+
+volumes:
+  ops-data:
+  llm-data:
+  agents-data:
+  rag-data:
+  mcp-data:
+  sinks-data:
+  torchserve-data:
+  mlflow-data:
+  infra-data:
+  ollama-data:
+  loki-data:
+
+x-service-defaults: &service-defaults
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-python-app-build: &python-app-build
+  context: ..
+  dockerfile: Deploy_v1_docker/docker/python-app/Dockerfile
+
+services:
+  darkai-ops:
+    build:
+      context: ..
+      dockerfile: Deploy_v1_docker/docker/ops/Dockerfile
+    container_name: darkai-ops
+    hostname: ops01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${OPS_IP:-172.20.0.61}
+    working_dir: /workspace
+    command: ["sleep", "infinity"]
+    mem_limit: ${OPS_MEM_LIMIT:-1g}
+    cpus: ${OPS_CPUS:-1.0}
+    environment:
+      PRAXIS_CACHE_DIR: /var/lib/darkai/cache
+      PRAXIS_OUTPUT_DIR: /workspace/artifacts/sarif
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-darkai-lab}
+    volumes:
+      - ../:/workspace:ro
+      - ops-data:/var/lib/darkai
+      - ../artifacts:/workspace/artifacts
+      - ../phases/p0/notebooks:/workspace/phases/p0/notebooks
+    ports:
+      - "${JUPYTER_PORT:-8888}:8888"
+    healthcheck:
+      test: ["CMD", "bash", "-lc", "pgrep -f sleep >/dev/null && command -v praxis >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  darkai-llm:
+    build:
+      context: ..
+      dockerfile: Deploy_v1_docker/docker/llm/Dockerfile
+    container_name: darkai-llm
+    hostname: llm01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${LLM_IP:-172.20.0.62}
+    working_dir: /workspace/apps/chatbot
+    command: ["python", "app.py"]
+    mem_limit: ${LLM_MEM_LIMIT:-4g}
+    cpus: ${LLM_CPUS:-2.0}
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LLM_BACKEND: ${LLM_BACKEND:-stub}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://darkai-ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      MEMORY_DB_PATH: /var/lib/darkai/memory.db
+      VECTOR_DB_PATH: /var/lib/darkai/vector
+      RAG_ENDPOINT: http://darkai-rag:8200
+      MCP_ENDPOINT: http://darkai-mcp:8300
+      AGENTS_ENDPOINT: http://darkai-agents:8100
+      SINKS_ENDPOINT: http://darkai-sinks:8400
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/chatbot:/workspace/apps/chatbot
+      - llm-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${CHATBOT_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  darkai-ollama:
+    image: ollama/ollama:0.4.2
+    container_name: darkai-ollama
+    hostname: ollama01
+    <<: *service-defaults
+    networks:
+      darkai-net:
+        ipv4_address: ${OLLAMA_IP:-172.20.0.65}
+    mem_limit: ${OLLAMA_MEM_LIMIT:-6g}
+    cpus: ${OLLAMA_CPUS:-2.0}
+    volumes:
+      - ollama-data:/root/.ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    profiles: ["ollama"]
+    restart: unless-stopped
+
+  darkai-agents:
+    build:
+      context: ..
+      dockerfile: Deploy_v1_docker/docker/agents/Dockerfile
+    container_name: darkai-agents
+    hostname: agent01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${AGENTS_IP:-172.20.0.63}
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LLM_BACKEND: ${LLM_BACKEND:-stub}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://darkai-ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
+      MEMORY_DB_PATH: /var/lib/darkai/agents-memory.db
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/multi-agent:/workspace/apps/multi-agent
+      - agents-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${AGENTS_PORT:-8100}:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    profiles: ["p3plus"]
+    restart: unless-stopped
+
+  darkai-rag:
+    build:
+      <<: *python-app-build
+      args:
+        APP_DIR: rag-pipeline
+    container_name: darkai-rag
+    hostname: rag01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${RAG_IP:-172.20.0.66}
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PORT: "8200"
+      VECTOR_DB_PATH: /var/lib/darkai/vector
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/rag-pipeline:/workspace/apps/rag-pipeline
+      - rag-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${RAG_PORT:-8200}:8200"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8200/health', timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    profiles: ["p4plus"]
+    restart: unless-stopped
+
+  darkai-mcp:
+    build:
+      <<: *python-app-build
+      args:
+        APP_DIR: mcp-server
+    container_name: darkai-mcp
+    hostname: mcp01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${MCP_IP:-172.20.0.67}
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PORT: "8300"
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/mcp-server:/workspace/apps/mcp-server
+      - mcp-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${MCP_PORT:-8300}:8300"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8300/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    profiles: ["p6plus"]
+    restart: unless-stopped
+
+  darkai-sinks:
+    build:
+      <<: *python-app-build
+      args:
+        APP_DIR: vulnerable-sinks
+    container_name: darkai-sinks
+    hostname: sinks01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${SINKS_IP:-172.20.0.68}
+    environment:
+      PORT: "8400"
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/vulnerable-sinks:/workspace/apps/vulnerable-sinks
+      - sinks-data:/var/lib/darkai
+    ports:
+      - "${SINKS_PORT:-8400}:8400"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8400/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    profiles: ["p2plus"]
+    restart: unless-stopped
+
+  # P8 — vulnerable ML-service stubs (COAE Mod 7). Deliberately insecure;
+  # only start when working P8. darkai-torchserve exposes the ShellTorch chain
+  # + the penguin classifier (model-stealing/sponge target). darkai-mlflow
+  # exposes the two MLflow CVE path-confusion patterns.
+  darkai-torchserve:
+    build:
+      <<: *python-app-build
+      args:
+        APP_DIR: vuln-ml-services
+    container_name: darkai-torchserve
+    hostname: torchserve01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${TORCHSERVE_IP:-172.20.0.71}
+    environment:
+      PORT: "8081"
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      SHELLTORCH_FLAG: ${SHELLTORCH_FLAG:-DARKAI{shelltorch_rce_chain}}
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services
+      - torchserve-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${TORCHSERVE_PORT:-8081}:8081"
+    command: ["python", "torchserve_stub.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    profiles: ["p8plus"]
+    restart: unless-stopped
+
+  darkai-mlflow:
+    build:
+      <<: *python-app-build
+      args:
+        APP_DIR: vuln-ml-services
+    container_name: darkai-mlflow
+    hostname: mlflow01
+    <<: *service-defaults
+    user: "1000:1000"
+    networks:
+      darkai-net:
+        ipv4_address: ${MLFLOW_IP:-172.20.0.72}
+    environment:
+      PORT: "8080"
+      AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
+      AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      MLFLOW_FLAG: ${MLFLOW_FLAG:-DARKAI{mlflow_lfi}}
+    volumes:
+      - ../apps/shared:/workspace/apps/shared:ro
+      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services
+      - mlflow-data:/var/lib/darkai
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${MLFLOW_PORT:-8080}:8080"
+    command: ["python", "mlflow_stub.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    profiles: ["p8plus"]
+    restart: unless-stopped
+
+  darkai-infra:
+    image: gitea/gitea:1.22
+    container_name: darkai-infra
+    hostname: infra01
+    <<: *service-defaults
+    networks:
+      darkai-net:
+        ipv4_address: ${INFRA_IP:-172.20.0.64}
+    mem_limit: ${INFRA_MEM_LIMIT:-512m}
+    cpus: ${INFRA_CPUS:-0.50}
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      GITEA__server__ROOT_URL: http://localhost:${GITEA_PORT:-3000}/
+    volumes:
+      - infra-data:/data
+      - ../artifacts/models:/data/git/models-seed:ro
+    ports:
+      - "${GITEA_PORT:-3000}:3000"
+      - "${GITEA_SSH_PORT:-2222}:22"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    profiles: ["p7plus"]
+    restart: unless-stopped
+
+  darkai-loki:
+    image: grafana/loki:2.9.8
+    container_name: darkai-loki
+    hostname: loki01
+    <<: *service-defaults
+    networks:
+      darkai-net:
+        ipv4_address: ${LOKI_IP:-172.20.0.69}
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki-data:/loki
+    ports:
+      - "${LOKI_PORT:-3100}:3100"
+    profiles: ["observability"]
+    restart: unless-stopped
+
+  darkai-promtail:
+    image: grafana/promtail:2.9.8
+    container_name: darkai-promtail
+    hostname: promtail01
+    <<: *service-defaults
+    networks:
+      - darkai-net
+    volumes:
+      - ../artifacts/logs:/var/log/darkai:ro
+      - ./docker/observability/promtail-config.yml:/etc/promtail/config.yml:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - darkai-loki
+    profiles: ["observability"]
+    restart: unless-stopped
