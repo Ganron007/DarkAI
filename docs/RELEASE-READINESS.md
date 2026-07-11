@@ -136,13 +136,13 @@ This is the load-bearing pass. Replace course-chapter citations with public-fram
 - [x] `tools/forensics/generate_synthetic_audit.py` updated to apply redaction before writing.
 
 ### Step 4 — Commit the working tree (P1)
-- [ ] Stage and commit the current modified files as a coherent release-prep change set.
-- [ ] Verify `git status` clean after.
+- [x] Staged and committed the release-prep change set.
+- [x] Verified `git status --porcelain` clean after commit.
 
 ### Step 5 — Polish (optional, your call)
-- [ ] Genericize lab IPs in docs (P2) — or document them as examples.
-- [ ] Trim/internalize ecosystem references (P3) — or add a standalone-use note.
-- [ ] Decide on SESSION/CHECKLIST public-facing voice (P4).
+- [x] Documented lab IPs as examples in `README.md`.
+- [x] Added standalone-use note for ecosystem references in `README.md`.
+- [~] Kept `SESSION.md` / `CHECKLIST.md` voice as internal engineering logs by design.
 
 ---
 
