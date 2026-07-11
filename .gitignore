@@ -55,3 +55,6 @@ __pycache__/
 *.vmss
 *.vmsd
 *.nvram
+
+# Local release-readiness working document
+docs/RELEASE-READINESS.md
