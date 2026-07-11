@@ -1,7 +1,7 @@
 # SESSION.md — CADRE-DarkAI Project Log
 
 > **Cold-start:** Read `CHECKLIST.md` (open items) → §1–2 here → latest §3 entry.
-> **Public release:** see [`docs/RELEASE-READINESS.md`](docs/RELEASE-READINESS.md) — NOT READY (course/trademark de-entanglement pending).
+> **Public release:** readiness artifact archived locally; current baseline is for internal testing only.
 
 ---
 

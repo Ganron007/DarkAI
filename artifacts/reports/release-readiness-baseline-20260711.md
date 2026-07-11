@@ -8,7 +8,7 @@
 ## Course/trademark files
 Deploy_v1_docker\INSTALL.md
 Deploy_v1_docker\deployv1_plan.md
-docs\RELEASE-READINESS.md
+archived readiness artifact
 Deploy_v1_docker\docker-compose.darkai-v1.yml
 apps\vulnerable-sinks\README.md
 apps\vulnerable-sinks\app.py
@@ -57,10 +57,10 @@ docs\telemetry-review-procedure.md
 Deploy_v1_docker\deployv1_plan.md
 Deploy_v1_docker\darkai-v1.env.yml
 Deploy_v1_docker\INSTALL.md
-docs\RELEASE-READINESS.md
+archived readiness artifact
 Deploy_v1_docker\docker-compose.darkai-v1.capstone.yml
 docs\N0-decisions-log.md
 phases\p0\artifacts\isolation-checklist.md
 
 ## Direct course-path files
-docs\RELEASE-READINESS.md
+archived readiness artifact

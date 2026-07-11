@@ -9,7 +9,7 @@
 | **Subnet (VM fallback only)** | `192.168.79.0/24` (vmnet4) — deferred; not required for lab work |
 | **Status** | **Readiness action plan complete** (2026-07-11) — lab stack shipped (LAB-01–14 + p8plus ML stubs) |
 | **Action checklist** | [`CHECKLIST.md`](CHECKLIST.md) |
-| **Release readiness** | [`docs/RELEASE-READINESS.md`](docs/RELEASE-READINESS.md) |
+| **Release readiness** | archived locally |
 | **Plan** | [`docs/D0-plan.md`](docs/D0-plan.md) |
 | **Deploy** | [`Deploy_v1_docker/deployv1_plan.md`](Deploy_v1_docker/deployv1_plan.md) |
 | **Install (Windows + Docker)** | [`Deploy_v1_docker/INSTALL.md`](Deploy_v1_docker/INSTALL.md) |

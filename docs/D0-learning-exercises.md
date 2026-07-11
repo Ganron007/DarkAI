@@ -20,7 +20,7 @@
 ### Standard lab commands (Docker)
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\Deploy_v1_docker
+cd CADRE-DarkAI\Deploy_v1_docker
 copy .env.example .env   # once
 docker compose -f docker-compose.darkai-v1.yml up -d --build darkai-ops darkai-llm
 docker compose ps
