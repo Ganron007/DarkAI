@@ -1747,7 +1747,7 @@ describe('AgentAttestationAgent', async () => {
     fs.writeFileSync(file, JSON.stringify({
       name: 'my-agent',
       version: '1.2.3',
-      provenance: 'https://github.com/org/repo/releases/v1.2.3',
+      provenance: 'https://example.invalid/releases/v1.2.3',
       tools: [{ name: 'search', source: './local-search.js' }],
     }));
     try {

@@ -1,6 +1,6 @@
 /**
  * Gitleaks rules — community-maintained secret detection regex set.
- * https://github.com/gitleaks/gitleaks
+ * Upstream public gitleaks project.
  *
  * We sync the upstream rules list (TOML config) and convert to praxis's
  * SECRET_PATTERNS shape. Rules already present (by name) in our hardcoded

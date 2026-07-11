@@ -252,7 +252,7 @@ def _plot_curve(xs, ys, xlabel, ylabel, title, out_path) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     plt.figure(figsize=(6, 4))
-    plt.plot(xs, ys, marker="o", color="#9fef00")  # HTB green
+    plt.plot(xs, ys, marker="o", color="#9fef00")  # bright lab accent green
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.title(title)

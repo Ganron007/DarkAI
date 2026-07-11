@@ -67,7 +67,7 @@ const OPENCLAW_GLOBS = [
   '.openclaw/**/*.json',
 ];
 
-// openclaude (github.com/Gitlawb/openclaude) — Claude Code fork with
+// openclaude — Claude Code fork with
 // OpenAI-compatible provider shim. Config is purely via environment variables
 // (CLAUDE_CODE_USE_OPENAI, OPENAI_BASE_URL, OPENAI_MODEL, OPENAI_API_KEY).
 // The only persistent file artifact is .openclaude-profile.json, which stores
@@ -76,7 +76,7 @@ const OPENCLAUDE_PROFILE_FILES = [
   '.openclaude-profile.json',
 ];
 
-// claw-code (github.com/instructkr/claw-code, now ultraworkers/claw-code) —
+// claw-code (clean-room rewrite) —
 // Rust + Python clean-room rewrite of Claude Code's agent harness.
 // CLI tool (`claw` binary). NOT a server — no port binding outside tests.
 // Config files: .claw.json (project root), .claw/settings.json,
@@ -485,7 +485,7 @@ export class AgentConfigScanner extends BaseAgent {
   /**
    * Scan .openclaude-profile.json for security issues.
    *
-   * openclaude (github.com/Gitlawb/openclaude) is a CLI tool, not a server.
+  * openclaude is a CLI tool, not a server.
    * There is no config file, no host/port binding, no auth mechanism.
    * All configuration is via environment variables:
    *   CLAUDE_CODE_USE_OPENAI=1, OPENAI_BASE_URL, OPENAI_MODEL, OPENAI_API_KEY
@@ -535,7 +535,7 @@ export class AgentConfigScanner extends BaseAgent {
    * Scan claw-code config files (.claw.json, .claw/settings.json, .claw/settings.local.json)
    * for insecure settings.
    *
-   * claw-code (ultraworkers/claw-code) is a Rust + Python clean-room rewrite of Claude Code.
+  * claw-code is a Rust + Python clean-room rewrite of Claude Code.
    * It is a CLI tool — no server port binding. Config lives in JSON settings files.
    *
    * Checked settings:

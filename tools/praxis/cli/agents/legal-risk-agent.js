@@ -39,7 +39,7 @@ export const LEGALLY_RISKY_PACKAGES = [
   // appeared immediately; Anthropic filed DMCA takedowns but derivatives
   // remain online. Shipping any of these exposes you to IP liability.
   //
-  // NOTE: The instructkr/claw-code repo (now ultraworkers/claw-code) has since
+  // NOTE: The claw-code project has since
   // pivoted to a clean-room Rust + Python rewrite and explicitly removed the
   // leaked snapshot. The GitHub repo itself is no longer a DMCA concern.
   // However, any claw-code npm package published in the March 31–April 2 2026
@@ -74,7 +74,7 @@ export const LEGALLY_RISKY_PACKAGES = [
     ],
   },
   // ---------------------------------------------------------------------------
-  // openclaude (github.com/Gitlawb/openclaude)
+  // openclaude
   // Claude Code fork that routes to any LLM via OpenAI-compatible shim.
   // Derived directly from the leaked Anthropic source (March 31 2026).
   // Under active DMCA enforcement alongside claw-code.
@@ -91,7 +91,6 @@ export const LEGALLY_RISKY_PACKAGES = [
       'TypeScript are Anthropic proprietary IP under active DMCA enforcement. ' +
       'Additionally ships with auth disabled by default and binds to 0.0.0.0:18789.',
     references: [
-      'https://github.com/Gitlawb/openclaude',
       'https://cybernews.com/security/anthropic-claude-code-source-leak/',
     ],
   },
@@ -104,7 +103,7 @@ export const LEGALLY_RISKY_PACKAGES = [
     detail:
       'Core runtime package for openclaude. Derived from leaked Anthropic Claude Code ' +
       'source (March 2026). Under active DMCA enforcement.',
-    references: ['https://github.com/Gitlawb/openclaude'],
+    references: ['https://cybernews.com/security/anthropic-claude-code-source-leak/'],
   },
 
   // ---------------------------------------------------------------------------
