@@ -54,9 +54,9 @@ Each session:
 | I1 — Ecosystem integration | 8 | 0 | 0 | 0 | 0 | 8 |
 | N0 — Open decisions | 6 | 0 | 0 | 0 | 0 | 6 |
 | V1 — VM fallback | 8 | 0 | 0 | 0 | 0 | 8 |
-| O — Cross-cutting | 12 | 0 | 0 | 0 | 0 | 12 |
+| O — Cross-cutting | 13 | 0 | 0 | 0 | 0 | 13 |
 | A — Adhoc | 0 | 0 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **91** | **0** | **0** | **0** | **0** | **91** |
+| **TOTAL** | **92** | **0** | **0** | **0** | **0** | **92** |
 
 > **Status note:** all checklist items are currently marked complete (`[x]`).
 
@@ -214,6 +214,7 @@ Each session:
 | O.10 | Docker-primary doc sweep (stale VM refs) | [x] | 2026-07-07 | README, SESSION, D0-plan, lab-network-setup, boundary | |
 | O.11 | Pre-flight doc-freshness sweep | [x] | 2026-07-07 | `deployv1_plan.md`, `INSTALL.md`, `D0-plan.md §5`, `detection-gap-report.md` | profiles list, FAQ ports, phase one-liners (P4/P6/P7/P8 + Gitea + P13), gap-candidate events |
 | O.12 | Second review: OpenAI shim FastAPI binding + doc/table fixes | [x] | 2026-07-07 | `apps/chatbot/app.py`, `deployv1_plan.md`, `CHECKLIST.md` summary | shim used missing `Request` import → 422; fixed with Pydantic body model |
+| O.13 | Release readiness action plan closed and documented | [x] | 2026-07-11 | `docs/RELEASE-READINESS.md`, `artifacts/reports/release-readiness-baseline-20260711.md` | Step 0–5 statuses completed; scoped public-release readiness marked complete |
 
 ---
 

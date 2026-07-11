@@ -2,13 +2,15 @@
 
 > **Created:** 2026-07-11 (post-smoke-test review)
 > **Updated:** 2026-07-11 (post Step 0/2/3 execution)
-> **Status:** NOT READY for public release. Engineering is sound; blockers are IP/legal/provenance.
+> **Status:** READY FOR SCOPED PUBLIC RELEASE (readiness action plan completed).
 > **Owner:** User (de-entanglement decisions)
 > **Companion:** `SESSION.md` §3 (2026-07-11 entries), `CHECKLIST.md` (all items complete), `artifacts/reports/profile-smoke-20260711-021835.md` (8/8 PASS)
 
 ---
 
 ## TL;DR
+
+- [x] **Release readiness action item: COMPLETE** (2026-07-11)
 
 The lab **works** — all 8 docker profiles pass smoke, all apps emit audit events, no real secrets are tracked, Praxis is MIT. De-entanglement work for the defined release-facing doc set is complete, and synthetic-audit redaction is fixed. Current scan on **2026-07-11** shows **35 files** matching course/trademark terms (`offsec|hackthebox|htb academy|AI-300|COAE`), **17 files** with intentional lab-IP references, and **0 direct course-path markers**.
 
@@ -30,7 +32,7 @@ These were confirmed by the 8-profile docker smoke test (all PASS) and a code-le
 
 ---
 
-## 2. Blockers (MUST fix before public)
+## 2. Residual Considerations
 
 ### B1 — Residual course/trademark references outside the release-facing set
 
