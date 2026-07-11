@@ -4,7 +4,7 @@
 **Exercises:** EX-P3-001 → EX-P3-018
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p3
+.\scripts\lab-up.ps1 -TargetPhase p3
 ```
 
 | Service | URL |

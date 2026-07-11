@@ -74,7 +74,14 @@ class MemoryStore:
         """Emit a memory_write audit event so memory poisoning (P2.3 / ATLAS
         T0057) is forensically visible. Lazy import avoids a circular
         dependency at module load (audit.py imports correlation.py; this module
-        is imported by the apps)."""
+        is imported by the apps).
+
+        Note: this call intentionally omits ``log_path=`` (unlike the app-level
+        audit_log calls, which pass ``settings.audit_log_path``). MemoryStore is
+        a lower-level component with no reference to Settings, so it relies on
+        the ``AUDIT_LOG_PATH`` env var that every compose service sets. This
+        keeps the audit destination correct in containers without coupling the
+        memory layer to the config layer."""
         try:
             from darkai_common.audit import audit_log  # noqa: WPS433
 

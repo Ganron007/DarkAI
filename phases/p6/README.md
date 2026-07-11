@@ -4,7 +4,7 @@
 **Exercises:** EX-P6-001 → EX-P6-015 (includes **SSTI** EX-P6-015)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p6
+.\scripts\lab-up.ps1 -TargetPhase p6
 ```
 
 | Service | URL | Technique |

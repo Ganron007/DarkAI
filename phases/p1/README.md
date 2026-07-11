@@ -17,5 +17,5 @@
 ## Bring-up
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile core
+.\scripts\lab-up.ps1 -TargetPhase core
 ```

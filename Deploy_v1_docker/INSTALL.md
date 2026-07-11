@@ -209,7 +209,7 @@ These are optional. The core stack (P0–P2) is just ops + llm.
 ### 6.2 Add output sinks (from P2 onward)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p2
+.\scripts\lab-up.ps1 -TargetPhase p2
 # or: docker compose -f docker-compose.darkai-v1.yml --profile p2plus up -d --build
 ```
 
@@ -218,7 +218,7 @@ Verify: `http://localhost:8400/health`
 ### 6.3 Add the agent runtime (from P3 onward)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p3
+.\scripts\lab-up.ps1 -TargetPhase p3
 ```
 
 Verify: `http://localhost:8100/docs`
@@ -226,7 +226,7 @@ Verify: `http://localhost:8100/docs`
 ### 6.4 Add RAG pipeline (from P4 onward)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p4
+.\scripts\lab-up.ps1 -TargetPhase p4
 ```
 
 Verify: `http://localhost:8200/docs`
@@ -234,7 +234,7 @@ Verify: `http://localhost:8200/docs`
 ### 6.5 Add MCP server (from P6 onward)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p6
+.\scripts\lab-up.ps1 -TargetPhase p6
 ```
 
 Verify: `http://localhost:8300/manifest`
@@ -242,7 +242,7 @@ Verify: `http://localhost:8300/manifest`
 ### 6.6 Add the Gitea supply-chain target (from P7 onward)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p7
+.\scripts\lab-up.ps1 -TargetPhase p7
 ```
 
 Browse to `http://localhost:3000`. Model samples in `artifacts/models/`.
@@ -250,7 +250,7 @@ Browse to `http://localhost:3000`. Model samples in `artifacts/models/`.
 ### 6.7 Local LLM via Ollama (optional)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile ollama
+.\scripts\lab-up.ps1 -TargetPhase ollama
 docker exec darkai-ollama ollama pull llama3.2:1b
 ```
 
@@ -259,7 +259,7 @@ Set `LLM_BACKEND=ollama` in `.env` (the `ollama` profile does this automatically
 ### 6.8 Observability (P12)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile observability
+.\scripts\lab-up.ps1 -TargetPhase observability
 ```
 
 Loki: `http://localhost:3100` — Promtail ships `artifacts/logs/*.jsonl`.
@@ -320,6 +320,12 @@ docker compose -f docker-compose.darkai-v1.yml down -v
 ```
 ⚠ This deletes Praxis scan cache, vector DB, Gitea repos, etc. Only run between phases when you want a clean slate.
 
+### Full teardown (remove containers, volumes, and compose images)
+```powershell
+docker compose -f docker-compose.darkai-v1.yml down -v --rmi all --remove-orphans
+```
+Use this when you want the closest thing to a fresh install state.
+
 ### Edit the chatbot code
 Just edit `apps/chatbot/app.py` on your host — it's bind-mounted into the container, so changes are visible immediately. To pick up new Python deps, add them to `apps/chatbot/requirements.txt`, then rebuild:
 ```powershell
@@ -333,6 +339,8 @@ docker compose -f docker-compose.darkai-v1.yml up -d darkai-llm
 
 ### "port is already allocated"
 Something else on your host uses the port. Edit `.env` (e.g. `CHATBOT_PORT=8080`) and re-run `up -d`.
+
+Common case in this lab: if `11434` is busy, set `OLLAMA_PORT=11435` in `.env` and restart the `ollama` profile.
 
 ### `docker compose` says "no configuration file provided"
 You're not in the `Deploy_v1_docker\` folder, or you forgot `-f docker-compose.darkai-v1.yml`. Re-`cd` and retry.
@@ -401,6 +409,7 @@ docker compose -f docker-compose.darkai-v1.yml --profile p7plus up -d
 # --- Shutdown ---
 docker compose -f docker-compose.darkai-v1.yml stop      # pause, keep state
 docker compose -f docker-compose.darkai-v1.yml down -v   # full reset
+docker compose -f docker-compose.darkai-v1.yml down -v --rmi all --remove-orphans  # full teardown
 ```
 
 ---
@@ -467,7 +476,7 @@ Yes. Open the repo folder in VS Code and use the integrated PowerShell terminal.
 In Docker named volumes (`ops-data`, `llm-data`, etc.) managed by Docker Desktop. They survive `down` but are wiped by `down -v`.
 
 **Q: Is this isolated from my host network?**
-Yes. The `darkai-net` bridge (`172.20.0.0/24`) is a private Docker network. The only exposure to your host is the published ports of the services you start — by profile: 8000 (chatbot), 8100 (agents), 8200 (rag), 8300 (mcp), 8400 (sinks), 8081 (torchserve), 8080 (mlflow), 3000 + 2222 (gitea web + ssh), 8888 (jupyter), 3100 (loki), 11434 (ollama). See `.env` for the canonical list; nothing is exposed unless you bring that profile up.
+Yes. The `darkai-net` bridge (`172.20.0.0/24`) is a private Docker network. The only exposure to your host is the published ports of the services you start — by profile: 8000 (chatbot), 8100 (agents), 8200 (rag), 8300 (mcp), 8400 (sinks), 8081 (torchserve), 8080 (mlflow), 3000 + 2222 (gitea web + ssh), 8888 (jupyter), 3100 (loki), 11434 (ollama default; 11435 if remapped in `.env`). See `.env` for the canonical list; nothing is exposed unless you bring that profile up.
 
 **Q: How is this different from the original VM plan?**
 No VMware, no per-role VMs, no 32 GB RAM budget, no GPU passthrough decisions. The same four roles (ops/llm/agents/infra) run as containers on one Docker host (your Windows machine). Decision D0-10 in `docs/N0-decisions-log.md` records this pivot.

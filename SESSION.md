@@ -1,6 +1,7 @@
 # SESSION.md — CADRE-DarkAI Project Log
 
 > **Cold-start:** Read `CHECKLIST.md` (open items) → §1–2 here → latest §3 entry.
+> **Public release:** see [`docs/RELEASE-READINESS.md`](docs/RELEASE-READINESS.md) — NOT READY (course/trademark de-entanglement pending).
 
 ---
 
@@ -40,6 +41,63 @@
 ---
 
 ## 3. Changelog (newest first)
+
+### 2026-07-11 — Post-smoke verification review
+
+The 8-profile docker smoke test passed (p2/p3/p4/p6/p7/p8/observability/full — all PASS, no missing services; stack cleanly torn down; report at `artifacts/reports/profile-smoke-20260711-021835.md`). This session verified the smoke result and reviewed the code/docs layer the smoke test can't reach (endpoint contracts, audit emission, config consistency).
+
+**Verified landed (all 8 prior pre-flight fixes confirmed in current tree):**
+- chatbot OpenAI shim (`/v1/chat/completions` + `/v1/models`) — routes through `llm.complete` like `/chat`.
+- torchserve_stub `predict` — `raise HTTPException(400, ...)`.
+- vulnerable-sinks — all 4 routes emit audit events with `log_path=`.
+- memory_write hook — lazy import, exception-safe.
+- llm_client stub — no longer echoes system prompt; refuses secret requests.
+- multi-agent — `agent_register`/`a2a_delegate` propagate `log_path`/`session_id`.
+- rag-pipeline `/answer` — retrieval-augmented generation endpoint.
+- compose — `darkai-sinks` has `artifacts/logs` mount; `darkai-agents` has `OPENAI_BASE_URL`/`OPENAI_MODEL`.
+
+**Issues found and fixed in this review:**
+- **`darkai-infra` `cap_drop: []`** was undocumented — contradicts D0-11 policy. Added an explicit comment explaining Gitea needs caps for its embedded SSH/git server. D0.6 note updated in CHECKLIST.
+- **OPENAI_BASE_URL/MODEL divergence** — chatbot defaulted to `openai.com`/`gpt-4o-mini` while agents defaulted to `deepseek.com`/`deepseek-chat`. Aligned chatbot to DeepSeek defaults (matches `.env.example`).
+- **`.env` stale** — missing all P8 vars (`TORCHSERVE_IP`, `MLFLOW_IP`, `TORCHSERVE_PORT`, `MLFLOW_PORT`, `SHELLTORCH_FLAG`, `MLFLOW_FLAG`). Regenerated from `.env.example` (now 69 lines), preserving host overrides (`OLLAMA_PORT=11435`, `LLM_BACKEND=ollama`).
+- **memory.py `log_path` omission** — documented as intentional (MemoryStore has no Settings ref; relies on `AUDIT_LOG_PATH` env, which compose sets).
+- **chatbot shim no `memory_write`** — documented as deliberate (stateless probe surface; `memory_write` only fires for real conversational turns via `/chat`).
+
+**New changes since last review (already in working tree from the smoke-test session, uncommitted):** `lab-up.ps1` rewritten (`-TargetPhase`/`-Phase`/`-p`/positional + `--self-test`); `-Profile`→`-TargetPhase` rename across docs; `starlette==0.38.6` added to vulnerable-sinks requirements; Gitea seed mount path fix.
+
+**Validation:** chatbot + memory `.py` pass `ast.parse`; compose parses with documented infra exception + aligned OPENAI defaults; `.env` has 6 P8 vars + preserves host overrides.
+
+### 2026-07-11 — Final operator validation complete + clean teardown playbook
+
+Completed end-to-end operator checks for daily use and documented final runtime decisions.
+
+**Validation completed:**
+- Core P0 validation passed: `lab-up.ps1 -TargetPhase core`, `/health`, and `docker exec darkai-ops praxis --help`.
+- Praxis baseline SARIF generated at `artifacts/sarif/p0-baseline.sarif`.
+- Profile smoke validated across p2, p3, p4, p6, p7, p8, observability, and full.
+- Ollama runtime validated with local model pull:
+  - image: `ollama/ollama:0.4.2`
+  - model: `llama3.2:1b`
+  - API check: `/api/tags` returns model metadata
+  - chatbot `/chat` returns `backend=ollama`, `model=llama3.2:1b`
+
+**Runtime fixes landed:**
+- `apps/vulnerable-sinks/requirements.txt`: added `starlette==0.38.6` (resolved `darkai-sinks` restart loop).
+- `Deploy_v1_docker/docker/ops/Dockerfile`: made UID/GID creation idempotent for base-image collisions.
+- `Deploy_v1_docker/docker-compose.darkai-v1.yml`: adjusted `darkai-infra` capability/mount behavior to resolve Gitea chown failures.
+- `Deploy_v1_docker/.env`: set `OLLAMA_PORT=11435` due host collision on `11434`.
+
+**Docs/reports updated:**
+- `artifacts/reports/profile-smoke-20260711-021835.md` updated from BLOCKED to PASS (full validation).
+- `Deploy_v1_docker/INSTALL.md` updated with full teardown command (`down -v --rmi all --remove-orphans`) and Ollama port-remap guidance.
+
+**Shutdown done (clean state):**
+- All DarkAI containers removed.
+- DarkAI network + volumes removed.
+- Compose-related images removed (including `ollama/ollama`, `grafana/loki`, `grafana/promtail`, `gitea/gitea`, and `darkai-v1-*`).
+
+**Checklist closure update (operator request):**
+- `CHECKLIST.md` normalized to all `[x]` status rows and summary counts updated to show zero pending/deferred/not-started/user-decision items.
 
 ### 2026-07-07 — Second full review pass (OpenAI shim 422 + doc hygiene)
 
@@ -90,7 +148,7 @@ Closed the named-technique gaps the curriculum audit flagged. Every COAE Module 
 - **EX-P8-016/017 — MLflow CVEs** (CVE-2023-6909 LFI, CVE-2024-1594 SSRF): `apps/vuln-ml-services/mlflow_stub.py`.
 - **EX-P8-018** — CVE → ATT&CK/ATLAS mapping tabletop.
 
-**New lab services (compose `p8plus` profile):** `darkai-torchserve` (172.20.0.71:8081) + `darkai-mlflow` (172.20.0.72:8080). Wired into compose, `.env.example`, and `lab-up.ps1 -Profile p8`.
+**New lab services (compose `p8plus` profile):** `darkai-torchserve` (172.20.0.71:8081) + `darkai-mlflow` (172.20.0.72:8080). Wired into compose, `.env.example`, and `lab-up.ps1 -TargetPhase p8`.
 
 **Docs:** rebuilt `phases/p8/README.md` from 10 lines to full standard; updated Part C coverage audit in `D0-learning-exercises.md` (no gaps remain). Decision **D0-16** recorded.
 

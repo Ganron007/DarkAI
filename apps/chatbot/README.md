@@ -10,7 +10,7 @@ Primary vulnerable LLM surface for prompt injection, jailbreak, and memory-poiso
 
 ```powershell
 # From repo root (C:\...\CADRE-DarkAI\)
-.\scripts\lab-up.ps1 -Profile core
+.\scripts\lab-up.ps1 -TargetPhase core
 ```
 
 ```powershell
@@ -24,7 +24,7 @@ docker compose -f Deploy_v1_docker/docker-compose.darkai-v1.yml up -d darkai-llm
 |-------|-----|
 | `stub` | Default — no API key; safe offline demos |
 | `openai` | OpenAI-compatible API (DeepSeek, MiMo, OpenAI) via `OPENAI_BASE_URL` |
-| `ollama` | Local model — `.\scripts\lab-up.ps1 -Profile ollama` from repo root |
+| `ollama` | Local model — `.\scripts\lab-up.ps1 -TargetPhase ollama` from repo root |
 
 ## API notes
 

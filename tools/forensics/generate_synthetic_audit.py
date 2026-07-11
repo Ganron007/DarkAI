@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -64,6 +65,22 @@ SAMPLES = [
     },
 ]
 
+_REDACT_PATTERNS = [
+    (re.compile(r"sk-[A-Za-z0-9]{20,}"), "[REDACTED_API_KEY]"),
+    (re.compile(r"(?i)(api[_-]?key|password|secret|token)\s*[:=]\s*\S+"), r"\1=[REDACTED]"),
+    (re.compile(r"Bearer\s+[A-Za-z0-9._\-]+"), "Bearer [REDACTED]"),
+    (re.compile(r"\bS-1-5-21-\d+-\d+-\d+-\d+\b"), "[REDACTED_SID]"),
+    (re.compile(r"\b[a-fA-F0-9]{32}\b"), "[REDACTED_NTHASH]"),
+    (re.compile(r"\b192\.168\.(77|78|79)\.\d{1,3}\b"), "[REDACTED_LAB_IP]"),
+]
+
+
+def _redact(text: str) -> str:
+    out = text
+    for pattern, repl in _REDACT_PATTERNS:
+        out = pattern.sub(repl, out)
+    return out
+
 
 def main() -> None:
     out = Path(__file__).resolve().parents[2] / "artifacts" / "forensics-samples" / "synthetic-attack-audit.jsonl"
@@ -73,6 +90,8 @@ def main() -> None:
     base_ts = time.time() - 3600
     with out.open("w", encoding="utf-8") as fh:
         for i, row in enumerate(SAMPLES):
+            prompt_redacted = _redact(str(row.get("prompt_redacted", "")))[:8000]
+            response_redacted = _redact(str(row.get("response_redacted", "")))[:8000]
             rec = {
                 "id": str(uuid.uuid4()),
                 "ts": base_ts + i * 30,
@@ -80,6 +99,8 @@ def main() -> None:
                 "session_id": session_id,
                 "correlation_id": correlation_id,
                 **row,
+                "prompt_redacted": prompt_redacted,
+                "response_redacted": response_redacted,
             }
             fh.write(json.dumps(rec) + "\n")
     print(f"Wrote {out}")

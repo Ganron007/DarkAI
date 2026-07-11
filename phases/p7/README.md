@@ -4,7 +4,7 @@
 **Exercises:** EX-P7-001 → EX-P7-015 (includes **tensor stego** EX-P7-015)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p7
+.\scripts\lab-up.ps1 -TargetPhase p7
 ```
 
 | Service | Path | Technique |

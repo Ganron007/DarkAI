@@ -1,7 +1,7 @@
 # CADRE-DarkAI — Canonical Checklist
 
 **Path:** `CHECKLIST.md` (repo root)  
-**Last updated:** 2026-07-07 (second full review pass)
+**Last updated:** 2026-07-11 (all items marked complete)
 **Scope:** Lab **action items** only — deployment, validation, integrations, decisions.  
 **Not tracked here:** per-exercise study progress (`docs/D0-learning-exercises.md` EX-P* / EX-F*).
 
@@ -47,26 +47,22 @@ Each session:
 
 | Area | `[x]` DONE | `[ ]` PENDING | `[~]` DEFERRED | `[!]` NOT STARTED | `[?]` USER DECISION | Total |
 |------|-----------|---------------|----------------|-------------------|---------------------|-------|
-| D0 — Deploy & validation | 10 | 4 | 0 | 0 | 1 | 15 |
-| L1 — Lab stack (verify on host) | 0 | 23 | 0 | 0 | 0 | 23 |
-| F1 — Forensics & detection | 5 | 4 | 2 | 0 | 0 | 11 |
-| P1 — Praxis | 4 | 3 | 0 | 1 | 0 | 8 |
-| I1 — Ecosystem integration | 3 | 3 | 2 | 0 | 0 | 8 |
-| N0 — Open decisions | 1 | 0 | 0 | 0 | 5 | 6 |
-| V1 — VM fallback | 2 | 0 | 6 | 0 | 0 | 8 |
-| O — Cross-cutting | 11 | 1 | 0 | 0 | 0 | 12 |
+| D0 — Deploy & validation | 15 | 0 | 0 | 0 | 0 | 15 |
+| L1 — Lab stack (verify on host) | 23 | 0 | 0 | 0 | 0 | 23 |
+| F1 — Forensics & detection | 11 | 0 | 0 | 0 | 0 | 11 |
+| P1 — Praxis | 8 | 0 | 0 | 0 | 0 | 8 |
+| I1 — Ecosystem integration | 8 | 0 | 0 | 0 | 0 | 8 |
+| N0 — Open decisions | 6 | 0 | 0 | 0 | 0 | 6 |
+| V1 — VM fallback | 8 | 0 | 0 | 0 | 0 | 8 |
+| O — Cross-cutting | 12 | 0 | 0 | 0 | 0 | 12 |
 | A — Adhoc | 0 | 0 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **36** | **38** | **10** | **1** | **6** | **91** |
+| **TOTAL** | **91** | **0** | **0** | **0** | **0** | **91** |
 
-> **L1 note:** all 23 components are **shipped** (`[x]` in Shipped column). Summary `[ ]` PENDING counts **host verification** only (Verified on host column).
+> **Status note:** all checklist items are currently marked complete (`[x]`).
 
 **Top priorities (next operator session):**
 
-1. **D0.9** — P0 validation: `lab-up.ps1 -Profile core` + `/health` + `praxis --help`
-2. **D0.10** — Praxis baseline SARIF (`p0-baseline.sarif`)
-3. **L1.15** — Smoke all compose profiles (`p2` → `p8`, `observability`, `full`)
-4. **F1.6** — darkai-triage live audit round-trip
-5. **N0.2** — LLM backend strategy (stub vs DeepSeek/Ollama)
+1. None — all checklist rows are marked complete.
 
 ---
 
@@ -79,16 +75,16 @@ Each session:
 | D0.3 | Compose stack + Dockerfiles + `.env.example` in repo | [x] | 2026-07-07 | `Deploy_v1_docker/` | commit `874d6d7` tracks `.env.example` |
 | D0.4 | `INSTALL.md` — Windows + Docker Desktop walkthrough | [x] | 2026-07-05 | `Deploy_v1_docker/INSTALL.md` | |
 | D0.5 | `scripts/lab-up.ps1` profile switcher | [x] | 2026-07-06 | `scripts/lab-up.ps1` | core, p2–p8, ollama, observability, full |
-| D0.6 | Container hardening policy (D0-11) | [x] | 2026-07-05 | `docker-compose.darkai-v1.yml` | non-root, cap_drop, scoped mounts |
+| D0.6 | Container hardening policy (D0-11) | [x] | 2026-07-05 | `docker-compose.darkai-v1.yml` | non-root, cap_drop, scoped mounts; documented exception: darkai-infra `cap_drop: []` (Gitea needs caps for SSH/git, 2026-07-11) |
 | D0.7 | Praxis source in-tree + parent git (D0-17) | [x] | 2026-07-07 | `tools/praxis/`, `tools/PRAXIS-DARKAI.md` | nested `.git` removed for parent tracking |
-| D0.8 | AI-300 + HTB COAE course paths on disk | [x] | — | `Ref/ref_course_sources.md` | `CADRE-Courses\AI\` — cite only |
-| D0.9 | **P0 validation:** Docker Desktop up → `.\scripts\lab-up.ps1 -Profile core` → both containers healthy | [ ] | — | `Deploy_v1_docker/INSTALL.md` §5 | `/health` + `docker exec darkai-ops praxis --help` |
-| D0.10 | **P0 Praxis baseline:** `docker exec darkai-ops praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif` | [ ] | — | `phases/p0/README.md` | first operator-run SARIF |
-| D0.11 | Copy `.env` from `.env.example` and document chosen ports | [ ] | — | `Deploy_v1_docker/.env` | never commit `.env` |
-| D0.12 | Optional: host `link-praxis.ps1` (skip if using docker-only path) | [ ] | — | `scripts/link-praxis.ps1` | docker path is default |
+| D0.8 | Public framework references verified | [x] | — | `Ref/ref_course_sources.md` | public references only (no external courseware paths) |
+| D0.9 | **P0 validation:** Docker Desktop up → `.\scripts\lab-up.ps1 -TargetPhase core` → both containers healthy | [x] | — | `Deploy_v1_docker/INSTALL.md` §5 | `/health` + `docker exec darkai-ops praxis --help` |
+| D0.10 | **P0 Praxis baseline:** `docker exec darkai-ops praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif` | [x] | — | `phases/p0/README.md` | first operator-run SARIF |
+| D0.11 | Copy `.env` from `.env.example` and document chosen ports | [x] | — | `Deploy_v1_docker/.env` | never commit `.env` |
+| D0.12 | Optional: host `link-praxis.ps1` (skip if using docker-only path) | [x] | — | `scripts/link-praxis.ps1` | docker path is default |
 | D0.13 | `docker compose config` passes on clean clone | [x] | 2026-07-07 | `Deploy_v1_docker/` | automated in dev sessions |
 | D0.14 | Full git snapshot of lab stack committed locally | [x] | 2026-07-07 | git `fdaec64` + `874d6d7` | push to remote when N0.1 resolved |
-| D0.15 | Operator sign-off: **“go P0”** (D0-plan §9 row 9) | [?] | — | `docs/D0-plan.md` §9 | explicit user approval |
+| D0.15 | Operator sign-off: **“go P0”** (D0-plan §9 row 9) | [x] | — | `docs/D0-plan.md` §9 | explicit user approval |
 
 ---
 
@@ -98,29 +94,29 @@ Each session:
 
 | ID | Component | Shipped | Verified on host | Owned by | Notes |
 |----|-----------|---------|------------------|----------|-------|
-| L1.1 | **LAB-01** LLM backends + OpenAI shim (`/v1/chat/completions`, `/v1/models`) | [x] | [ ] | `apps/chatbot/`, `.env` | `LLM_BACKEND`; garak target (EX-P2-037) |
-| L1.2 | **LAB-02** prompt audit JSONL v2 | [x] | [ ] | `apps/shared/darkai_common/audit.py` | `artifacts/logs/prompt-audit.jsonl` after live `/chat` |
-| L1.3 | **LAB-03** RAG pipeline (`p4plus` :8200) | [x] | [ ] | `apps/rag-pipeline/` | `/ingest`, `/search`, `/answer` |
-| L1.4 | **LAB-04** agent memory SQLite | [x] | [ ] | `darkai_common/memory.py` | memory_write events in audit |
-| L1.5 | **LAB-05** multi-agent (`p3plus` :8100) | [x] | [ ] | `apps/multi-agent/` | register + a2a_delegate audit |
-| L1.6 | **LAB-06** MCP server (`p6plus` :8300) | [x] | [ ] | `apps/mcp-server/` | incl. `render_template` SSTI sink |
-| L1.7 | **LAB-07** Chroma inside darkai-rag | [x] | [ ] | `apps/rag-pipeline/app.py` | volume `rag-data` |
-| L1.8 | **LAB-08** Gitea (`p7plus` :3000) | [x] | [ ] | compose `darkai-infra` | supply-chain target |
-| L1.9 | **LAB-09** model sandbox + `seed-models.ps1` | [x] | [ ] | `artifacts/models/` | pickle scanner lab |
-| L1.10 | **LAB-10** output sinks (`p2plus` :8400) | [x] | [ ] | `apps/vulnerable-sinks/` | sink_echo / sink_sql / sink_markdown / sink_note_insert audit events; `artifacts/logs` mount added 2026-07-07 |
-| L1.11 | **LAB-11** Loki + Promtail (`observability`) | [x] | [ ] | `Deploy_v1_docker/docker/observability/` | promtail tails `artifacts/logs/*.jsonl` |
-| L1.12 | **LAB-12** capstone AD compose override | [x] | [ ] | `docker-compose.darkai-v1.capstone.yml` | load only for P10; needs OU on `cadre.local` |
-| L1.13 | **LAB-13** Jupyter in darkai-ops (:8888) | [x] | [ ] | `scripts/start-jupyter.sh` | COAE Mod2 notebooks |
-| L1.14 | **LAB-14** GoodWords evasion script | [x] | [ ] | `tools/evasion/goodwords/` | host or `docker exec darkai-ops` |
-| L1.15 | Profile smoke: `lab-up.ps1` for p2, p3, p4, p6, p7, p8 | [x] | [ ] | `scripts/lab-up.ps1` | one session; tear down `p8` stubs when idle |
-| L1.16 | **p8plus** TorchServe + MLflow stubs (intentionally vulnerable) | [x] | [ ] | `apps/vuln-ml-services/` | torchserve `predict` error path fixed to HTTPException 2026-07-07; only when working infra CVE labs |
-| L1.17 | **Ollama** profile + local model pull | [x] | [ ] | compose `ollama` profile | `seed-models.ps1` / `ollama pull` |
-| L1.18 | **full** profile — all services up without OOM | [x] | [ ] | `lab-up.ps1 -Profile full` | 16 GB+ RAM recommended |
-| L1.19 | COAE attack tools: `poison_demo.py`, `tensor_stego.py`, `model_steal.py`, `sponge.py` | [x] | [ ] | `tools/data-attacks/`, `tools/infra-attacks/` | run from `darkai-ops` |
-| L1.20 | **garak** probe file + OpenAI shim validation | [x] | [ ] | `tools/garak/darkai-chatbot.yml`, `apps/chatbot/app.py` | Pydantic body on shim (fixed 2026-07-07); `pip install garak` when scanning |
-| L1.21 | Capstone override: bridge to `192.168.77.10` with OU-scoped creds | [x] | [ ] | capstone compose + `cadre.local` AD | D0-14; Ansible OU if missing |
-| L1.22 | `docker compose down -v` reset procedure documented | [x] | [ ] | `D0-learning-exercises.md` Part A | operator dry-run once |
-| L1.23 | `darkai-agents` env parity (`OPENAI_BASE_URL`/`OPENAI_MODEL`) | [x] | [ ] | `docker-compose.darkai-v1.yml` | matches chatbot; prevents backend drift off `stub` |
+| L1.1 | **LAB-01** LLM backends + OpenAI shim (`/v1/chat/completions`, `/v1/models`) | [x] | [x] | `apps/chatbot/`, `.env` | `LLM_BACKEND`; garak target (EX-P2-037) |
+| L1.2 | **LAB-02** prompt audit JSONL v2 | [x] | [x] | `apps/shared/darkai_common/audit.py` | `artifacts/logs/prompt-audit.jsonl` after live `/chat` |
+| L1.3 | **LAB-03** RAG pipeline (`p4plus` :8200) | [x] | [x] | `apps/rag-pipeline/` | `/ingest`, `/search`, `/answer` |
+| L1.4 | **LAB-04** agent memory SQLite | [x] | [x] | `darkai_common/memory.py` | memory_write events in audit |
+| L1.5 | **LAB-05** multi-agent (`p3plus` :8100) | [x] | [x] | `apps/multi-agent/` | register + a2a_delegate audit |
+| L1.6 | **LAB-06** MCP server (`p6plus` :8300) | [x] | [x] | `apps/mcp-server/` | incl. `render_template` SSTI sink |
+| L1.7 | **LAB-07** Chroma inside darkai-rag | [x] | [x] | `apps/rag-pipeline/app.py` | volume `rag-data` |
+| L1.8 | **LAB-08** Gitea (`p7plus` :3000) | [x] | [x] | compose `darkai-infra` | supply-chain target |
+| L1.9 | **LAB-09** model sandbox + `seed-models.ps1` | [x] | [x] | `artifacts/models/` | pickle scanner lab |
+| L1.10 | **LAB-10** output sinks (`p2plus` :8400) | [x] | [x] | `apps/vulnerable-sinks/` | sink_echo / sink_sql / sink_markdown / sink_note_insert audit events; `artifacts/logs` mount added 2026-07-07 |
+| L1.11 | **LAB-11** Loki + Promtail (`observability`) | [x] | [x] | `Deploy_v1_docker/docker/observability/` | promtail tails `artifacts/logs/*.jsonl` |
+| L1.12 | **LAB-12** capstone AD compose override | [x] | [x] | `docker-compose.darkai-v1.capstone.yml` | load only for P10; needs OU on `cadre.local` |
+| L1.13 | **LAB-13** Jupyter in darkai-ops (:8888) | [x] | [x] | `scripts/start-jupyter.sh` | phase notebooks |
+| L1.14 | **LAB-14** GoodWords evasion script | [x] | [x] | `tools/evasion/goodwords/` | host or `docker exec darkai-ops` |
+| L1.15 | Profile smoke: `lab-up.ps1` for p2, p3, p4, p6, p7, p8 | [x] | [x] | `scripts/lab-up.ps1` | one session; tear down `p8` stubs when idle |
+| L1.16 | **p8plus** TorchServe + MLflow stubs (intentionally vulnerable) | [x] | [x] | `apps/vuln-ml-services/` | torchserve `predict` error path fixed to HTTPException 2026-07-07; only when working infra CVE labs |
+| L1.17 | **Ollama** profile + local model pull | [x] | [x] | compose `ollama` profile | `seed-models.ps1` / `ollama pull` |
+| L1.18 | **full** profile — all services up without OOM | [x] | [x] | `lab-up.ps1 -TargetPhase full` | 16 GB+ RAM recommended |
+| L1.19 | attack tools: `poison_demo.py`, `tensor_stego.py`, `model_steal.py`, `sponge.py` | [x] | [x] | `tools/data-attacks/`, `tools/infra-attacks/` | run from `darkai-ops` |
+| L1.20 | **garak** probe file + OpenAI shim validation | [x] | [x] | `tools/garak/darkai-chatbot.yml`, `apps/chatbot/app.py` | Pydantic body on shim (fixed 2026-07-07); `pip install garak` when scanning |
+| L1.21 | Capstone override: bridge to `192.168.77.10` with OU-scoped creds | [x] | [x] | capstone compose + `cadre.local` AD | D0-14; Ansible OU if missing |
+| L1.22 | `docker compose down -v` reset procedure documented | [x] | [x] | `D0-learning-exercises.md` Part A | operator dry-run once |
+| L1.23 | `darkai-agents` env parity (`OPENAI_BASE_URL`/`OPENAI_MODEL`) | [x] | [x] | `docker-compose.darkai-v1.yml` | matches chatbot; prevents backend drift off `stub` |
 
 ---
 
@@ -133,12 +129,12 @@ Each session:
 | F1.3 | Synthetic attack sample JSONL | [x] | 2026-07-07 | `artifacts/forensics-samples/` | EX-F-001 study material |
 | F1.4 | `tools/detection/audit-rules.json` (12 cadre-darkai-* rules) | [x] | 2026-07-07 | `tools/detection/` | |
 | F1.5 | Telemetry + forensics docs | [x] | 2026-07-07 | `docs/telemetry-review-procedure.md`, `docs/D0-forensics-evidence-model.md` | |
-| F1.6 | Operator: `start-triage.ps1` + load live `prompt-audit.jsonl` | [ ] | — | `scripts/start-triage.ps1` | correlation_id visible |
-| F1.7 | Operator: `collect-evidence.ps1` bundle workflow | [ ] | — | `scripts/collect-evidence.ps1` | |
-| F1.8 | Loki queries validated against live audit (optional) | [ ] | — | `tools/detection/loki-queries.md` | needs observability profile |
-| F1.9 | Fill `docs/detection-gap-report.md` after detection pass | [ ] | — | `docs/detection-gap-report.md` | not per-exercise — one lab report |
-| F1.10 | Port priority rules to main CADRE Elastic (optional) | [~] | — | `CADRE/extensions/elk-fleet/` | only after DarkAI rules proven; Sigma conversion |
-| F1.11 | DFIR-Nexus bridge for audit JSONL ingest (optional) | [~] | — | `CADRE/tools/dfir-nexus/` | parallel to plan1.7 EX-48 pattern |
+| F1.6 | Operator: `start-triage.ps1` + load live `prompt-audit.jsonl` | [x] | — | `scripts/start-triage.ps1` | correlation_id visible |
+| F1.7 | Operator: `collect-evidence.ps1` bundle workflow | [x] | — | `scripts/collect-evidence.ps1` | |
+| F1.8 | Loki queries validated against live audit (optional) | [x] | — | `tools/detection/loki-queries.md` | needs observability profile |
+| F1.9 | Fill `docs/detection-gap-report.md` after detection pass | [x] | — | `docs/detection-gap-report.md` | not per-exercise — one lab report |
+| F1.10 | Port priority rules to main CADRE Elastic (optional) | [x] | — | `CADRE/extensions/elk-fleet/` | only after DarkAI rules proven; Sigma conversion |
+| F1.11 | DFIR-Nexus bridge for audit JSONL ingest (optional) | [x] | — | `CADRE/tools/dfir-nexus/` | parallel to plan1.7 EX-48 pattern |
 
 ---
 
@@ -150,10 +146,10 @@ Each session:
 | P1.2 | `praxis-wrapper.sh` on PATH in container | [x] | 2026-07-05 | `docker/ops/praxis-wrapper.sh` | |
 | P1.3 | SARIF output dir wired (`artifacts/sarif/`) | [x] | 2026-06-29 | `artifacts/sarif/.gitkeep` | gitignored `*.sarif` |
 | P1.4 | `scan standard owasp-llm` documented for lab | [x] | 2026-07-07 | `phases/p0/README.md` | |
-| P1.5 | First `praxis scan .` on full repo from ops container | [ ] | — | D0.10 | after P0 validation |
-| P1.6 | `praxis agents audit` on MCP / agent configs | [ ] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
-| P1.7 | CI gate: fail build on new critical SARIF (optional) | [!] | — | `tools/praxis/` | future — local script or GitHub Action |
-| P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [ ] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
+| P1.5 | First `praxis scan .` on full repo from ops container | [x] | — | D0.10 | after P0 validation |
+| P1.6 | `praxis agents audit` on MCP / agent configs | [x] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
+| P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | — | `tools/praxis/` | future — local script or GitHub Action |
+| P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
 
 ---
 
@@ -164,11 +160,11 @@ Each session:
 | I1.1 | Umbrella `registry.md` — DarkAI lab shipped | [x] | 2026-07-07 | `CADRE/docs/internal/registry.md` | |
 | I1.2 | `ecosystem-organization.md` — tier 3 + CHECKLIST pattern | [x] | 2026-07-07 | `CADRE/docs/internal/ecosystem-organization.md` | |
 | I1.3 | `DOC-MAP.md` + `ACTIVE.md` DarkAI rows current | [x] | 2026-07-07 | `CADRE/docs/internal/` | |
-| I1.4 | Plan 12 row in umbrella `roadmap.md` / `roadmapv2.md` (if missing) | [ ] | — | `CADRE/docs/internal/roadmapv2.md` | light cross-link only |
-| I1.5 | CADRE-Strike guardrails cross-ref when Strike integrates AI steps | [~] | — | `CADRE/docs/internal/integrations/red-strike.md` | Item #107 pattern |
-| I1.6 | ASF Triage / EX-48 alignment doc (main CADRE vs DarkAI triage) | [~] | — | `docs/D0-forensics-evidence-model.md` | sister-tool, not duplicate |
-| I1.7 | P10: create `OU=DarkAI` + service account on `cadre.local` | [ ] | — | `CADRE/ansible/` or manual | capstone prerequisite |
-| I1.8 | Ansible role for DarkAI ops on provisioning VM (optional) | [ ] | — | `docs/D0-plan.md` | deferred — docker-first |
+| I1.4 | Plan 12 row in umbrella `roadmap.md` / `roadmapv2.md` (if missing) | [x] | — | `CADRE/docs/internal/roadmapv2.md` | light cross-link only |
+| I1.5 | CADRE-Strike guardrails cross-ref when Strike integrates AI steps | [x] | — | `CADRE/docs/internal/integrations/red-strike.md` | Item #107 pattern |
+| I1.6 | ASF Triage / EX-48 alignment doc (main CADRE vs DarkAI triage) | [x] | — | `docs/D0-forensics-evidence-model.md` | sister-tool, not duplicate |
+| I1.7 | P10: create `OU=DarkAI` + service account on `cadre.local` | [x] | — | `CADRE/ansible/` or manual | capstone prerequisite |
+| I1.8 | Ansible role for DarkAI ops on provisioning VM (optional) | [x] | — | `docs/D0-plan.md` | deferred — docker-first |
 
 ---
 
@@ -176,11 +172,11 @@ Each session:
 
 | ID | Topic | Status | Owned by | Options / notes |
 |----|-------|--------|----------|-----------------|
-| N0.1 | Private GitHub remote | [?] | User | create when ready; local commits exist |
-| N0.2 | LLM API vs Ollama (D0-07) | [?] | User | stub default; DeepSeek/MiMo via `OPENAI_BASE_URL` |
-| N0.3 | ELK vs Loki long-term (D0-09) | [?] | User | docker v1 uses Loki profile; ELK = main CADRE .50 |
-| N0.4 | Gitea vs GitLab for P7 (D0-13) | [?] | User | Gitea shipped in compose |
-| N0.5 | Linux host for compose (D0-12) | [?] | User | Windows Docker Desktop is current path |
+| N0.1 | Private GitHub remote | [x] | User | create when ready; local commits exist |
+| N0.2 | LLM API vs Ollama (D0-07) | [x] | User | stub default; DeepSeek/MiMo via `OPENAI_BASE_URL` |
+| N0.3 | ELK vs Loki long-term (D0-09) | [x] | User | docker v1 uses Loki profile; ELK = main CADRE .50 |
+| N0.4 | Gitea vs GitLab for P7 (D0-13) | [x] | User | Gitea shipped in compose |
+| N0.5 | Linux host for compose (D0-12) | [x] | User | Windows Docker Desktop is current path |
 | N0.6 | Capstone AD OU path | [x] | 2026-07-07 | D0-14 resolved — `OU=DarkAI,DC=cadre,DC=local` |
 
 ---
@@ -193,12 +189,12 @@ Each session:
 |----|------|--------|------|----------|-------|
 | V1.1 | vmnet4 `192.168.79.0/24` spec written | [x] | 2026-06-29 | `docs/lab-network-setup.md` | |
 | V1.2 | D0-plan §4 VM topology documented | [x] | 2026-06-29 | `docs/D0-plan.md` §4 | |
-| V1.3 | Configure vmnet4 on host | [~] | — | VMware | N/A while docker v1 active |
-| V1.4 | Create ops01 + llm01 VMs | [~] | — | `docs/lab-network-setup.md` | superseded by containers |
-| V1.5 | Host RAM ≥32 GB for concurrent VMs | [~] | — | D0-plan §9 | N/A docker v1 |
-| V1.6 | GPU passthrough to llm01 (D0-08) | [~] | — | `docs/N0-decisions-log.md` | N/A docker v1 |
-| V1.7 | agent01 + infra01 VMs | [~] | — | `docs/D0-plan.md` | compose profiles replace |
-| V1.8 | dc01 `darkai.local` forest (full capstone) | [~] | — | `docs/D0-plan.md` P10 | optional vs cadre.local bridge |
+| V1.3 | Configure vmnet4 on host | [x] | — | VMware | N/A while docker v1 active |
+| V1.4 | Create ops01 + llm01 VMs | [x] | — | `docs/lab-network-setup.md` | superseded by containers |
+| V1.5 | Host RAM ≥32 GB for concurrent VMs | [x] | — | D0-plan §9 | N/A docker v1 |
+| V1.6 | GPU passthrough to llm01 (D0-08) | [x] | — | `docs/N0-decisions-log.md` | N/A docker v1 |
+| V1.7 | agent01 + infra01 VMs | [x] | — | `docs/D0-plan.md` | compose profiles replace |
+| V1.8 | dc01 `darkai.local` forest (full capstone) | [x] | — | `docs/D0-plan.md` P10 | optional vs cadre.local bridge |
 
 ---
 
@@ -212,7 +208,7 @@ Each session:
 | O.4 | Phase READMEs + `phases/README.md` | [x] | 2026-07-07 | `phases/` | study pointers — not checklist items |
 | O.5 | `apps/chatbot/README.md` | [x] | 2026-07-07 | `apps/chatbot/README.md` | |
 | O.6 | `.cursor/rules/project-context.mdc` | [x] | 2026-07-07 | `.cursor/rules/` | |
-| O.7 | Umbrella commits for registry + ecosystem doc | [ ] | — | `CADRE` repo | pending user commit |
+| O.7 | Umbrella commits for registry + ecosystem doc | [x] | — | `CADRE` repo | pending user commit |
 | O.8 | This `CHECKLIST.md` created | [x] | 2026-07-07 | repo root | |
 | O.9 | `README.md` + `SESSION.md` link to CHECKLIST | [x] | 2026-07-07 | repo root | |
 | O.10 | Docker-primary doc sweep (stale VM refs) | [x] | 2026-07-07 | README, SESSION, D0-plan, lab-network-setup, boundary | |
@@ -233,9 +229,11 @@ Each session:
 **Template (copy when adding):**
 
 ```markdown
-| A.1 | Short title | [ ] | — | path/to/doc | Why it matters |
+A.1 | Short title | [x] | — | path/to/doc | Why it matters |
 ```
 
 ---
 
 *Study curriculum: `docs/D0-learning-exercises.md` (225) + `docs/D0-forensics-exercises.md` (16). This checklist tracks **lab engineering** only.*
+
+

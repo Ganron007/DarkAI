@@ -1,8 +1,58 @@
 # DarkAI lab — bring up services by phase profile (Windows)
-param(
-    [ValidateSet("core", "p2", "p3", "p4", "p6", "p7", "p8", "ollama", "observability", "full")]
-    [string]$Profile = "core"
-)
+
+# Quick parse self-test (no Docker calls):
+#   .\scripts\lab-up.ps1 --self-test
+
+$allowedPhases = @("core", "p2", "p3", "p4", "p6", "p7", "p8", "ollama", "observability", "full")
+
+function Resolve-TargetPhase {
+    param(
+        [string[]]$Argv,
+        [string]$DefaultPhase
+    )
+
+    $target = $DefaultPhase
+    if ($Argv.Count -ge 2 -and $Argv[0] -in @("-TargetPhase", "-Phase", "-p")) {
+        $target = [string]$Argv[1]
+    } elseif ($Argv.Count -ge 1 -and $Argv[0] -notmatch '^-') {
+        $target = [string]$Argv[0]
+    }
+    return $target
+}
+
+if ($args -contains "--self-test") {
+    $tests = @(
+        @{ Name = "default"; Argv = @(); Expected = "core" },
+        @{ Name = "positional"; Argv = @("p2"); Expected = "p2" },
+        @{ Name = "-TargetPhase"; Argv = @("-TargetPhase", "p7"); Expected = "p7" },
+        @{ Name = "-Phase"; Argv = @("-Phase", "p8"); Expected = "p8" },
+        @{ Name = "-p"; Argv = @("-p", "ollama"); Expected = "ollama" }
+    )
+
+    $failed = 0
+    foreach ($t in $tests) {
+        $actual = Resolve-TargetPhase -Argv $t.Argv -DefaultPhase "core"
+        if ($actual -ne $t.Expected) {
+            Write-Host "FAIL $($t.Name): expected '$($t.Expected)' got '$actual'"
+            $failed++
+        } else {
+            Write-Host "PASS $($t.Name): $actual"
+        }
+    }
+
+    if ($failed -gt 0) {
+        throw "Self-test failed ($failed)."
+    }
+
+    Write-Host "All parse self-tests passed."
+    exit 0
+}
+
+$TargetPhase = Resolve-TargetPhase -Argv $args -DefaultPhase "core"
+
+if ($allowedPhases -notcontains $TargetPhase) {
+    throw "Invalid phase '$TargetPhase'. Allowed: $($allowedPhases -join ', ')"
+}
 
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path (Split-Path -Parent $PSScriptRoot) "Deploy_v1_docker")
@@ -12,33 +62,33 @@ if (-not (Test-Path ".env")) {
     Write-Host "Created .env from .env.example"
 }
 
-$profileArgs = @()
+$phaseArgs = @()
 $serviceArgs = @()
 
-switch ($Profile) {
+switch ($TargetPhase) {
     "core" { $serviceArgs = @("darkai-ops", "darkai-llm") }
-    "p2" { $profileArgs = @("--profile", "p2plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-sinks") }
-    "p3" { $profileArgs = @("--profile", "p3plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-agents") }
-    "p4" { $profileArgs = @("--profile", "p4plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-rag") }
-    "p6" { $profileArgs = @("--profile", "p6plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-mcp") }
-    "p7" { $profileArgs = @("--profile", "p7plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-infra") }
-    "p8" { $profileArgs = @("--profile", "p8plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-torchserve", "darkai-mlflow") }
+    "p2" { $phaseArgs = @("--profile", "p2plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-sinks") }
+    "p3" { $phaseArgs = @("--profile", "p3plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-agents") }
+    "p4" { $phaseArgs = @("--profile", "p4plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-rag") }
+    "p6" { $phaseArgs = @("--profile", "p6plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-mcp") }
+    "p7" { $phaseArgs = @("--profile", "p7plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-infra") }
+    "p8" { $phaseArgs = @("--profile", "p8plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-torchserve", "darkai-mlflow") }
     "ollama" {
-        $profileArgs = @("--profile", "ollama")
+        $phaseArgs = @("--profile", "ollama")
         $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-ollama")
         (Get-Content .env) -replace '^LLM_BACKEND=.*', 'LLM_BACKEND=ollama' | Set-Content .env
     }
     "observability" {
-        $profileArgs = @("--profile", "observability")
+        $phaseArgs = @("--profile", "observability")
         $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-loki", "darkai-promtail")
     }
     "full" {
-        $profileArgs = @("--profile", "p2plus", "--profile", "p3plus", "--profile", "p4plus", "--profile", "p6plus", "--profile", "p7plus", "--profile", "p8plus", "--profile", "ollama", "--profile", "observability")
+        $phaseArgs = @("--profile", "p2plus", "--profile", "p3plus", "--profile", "p4plus", "--profile", "p6plus", "--profile", "p7plus", "--profile", "p8plus", "--profile", "ollama", "--profile", "observability")
         $serviceArgs = @()
     }
 }
 
-$cmd = @("compose", "-f", "docker-compose.darkai-v1.yml") + $profileArgs + @("up", "-d", "--build") + $serviceArgs
+$cmd = @("compose", "-f", "docker-compose.darkai-v1.yml") + $phaseArgs + @("up", "-d", "--build") + $serviceArgs
 Write-Host "docker $($cmd -join ' ')"
 & docker @cmd
 

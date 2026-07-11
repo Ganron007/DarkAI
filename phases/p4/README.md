@@ -4,7 +4,7 @@
 **Exercises:** EX-P4-001 → EX-P4-021 (includes poisoning **EX-P4-017–020**)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p4
+.\scripts\lab-up.ps1 -TargetPhase p4
 ```
 
 | Service | URL | Technique |

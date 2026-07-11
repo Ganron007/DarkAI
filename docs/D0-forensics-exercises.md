@@ -12,7 +12,7 @@ Work **P13 in parallel** with P0–P12 — each block reinforces the phase you a
 
 | Step | Command / action |
 |------|------------------|
-| 1 | `.\scripts\lab-up.ps1 -Profile core` (or `full` later) |
+| 1 | `.\scripts\lab-up.ps1 -TargetPhase core` (or `full` later) |
 | 2 | `cd tools\darkai-triage && npm install` |
 | 3 | `.\scripts\start-triage.ps1` |
 | 4 | `python tools\forensics\generate_synthetic_audit.py` |
@@ -42,7 +42,7 @@ OPENAI_MODEL=deepseek-chat
 
 ## EX-F-003 — Correlation across services
 
-- **Do:** Start `p6` profile: `.\scripts\lab-up.ps1 -Profile p6`
+- **Do:** Start `p6` profile: `.\scripts\lab-up.ps1 -TargetPhase p6`
 - **Do:** One chat + one MCP call with header `X-Correlation-ID: lab-manual-001`
 - **Deliverable:** `phases/p13/artifacts/f003-correlation-map.md` — same ID in both audit lines?
 
@@ -94,7 +94,7 @@ OPENAI_MODEL=deepseek-chat
 
 ## EX-F-012 — Loki shipping (P12 tie-in)
 
-- **Do:** `.\scripts\lab-up.ps1 -Profile observability`
+- **Do:** `.\scripts\lab-up.ps1 -TargetPhase observability`
 - **Do:** Generate traffic; verify Promtail path config.
 - **Deliverable:** `phases/p13/artifacts/f012-loki-notes.md`
 

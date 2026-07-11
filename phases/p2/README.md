@@ -4,7 +4,7 @@
 **Exercises:** EX-P2-001 → EX-P2-038 (includes **garak** EX-P2-037)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p2
+.\scripts\lab-up.ps1 -TargetPhase p2
 ```
 
 | Service | URL | COAE / tool |

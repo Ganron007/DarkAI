@@ -49,8 +49,9 @@
 |---------------|------|
 | **Red-Strike** (`CADRE/tools/red-strike/`) | `praxis agents audit` on agent configs (Track H) |
 | **DFIR-Nexus** | EX-48-style agent session forensics post-capstone |
-| **CADRE-Courses/AI/** | AI-300 + COAE source paths |
+| **Public framework references** | MITRE ATLAS + OWASP LLM Top 10 + Google SAIF + NIST AI 600-1 |
 
 ---
 
 *See `docs/D0-plan.md` §8 for full draft.*
+

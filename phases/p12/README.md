@@ -4,7 +4,7 @@
 **Exercises:** EX-P12-001 → EX-P12-010
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile observability
+.\scripts\lab-up.ps1 -TargetPhase observability
 .\scripts\audit-query.ps1 -Event chat_completion
 ```
 

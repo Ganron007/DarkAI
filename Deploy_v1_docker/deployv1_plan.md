@@ -45,7 +45,7 @@ Location: `CADRE-DarkAI/Deploy_v1_docker/`
 ## Startup Profiles
 
 The base stack uses Compose profiles to keep resource use low. The recommended
-entry point on Windows is `scripts/lab-up.ps1 -Profile <name>` (core / p2 / p3
+entry point on Windows is `scripts/lab-up.ps1 -TargetPhase <name>` (core / p2 / p3
 / p4 / p6 / p7 / p8 / ollama / observability / full), which maps to these
 underlying compose profiles:
 

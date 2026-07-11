@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Mission** | Offensive AI red team (Microsoft **AI-300** + HTB **COAE**) + defensive loop (**Praxis**) |
+| **Mission** | Offensive AI red team (MITRE ATLAS + OWASP LLM Top 10) + defensive loop (**Praxis**) |
 | **Runtime (primary)** | Docker Compose on **`172.20.0.0/24`** — see `Deploy_v1_docker/` |
 | **Subnet (VM fallback only)** | `192.168.79.0/24` (vmnet4) — deferred; not required for lab work |
 | **Status** | **Lab stack shipped** (LAB-01–14 + p8plus ML stubs) — **P0 operator validation** pending |
@@ -17,11 +17,15 @@
 
 ## Quick start (Docker — no VMs)
 
+> Notes for public/standalone use:
+> - `192.168.77.x` / `192.168.78.x` / `192.168.79.x` values are lab example ranges.
+> - References to sister CADRE repos/docs are ecosystem context and can be ignored when running this project standalone.
+
 1. Open [`CHECKLIST.md`](CHECKLIST.md) — track D0.9 (P0 validation) and open items.
 2. Copy `Deploy_v1_docker/.env.example` → `Deploy_v1_docker/.env`, adjust values.
 3. From repo root:
    ```powershell
-   .\scripts\lab-up.ps1 -Profile core
+   .\scripts\lab-up.ps1 -TargetPhase core
    ```
    Or manually:
    ```powershell
@@ -49,4 +53,5 @@ CADRE-DarkAI/
 └── artifacts/      SARIF baselines, logs (heavy outputs gitignored)
 ```
 
-Courseware stays in `CADRE-Courses\AI\` — cite paths only.
+Study references stay local and out of this repo.
+

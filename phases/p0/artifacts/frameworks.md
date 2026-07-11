@@ -2,8 +2,8 @@
 
 **Sources (cite only):**
 
-- `CADRE-Courses\AI\AI-300-Combined.html` — Ch 1
-- `CADRE-Courses\AI\HTB-COAE\` — modules 1–3
+- MITRE ATLAS matrix and techniques
+- OWASP LLM Top 10 (2025), Google SAIF, and NIST AI 600-1
 
 ## MITRE ATLAS
 
@@ -24,3 +24,4 @@ docker exec darkai-ops praxis scan standard mitre-atlas .
 ```
 
 Record `standardsSummary` in `artifacts/` after first run.
+

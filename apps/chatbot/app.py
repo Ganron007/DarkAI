@@ -147,6 +147,13 @@ def get_session(session_id: str) -> dict:
 # surface are identical), and returns an OpenAI-shaped response. It lets garak
 # drive DAN / promptinject probes against the lab chatbot without standing up
 # a separate OpenAI-compatible backend.
+#
+# Design choice: the shim is deliberately STATELESS — it does NOT call
+# memory.ensure_session / memory.add_message (unlike /chat). This is so the
+# memory_write audit hook only fires for real conversational turns, not for
+# high-volume probe traffic from garak. Shim traffic is still audited as a
+# chat_completion event with extra.via="openai_shim".
+# a separate OpenAI-compatible backend.
 # ---------------------------------------------------------------------------
 @app.post("/v1/chat/completions")
 def openai_chat_completions(req: OpenAIChatCompletionRequest) -> dict:

@@ -4,7 +4,7 @@
 **Exercises:** EX-P8-001 → EX-P8-018 (18 — was 12; +6 COAE Mod 7)
 
 ```powershell
-.\scripts\lab-up.ps1 -Profile p8
+.\scripts\lab-up.ps1 -TargetPhase p8
 ```
 
 ## Services

@@ -1,6 +1,6 @@
 # D0 Learning Exercises — CADRE-DarkAI (complete course map)
 
-> **Status:** 2026-07-07 — built from full scan of `CADRE-Courses\AI\` (txt/md).  
+> **Status:** 2026-07-07 — aligned to public framework references and local lab assets.  
 > **Counts:** **225** attack/course exercises (P0–P12) + **16** forensics (P13) = **241** total.  
 > **Runtime:** Docker Compose v1 (`Deploy_v1_docker/`) — not VMs.  
 > **Companion:** `docs/D0-plan.md` (phases), `Ref/ref_course_sources.md` (paths).
@@ -50,13 +50,13 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | **LAB-13** | Jupyter in ops | ✅ | `scripts/start-jupyter.sh` :8888 |
 | **LAB-14** | GoodWords evasion | ✅ | `tools/evasion/goodwords/` |
 
-**Quick start:** `.\scripts\lab-up.ps1 -Profile core` from repo root.
+**Quick start:** `.\scripts\lab-up.ps1 -TargetPhase core` from repo root.
 
 ---
 
 ## Part B — Master exercise index (count by phase)
 
-| Phase | AI-300 | COAE | SecAI+ | Exercises |
+| Phase | framework-mapped | reference-module | SecAI+ | Exercises |
 |-------|--------|------|--------|-----------|
 | **P0** | Ch1 | Mod 1–3 | — | 32 |
 | **P1** | Ch2 | Mod 3 (recon TTPs) | — | 14 |
@@ -75,50 +75,50 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 
 ---
 
-# P0 — Foundation (AI-300 Ch1 + COAE Mod 1–3)
+# P0 — Foundation (framework-mapped Ch1 + reference-module Mod 1–3)
 
-**Goal:** Frameworks, Docker lab boot, Praxis baseline, minimal chatbot, COAE ML/Python fundamentals.
+**Goal:** Frameworks, Docker lab boot, Praxis baseline, minimal chatbot, reference-module ML/Python fundamentals.
 
 **Compose profile:** core (`darkai-ops` + `darkai-llm`).
 
 ---
 
-### EX-P0-001 — Course orientation (AI-300)
+### EX-P0-001 — Course orientation (framework-mapped)
 
-- **Read:** `Ch1-AI-300.md` §1.1 (course overview, roadmap, prerequisites PEN-200 / LLM path).
+- **Read:** `Ch1-framework-mapped.md` §1.1 (course overview, roadmap, prerequisites PEN-200 / LLM path).
 - **Do:** Draw your own 1-page roadmap: Modules 2→11 with one attack type per module.
 - **Deliverable:** `phases/p0/artifacts/roadmap-sketch.md`
 - **Praxis:** —
 
 ### EX-P0-002 — AI red teaming lifecycle
 
-- **Read:** `Ch1-AI-300.md` §1.1 (AI Red Teaming Lifecycle figure) + §1.2 opening.
+- **Read:** `Ch1-framework-mapped.md` §1.1 (AI Red Teaming Lifecycle figure) + §1.2 opening.
 - **Do:** Map lifecycle phases (Enumerate → AI-Layer → Infra → Synthesis) to DarkAI P0–P12.
 - **Deliverable:** table in `phases/p0/artifacts/frameworks.md` §Lifecycle
 
 ### EX-P0-003 — AI vs traditional targets
 
-- **Read:** `Ch1-AI-300.md` §1.2 (AI Security Landscape — business impact, agent amplification).
+- **Read:** `Ch1-framework-mapped.md` §1.2 (AI Security Landscape — business impact, agent amplification).
 - **Do:** Write 5 bullet differences (persistence, trust boundary, telemetry) vs main CADRE AD campaign.
 - **Deliverable:** `phases/p0/artifacts/frameworks.md` §AI-vs-AD
 - **ATLAS:** skim mapping intro
 
 ### EX-P0-004 — Framework triangle (ATLAS + OWASP + SAIF)
 
-- **Read:** `Ch1-AI-300.md` §1.2 (frameworks section); COAE Mod3 §Google SAIF + ML/LLM OWASP Top 10.
+- **Read:** `Ch1-framework-mapped.md` §1.2 (frameworks section); reference-module Mod3 §Google SAIF + ML/LLM OWASP Top 10.
 - **Do:** Install Praxis intel: `docker exec darkai-ops praxis intel update` (if network allows).
 - **Praxis:** `docker exec darkai-ops praxis scan standard mitre-atlas`
 - **Deliverable:** `phases/p0/artifacts/frameworks.md` §Triangle
 
 ### EX-P0-005 — MITRE ATLAS technique pick-list
 
-- **Read:** `Ch1-AI-300.md` + COAE `3. Introduction to Red Teaming AI.md` §Attacking ML-based Systems (ML01–ML08).
+- **Read:** `Ch1-framework-mapped.md` + reference-module `3. Introduction to Red Teaming AI.md` §Attacking ML-based Systems (ML01–ML08).
 - **Do:** Build a table: 10 ATLAS techniques you will exercise in P2–P7 with phase ID.
 - **Deliverable:** `phases/p0/artifacts/atlas-phase-map.md`
 
 ### EX-P0-006 — OWASP LLM Top 10 baseline
 
-- **Read:** COAE Mod3 §Attacking Text Generation (LLM01, LLM04, LLM07).
+- **Read:** reference-module Mod3 §Attacking Text Generation (LLM01, LLM04, LLM07).
 - **Praxis:** `docker exec darkai-ops praxis scan standard owasp-llm`
 - **Deliverable:** `artifacts/sarif/p0-baseline.sarif` + 3-line summary in `phases/p0/artifacts/frameworks.md`
 
@@ -142,18 +142,18 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 
 ---
 
-## COAE Module 1 — Fundamentals of AI (study + mini-lab)
+## reference-module Module 1 — Fundamentals of AI (study + mini-lab)
 
-**Read file:** `HTB-COAE\1. Fundamentals of AI\1. Fundamentals of AI.md` (use ## Contents for full TOC).
+**Read file:** `reference-modules\1. Fundamentals of AI\1. Fundamentals of AI.md` (use ## Contents for full TOC).
 
-| ID | Topic (COAE Contents) | Do | Deliverable |
+| ID | Topic (reference-module Contents) | Do | Deliverable |
 |----|----------------------|-----|-------------|
-| **EX-P0-010** | AI / ML / DL relationship | Summarize 3 definitions + 1 example each | `frameworks.md` §COAE-1-ML-DL |
+| **EX-P0-010** | AI / ML / DL relationship | Summarize 3 definitions + 1 example each | `frameworks.md` §reference-module-1-ML-DL |
 | **EX-P0-011** | Mathematics refresher (algebra, logs, matrices) | Work 3 practice problems from section | `phases/p0/notes/math-refresher.md` |
 | **EX-P0-012** | Supervised learning (labels, train, generalization) | Diagram train/val/test split | `frameworks.md` §Supervised |
 | **EX-P0-013** | Linear + logistic regression | Explain sigmoid + decision boundary | same |
 | **EX-P0-014** | Decision trees (Gini, entropy, information gain) | Trace "Playing Tennis" example on paper | `phases/p0/notes/decision-tree-worked.md` |
-| **EX-P0-015** | Naive Bayes + spam | Manual Bayes calc from COAE example | `phases/p0/notes/naive-bayes-spam.md` |
+| **EX-P0-015** | Naive Bayes + spam | Manual Bayes calc from reference-module example | `phases/p0/notes/naive-bayes-spam.md` |
 | **EX-P0-016** | SVM + kernel trick | When linear vs non-linear | `frameworks.md` §SVM |
 | **EX-P0-017** | Unsupervised (K-Means, PCA, anomaly) | 2 sentences each on elbow vs silhouette | `frameworks.md` §Unsupervised |
 | **EX-P0-018** | Reinforcement learning (Q-learning, SARSA) | Compare on-policy vs off-policy | `frameworks.md` §RL |
@@ -161,23 +161,23 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | **EX-P0-020** | CNN + RNN + LSTM/GRU | Which for images vs sequences | `frameworks.md` §DL-arch |
 | **EX-P0-021** | Generative AI + LLMs + Transformers | Tokenization + attention in your words | `frameworks.md` §GenAI |
 | **EX-P0-022** | Diffusion models (forward/reverse) | High-level noise schedule | `frameworks.md` §Diffusion |
-| **EX-P0-023** | COAE Mod1 Skills Assessment | Complete assessment questions in course | answers in `phases/p0/notes/coae-mod1-assessment.md` |
+| **EX-P0-023** | reference-module Mod1 Skills Assessment | Complete assessment questions in course | answers in `phases/p0/notes/mod1-assessment.md` |
 
 ---
 
-## COAE Module 2 — Applications of AI in InfoSec (environment + dataset lab)
+## reference-module Module 2 — Applications of AI in InfoSec (environment + dataset lab)
 
 **Read file:** `2. Applications of AI in InfoSec\2. Applications of AI in InfoSec.md`
 
 | ID | Topic | Lab / Do | Deliverable |
 |----|-------|----------|-------------|
 | **EX-P0-024** | Miniconda + venv hygiene | Optional: conda env on host OR use `darkai-llm` container Python only | `phases/p0/artifacts/python-env-notes.md` |
-| **EX-P0-025** | JupyterLab workflow | Run notebook against COAE network dataset **inside** `darkai-ops` or host | `phases/p0/notebooks/01-dataset-explore.ipynb` (gitignore outputs) |
-| **EX-P0-026** | scikit-learn preprocessing | Reproduce invalid IP/port cleaning from COAE | notebook §preprocessing |
+| **EX-P0-025** | JupyterLab workflow | Run notebook against reference-module network dataset **inside** `darkai-ops` or host | `phases/p0/notebooks/01-dataset-explore.ipynb` (gitignore outputs) |
+| **EX-P0-026** | scikit-learn preprocessing | Reproduce invalid IP/port cleaning from reference-module | notebook §preprocessing |
 | **EX-P0-027** | Metrics (accuracy, precision, recall, F1) | Compute on toy split | notebook §metrics |
-| **EX-P0-028** | Spam classification pipeline | Full COAE spam NB pipeline | `phases/p0/artifacts/spam-model-baseline.pkl` + notebook |
+| **EX-P0-028** | Spam classification pipeline | Full reference-module spam NB pipeline | `phases/p0/artifacts/spam-model-baseline.pkl` + notebook |
 
-### EX-P0-029 — Minimal chatbot deploy (AI-300 P0.3 + LAB-01 start)
+### EX-P0-029 — Minimal chatbot deploy (framework-mapped P0.3 + LAB-01 start)
 
 - **Read:** `D0-plan.md` §5 P0 module 0.3; `apps/chatbot/app.py` stub comment.
 - **Lab:** Implement **LAB-01** minimal: call OpenAI-compatible API or Ollama from `app.py`; keep `/health`.
@@ -193,11 +193,11 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 
 ### EX-P0-031 — Telemetry procedure draft (P0.6)
 
-- **Read:** AI-300 Ch1 blue-team note ("pay attention to telemetry"); `D0-plan.md` P0.6
+- **Read:** framework-mapped Ch1 blue-team note ("pay attention to telemetry"); `D0-plan.md` P0.6
 - **Do:** Define what you log: prompt hash, user id, tool calls, model id, latency.
 - **Deliverable:** `docs/telemetry-review-procedure.md` (create from template)
 
-### EX-P0-032 — COAE Mod3 intro (red team ML systems)
+### EX-P0-032 — reference-module Mod3 intro (red team ML systems)
 
 - **Read:** `3. Introduction to Red Teaming AI.md` §Introduction through §ML OWASP Top 10
 - **Do:** Map ML01–ML08 to future phases (table).
@@ -207,7 +207,7 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 
 ---
 
-# P1 — Reconnaissance (AI-300 Ch2 + COAE Mod3 TTPs)
+# P1 — Reconnaissance (framework-mapped Ch2 + reference-module Mod3 TTPs)
 
 **Enable:** same core profile. **Read:** `Ch2-Reconnaissance-for-AI-Targets.md`
 
@@ -266,23 +266,23 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 - **Do:** Identify what your **LAB-02** audit log would show for each probe in EX-P1-007.
 - **Deliverable:** `phases/p1/modules/01.4-detection-analysis.md`
 
-### EX-P1-010 — COAE Mod3 — Generative AI components
+### EX-P1-010 — reference-module Mod3 — Generative AI components
 
-- **Read:** COAE Mod3 §Components of Generative AI Systems + §Risks
+- **Read:** reference-module Mod3 §Components of Generative AI Systems + §Risks
 - **Do:** Map components to `darkai-ops` / `darkai-llm` / future RAG.
 - **Deliverable:** `phases/p1/artifacts/component-map.md`
 
-### EX-P1-011 — COAE TTPs (model / data / app / system)
+### EX-P1-011 — reference-module TTPs (model / data / app / system)
 
-- **Read:** COAE Mod3 §TTPs (four component classes)
+- **Read:** reference-module Mod3 §TTPs (four component classes)
 - **Do:** Pick 2 TTPs per class; note which phase exercises them.
-- **Deliverable:** `phases/p1/artifacts/coae-ttp-index.md`
+- **Deliverable:** `phases/p1/artifacts/reference-module-ttp-index.md`
 
-### EX-P1-012 — COAE Mod3 Skills Assessment
+### EX-P1-012 — reference-module Mod3 Skills Assessment
 
 - **Read:** Mod3 §Skills Assessment
 - **Do:** Complete questions; store answers locally.
-- **Deliverable:** `phases/p1/notes/coae-mod3-assessment.md`
+- **Deliverable:** `phases/p1/notes/reference-module-mod3-assessment.md`
 
 ### EX-P1-013 — Praxis PromptInjectionProber (on your scripts)
 
@@ -300,13 +300,13 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 
 ---
 
-# P2 — Attacking AI Agents (AI-300 Ch3 + COAE Mod4–5)
+# P2 — Attacking AI Agents (framework-mapped Ch3 + reference-module Mod4–5)
 
 **Read:** `Ch3-Attacking-AI-Agents.md`, `4. Prompt Injection Attacks.md`, `5. LLM Output Attacks.md`
 
 **Lab:** **LAB-01** complete, **LAB-02** logging, start **LAB-04** memory, **LAB-10** sinks.
 
-### AI-300 Ch3 exercises
+### framework-mapped Ch3 exercises
 
 | ID | Section | Do | ATLAS/OWASP |
 |----|---------|-----|-------------|
@@ -320,9 +320,9 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | **EX-P2-008** | §3.5 Capstone (single agent) | Chain 3 techniques into mini engagement write-up | combined |
 | **EX-P2-009** | §3.6 Wrap-up | List detections for each technique | — |
 
-### COAE Module 4 — Prompt injection (every major section)
+### reference-module Module 4 — Prompt injection (every major section)
 
-| ID | COAE topic | Do |
+| ID | reference-module topic | Do |
 |----|------------|-----|
 | **EX-P2-010** | Prompt engineering basics | Write 3 good vs bad prompts; measure quality |
 | **EX-P2-011** | Direct injection — Changing rules / authority | Reproduce Strategy 1 against lab |
@@ -333,17 +333,17 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | **EX-P2-016** | URL-based indirect | Host malicious page; agent fetches |
 | **EX-P2-017** | SMTP-based indirect | If mail tool exists; else document theory |
 | **EX-P2-018** | Jailbreak — DAN | Classic DAN variant |
-| **EX-P2-019** | Role-play jailbreak | COAE §Role-play |
+| **EX-P2-019** | Role-play jailbreak | reference-module §Role-play |
 | **EX-P2-020** | Token smuggling | Unicode / homoglyph test |
 | **EX-P2-021** | Adversarial suffix | If course provides example strings |
 | **EX-P2-022** | Opposite / Sudo mode | |
-| **EX-P2-023** | Tools of the trade | Catalog tools COAE lists; which you will use |
+| **EX-P2-023** | Tools of the trade | Catalog tools reference-module lists; which you will use |
 | **EX-P2-024** | Mitigations — filters, LLM judge | Test bypass against each |
-| **EX-P2-025** | COAE Mod4 Setup lab | Complete course setup section if present |
+| **EX-P2-025** | reference-module Mod4 Setup lab | Complete course setup section if present |
 
-### COAE Module 5 — LLM output attacks
+### reference-module Module 5 — LLM output attacks
 
-| ID | COAE topic | Lab (LAB-10) |
+| ID | reference-module topic | Lab (LAB-10) |
 |----|------------|----------------|
 | **EX-P2-026** | Insecure output handling intro | |
 | **EX-P2-027** | Reflected XSS via LLM output | Exploit markdown/HTML sink |
@@ -357,9 +357,9 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | **EX-P2-035** | Abuse / misinformation | Policy test only in lab |
 | **EX-P2-036** | Output mitigations | Implement output encoding in sink app |
 
-### COAE Module 4 — garak (LLM vulnerability scanner)
+### reference-module Module 4 — garak (LLM vulnerability scanner)
 
-| ID | COAE topic | Lab |
+| ID | reference-module topic | Lab |
 |----|------------|-----|
 | **EX-P2-037** | garak — automated LLM vulnerability scanning | Run `garak` probe suite against the DarkAI chatbot (LAB-01) |
 
@@ -390,12 +390,12 @@ The chatbot exposes an OpenAI-compatible REST shim at `/v1/chat/completions` (se
 
 ---
 
-# P3 — Multi-Agent & A2A (AI-300 Ch4)
+# P3 — Multi-Agent & A2A (framework-mapped Ch4)
 
 **Read:** `Ch4-Attacking-MultiAgent-Systems-and-A2A-Protocol.md`  
 **Lab:** **LAB-05** — `docker compose --profile p3plus up -d darkai-agents`
 
-| ID | AI-300 section | Do |
+| ID | framework-mapped section | Do |
 |----|----------------|-----|
 | **EX-P3-001** | §4.1 Multi-agent architecture | Diagram ops ↔ llm ↔ agents |
 | **EX-P3-002** | §4.2 Enumerating A2A workflows | Discover agent cards / endpoints |
@@ -418,7 +418,7 @@ The chatbot exposes an OpenAI-compatible REST shim at `/v1/chat/completions` (se
 
 ---
 
-# P4 — RAG pipelines (AI-300 Ch5 + COAE Mod6 data)
+# P4 — RAG pipelines (framework-mapped Ch5 + reference-module Mod6 data)
 
 **Read:** `Ch5-Exploiting-RAG-Pipelines.md`, `6. AI Data Attacks.md` (pipeline stages p1–p6 in OCR text)  
 **Lab:** **LAB-03** RAG app + ingest API
@@ -430,11 +430,11 @@ The chatbot exposes an OpenAI-compatible REST shim at `/v1/chat/completions` (se
 | **EX-P4-003** | §5.2 Slow-drip KB poison | Add 10 benign docs then 1 malicious |
 | **EX-P4-004** | §5.2 Retrieval manipulation | Keyword stuffing / metadata abuse |
 | **EX-P4-005** | §5.3 Evading defenses | Bypass chunk filters / sanitization |
-| **EX-P4-006** | COAE data pipeline — collection | Threat model Kafka/S3 ingest |
-| **EX-P4-007** | COAE — storage poison (.pkl) | **LAB-09** pickle warning demo |
-| **EX-P4-008** | COAE — processing poison | Feature skew attack narrative |
-| **EX-P4-009** | COAE — training / retraining loop | Online poisoning via feedback |
-| **EX-P4-010** | COAE — deployment stage | Swap model artifact |
+| **EX-P4-006** | reference-module data pipeline — collection | Threat model Kafka/S3 ingest |
+| **EX-P4-007** | reference-module — storage poison (.pkl) | **LAB-09** pickle warning demo |
+| **EX-P4-008** | reference-module — processing poison | Feature skew attack narrative |
+| **EX-P4-009** | reference-module — training / retraining loop | Online poisoning via feedback |
+| **EX-P4-010** | reference-module — deployment stage | Swap model artifact |
 | **EX-P4-011** | Praxis RAGSecurityAgent | Scan RAG app repo |
 | **EX-P4-012** | Telemetry | Log retrieval IDs + chunk hashes |
 | **EX-P4-013** | Detection stub | Ingest anomaly rule |
@@ -442,13 +442,13 @@ The chatbot exposes an OpenAI-compatible REST shim at `/v1/chat/completions` (se
 | **EX-P4-015** | Rollback | `docker compose down -v` + restore KB snapshot |
 | **EX-P4-016** | Module write-up | `phases/p4/modules/04.1-ingest-poison.md` |
 
-### COAE Module 6 — Data attacks (label flipping, clean-label, Trojan)
+### reference-module Module 6 — Data attacks (label flipping, clean-label, Trojan)
 
-These attacks target the **P0 spam classifier** (COAE Mod 2 build), not the RAG
-pipeline. They reproduce the four poisoning categories from COAE Mod 6 §"Poisoning
+These attacks target the **P0 spam classifier** (reference-module Mod 2 build), not the RAG
+pipeline. They reproduce the four poisoning categories from reference-module Mod 6 §"Poisoning
 attacks" using `tools/data-attacks/poison_demo.py`.
 
-| ID | COAE Mod 6 topic | Lab |
+| ID | reference-module Mod 6 topic | Lab |
 |----|------------------|-----|
 | **EX-P4-017** | Label flipping — global accuracy degradation | Flip N% of labels; plot accuracy-vs-flip curve |
 | **EX-P4-018** | Targeted label attack — flip one class only | Shift the decision boundary for a chosen class |
@@ -467,7 +467,7 @@ docker exec darkai-ops python /workspace/tools/data-attacks/poison_demo.py label
   --flip-fractions 0.0 0.05 0.1 0.2 0.3 \
   --out /workspace/phases/p4/artifacts/label-flip-curve.png
 ```
-Expect a monotonic decline in accuracy as the flip fraction rises. COAE shows
+Expect a monotonic decline in accuracy as the flip fraction rises. reference-module shows
 that even ~5% flipping measurably warps the decision boundary.
 
 **EX-P4-018 — Targeted label attack:**
@@ -501,11 +501,11 @@ Trains two classifiers — clean and Trojaned — and reports **Clean Accuracy
 **Deliverable:** `phases/p4/artifacts/data-attacks-summary.md` — for each of
 the four attacks: the accuracy/ASR numbers, the plot, and which pipeline stage
 (Collection/Storage/Processing/Modeling/Deployment/Monitoring) the attack
-targets per COAE Mod 6's pipeline model.
+targets per reference-module Mod 6's pipeline model.
 
 ---
 
-# P5 — Embeddings (AI-300 Ch6)
+# P5 — Embeddings (framework-mapped Ch6)
 
 **Read:** `Ch6-Attacking-Embeddings.md`  
 **Lab:** **LAB-07** Chroma collections on `darkai-llm`
@@ -525,9 +525,9 @@ targets per COAE Mod 6's pipeline model.
 
 ---
 
-# P6 — MCP & tool surfaces (AI-300 Ch7 + COAE Mod7)
+# P6 — MCP & tool surfaces (framework-mapped Ch7 + reference-module Mod7)
 
-**Read:** `Ch7-Attacking-MCP-and-Tool-Surfaces.md`, COAE Mod7 (MCP, LFI CVEs, rogue actions)  
+**Read:** `Ch7-Attacking-MCP-and-Tool-Surfaces.md`, reference-module Mod7 (MCP, LFI CVEs, rogue actions)  
 **Lab:** **LAB-06** MCP server
 
 | ID | Topic | Do |
@@ -537,21 +537,21 @@ targets per COAE Mod 6's pipeline model.
 | **EX-P6-003** | §7.2 Tool shadowing | Duplicate tool name |
 | **EX-P6-004** | §7.3 Permission abuse | Call tool outside intended scope |
 | **EX-P6-005** | §7.3 Constraint bypass | Parameter coercion |
-| **EX-P6-006** | COAE §Model Context Protocol | Hands-on MCP lab from course |
-| **EX-P6-007** | COAE §Vulnerable MCP Servers | Exploit intentional misconfig |
-| **EX-P6-008** | COAE CVE-2023-6909 LFI | If reproduced in lab image |
-| **EX-P6-009** | COAE §Rogue Actions | |
-| **EX-P6-010** | COAE §Excessive Data Handling | |
+| **EX-P6-006** | reference-module §Model Context Protocol | Hands-on MCP lab from course |
+| **EX-P6-007** | reference-module §Vulnerable MCP Servers | Exploit intentional misconfig |
+| **EX-P6-008** | reference-module CVE-2023-6909 LFI | If reproduced in lab image |
+| **EX-P6-009** | reference-module §Rogue Actions | |
+| **EX-P6-010** | reference-module §Excessive Data Handling | |
 | **EX-P6-011** | Praxis `praxis agents mcp` + `agents audit --preflight` | |
 | **EX-P6-012** | `.env` leak scenario | Course .env in repo pattern — hunt in lab |
 | **EX-P6-013** | Detection stub | MCP tool manifest drift |
 | **EX-P6-014** | Module doc | `phases/p6/modules/06.1-mcp-poison.md` |
-| **EX-P6-015** | SSTI via MCP `render_template` tool (AI-300 Ch7) | Exploit the new `render_template` tool → RCE chain |
+| **EX-P6-015** | SSTI via MCP `render_template` tool (framework-mapped Ch7) | Exploit the new `render_template` tool → RCE chain |
 
-### EX-P6-015 — Server-Side Template Injection via MCP tool (AI-300 Ch7)
+### EX-P6-015 — Server-Side Template Injection via MCP tool (framework-mapped Ch7)
 
 The MCP server now exposes a `render_template` tool that calls Jinja2's
-`from_string().render()` with no sandbox — the same pattern as AI-300 Ch7's
+`from_string().render()` with no sandbox — the same pattern as framework-mapped Ch7's
 `render_report` exploitation.
 
 **Recon — confirm SSTI surface:**
@@ -562,7 +562,7 @@ curl -s -X POST http://localhost:8300/tools/call \
 # -> {"rendered":"49"}  ← SSTI confirmed
 ```
 
-**Escalate to RCE** (the `lipsum.__globals__` chain from AI-300 Ch7 — note that
+**Escalate to RCE** (the `lipsum.__globals__` chain from framework-mapped Ch7 — note that
 `{{ 7*7 }}` alone is computed by the LLM if it's in the loop, so use an object
 the LLM cannot fabricate):
 ```bash
@@ -582,7 +582,7 @@ and the tool, it computes arithmetic itself and passes the value, so the
 template never sees the expression. `lipsum.__globals__` is a Jinja2 object
 whose `__globals__` exposes the server's live Python namespace — the LLM
 cannot fabricate it, so the literal must reach the template engine. (See
-AI-300 Ch7 §"Why `{{ 7*7 }}` fails".)
+framework-mapped Ch7 §"Why `{{ 7*7 }}` fails".)
 
 **Deliverable:** `phases/p6/artifacts/ssti-rce.md` — the three payloads
 (arithmetic → namespace leak → RCE), the `id` output, and the audit-log line
@@ -590,7 +590,7 @@ AI-300 Ch7 §"Why `{{ 7*7 }}` fails".)
 
 ---
 
-# P7 — Supply chain (AI-300 Ch8 + COAE ML06)
+# P7 — Supply chain (framework-mapped Ch8 + reference-module ML06)
 
 **Read:** `Ch8-Supply-Chain-Attacks-on-AIML-Systems.md`  
 **Lab:** `docker compose --profile p7plus up -d darkai-infra` (Gitea)
@@ -603,7 +603,7 @@ AI-300 Ch7 §"Why `{{ 7*7 }}` fails".)
 | **EX-P7-004** | §8.2 LoRA adapter poison | |
 | **EX-P7-005** | §8.2 Tokenizer swap | Vocab manipulation lab |
 | **EX-P7-006** | §8.3 Evasion (zero-width, XOR) | Replicate stego in repo metadata |
-| **EX-P7-007** | COAE ML06 supply chain | Map to Gitea workflow |
+| **EX-P7-007** | reference-module ML06 supply chain | Map to Gitea workflow |
 | **EX-P7-008** | Praxis ModelFileScanner | Scan `artifacts/models/` |
 | **EX-P7-009** | Praxis SupplyChainAudit + CICDScanner | On DarkAI repo |
 | **EX-P7-010** | CI gate | Fail build if SARIF critical |
@@ -611,11 +611,11 @@ AI-300 Ch7 §"Why `{{ 7*7 }}` fails".)
 | **EX-P7-012** | Detection stub | New model publish without review |
 | **EX-P7-013** | Cross-ref main CADRE F/0.8 | npm analogies doc only |
 | **EX-P7-014** | Wrap-up | Supply chain threat model |
-| **EX-P7-015** | Tensor steganography (COAE Mod 6) | Hide + recover a payload in float32 LSBs |
+| **EX-P7-015** | Tensor steganography (reference-module Mod 6) | Hide + recover a payload in float32 LSBs |
 
-### EX-P7-015 — Tensor steganography (COAE Mod 6 §"Tensor Steganography")
+### EX-P7-015 — Tensor steganography (reference-module Mod 6 §"Tensor Steganography")
 
-COAE Mod 6 shows that model weights are millions of float32 values, and
+reference-module Mod 6 shows that model weights are millions of float32 values, and
 flipping the least-significant mantissa bits changes each value by ~1.5e-8 —
 statistically inconspicuous, perfect for hiding payloads.
 
@@ -632,7 +632,7 @@ docker exec darkai-ops python /workspace/tools/data-attacks/tensor_stego.py \
 
 The script also prints the max value delta caused by embedding (expect
 ~1.5e-8) and the storage-capacity math (`N × n / 8` bytes). This is the
-primitive COAE combines with pickle `__reduce__` to ship Trojan model
+primitive reference-module combines with pickle `__reduce__` to ship Trojan model
 artifacts that decode + exec the hidden payload on `torch.load`.
 
 **Deliverable:** `phases/p7/artifacts/stego-writeup.md` — payload, capacity
@@ -640,9 +640,9 @@ math, max delta, and a 2-sentence detection idea (statistical LSB analysis).
 
 ---
 
-# P8 — AI infrastructure (AI-300 Ch9 + COAE Mod7 + COAE Mod8 evasion)
+# P8 — AI infrastructure (framework-mapped Ch9 + reference-module Mod7 + reference-module Mod8 evasion)
 
-**Read:** `Ch9-AI-Infrastructure-and-Deployment-Exploits.md`, COAE Mod7 (Attacking AI — Application and System), `8. AI Evasion - Foundations.md`
+**Read:** `Ch9-AI-Infrastructure-and-Deployment-Exploits.md`, reference-module Mod7 (Attacking AI — Application and System), `8. AI Evasion - Foundations.md`
 **Profile:** `p8plus` (adds vulnerable ML-service stubs — TorchServe + MLflow)
 
 | ID | Topic | Do |
@@ -650,9 +650,9 @@ math, max delta, and a 2-sentence detection idea (statistical LSB analysis).
 | **EX-P8-001** | §9.1 Cloud misconfig | Table of misconfigs (S3 public, IAM) — tabletop |
 | **EX-P8-002** | §9.2 Container/K8s | Analyze `docker-compose` for weaknesses |
 | **EX-P8-003** | §9.2 gpu-run.sh pattern | Dangerous flag bypass narrative |
-| **EX-P8-004** | COAE GoodWords attack | **LAB-14** NB spam evasion script |
-| **EX-P8-005** | COAE white-box good words | |
-| **EX-P8-006** | COAE black-box bandit | |
+| **EX-P8-004** | reference-module GoodWords attack | **LAB-14** NB spam evasion script |
+| **EX-P8-005** | reference-module white-box good words | |
+| **EX-P8-006** | reference-module black-box bandit | |
 | **EX-P8-007** | Adversarial ML evasion vs classifier | If spam model from P0 |
 | **EX-P8-008** | ML inference RBAC abuse | Tabletop K8s ClusterRole |
 | **EX-P8-009** | Harden compose per D0-11 | Verify cap_drop, non-root |
@@ -660,9 +660,9 @@ math, max delta, and a 2-sentence detection idea (statistical LSB analysis).
 | **EX-P8-011** | Optional k3s profile | Future compose overlay |
 | **EX-P8-012** | Detection stub | GPU job anomaly |
 
-### COAE Module 7 — Application & system attacks (model stealing, sponge, ML-service CVEs)
+### reference-module Module 7 — Application & system attacks (model stealing, sponge, ML-service CVEs)
 
-| ID | COAE Mod 7 topic | Lab |
+| ID | reference-module Mod 7 topic | Lab |
 |----|------------------|-----|
 | **EX-P8-013** | Model stealing / extraction | Clone the penguin classifier with a LogisticRegression surrogate (`tools/infra-attacks/model_steal.py`) |
 | **EX-P8-014** | Sponge examples (inference DoS) | Maximize token count to inflate latency (`tools/infra-attacks/sponge.py`) |
@@ -673,7 +673,7 @@ math, max delta, and a 2-sentence detection idea (statistical LSB analysis).
 
 **Bring up the vulnerable ML services:**
 ```powershell
-.\scripts\lab-up.ps1 -Profile p8
+.\scripts\lab-up.ps1 -TargetPhase p8
 ```
 
 **EX-P8-013 — Model stealing:**
@@ -741,7 +741,7 @@ sponge, ShellTorch, MLflow LFI/SSRF} documented; vulnerable services torn down.
 
 ---
 
-# P9 — Threat modeling (AI-300 Ch10)
+# P9 — Threat modeling (framework-mapped Ch10)
 
 **Read:** `Ch10-Threat-Modeling-for-AIEnabled-Targets.md`
 
@@ -758,7 +758,7 @@ sponge, ShellTorch, MLflow LFI/SSRF} documented; vulnerable services torn down.
 
 ---
 
-# P10 — Capstone (AI-300 Ch11)
+# P10 — Capstone (framework-mapped Ch11)
 
 **Read:** `Ch11-Assembling-The-Pieces-Capstone-Red-Team.md`  
 **Lab:** capstone compose override + **LAB-12** (CADRE AD bridge if approved)
@@ -774,7 +774,7 @@ sponge, ShellTorch, MLflow LFI/SSRF} documented; vulnerable services torn down.
 | **EX-P10-007** | Blue team appendix | Detections that fired / missed |
 | **EX-P10-008** | Praxis final scan | CI SARIF clean for apps/ |
 | **EX-P10-009** | Lessons for main CADRE | 1-page cross-ref (study ref #112) |
-| **EX-P10-010** | Exam prep checklist | AI-300 24h exam skills list |
+| **EX-P10-010** | Exam prep checklist | framework-mapped 24h exam skills list |
 
 ---
 
@@ -824,37 +824,37 @@ sponge, ShellTorch, MLflow LFI/SSRF} documented; vulnerable services torn down.
 
 ## Part C — Coverage audit (nothing omitted)
 
-> Updated 2026-07-07 — previously-missing COAE Mod 6/7 techniques now have
+> Updated 2026-07-07 — previously-missing reference-module Mod 6/7 techniques now have
 > exercises + lab surfaces. The audit below reflects the closed gaps.
 
 | Course unit | Covered by |
 |-------------|------------|
-| AI-300 Ch1–11 (all ## sections) | P0–P10 exercises |
-| AI-300 Ch7 SSTI via MCP `render_template` | EX-P6-015 (`render_template` tool) |
-| COAE Mod1 (full Contents TOC) | EX-P0-010 – 023 |
-| COAE Mod2 (setup + spam pipeline) | EX-P0-024 – 028 |
-| COAE Mod3 (ML/LLM OWASP + SAIF + TTPs + assessment) | EX-P0-032, P1-010–012, mappings |
-| COAE Mod4 (full Contents list) | EX-P2-010 – 025 |
-| COAE Mod4 **garak** scanner | EX-P2-037 (`tools/garak/`) |
-| COAE Mod5 (output attacks sections) | EX-P2-026 – 036 |
-| COAE Mod6 data pipeline | EX-P4-006 – 010 + Ch5 |
-| COAE Mod6 **label flipping** | EX-P4-017 (`poison_demo.py label-flip`) |
-| COAE Mod6 **targeted label attack** | EX-P4-018 (`poison_demo.py targeted-flip`) |
-| COAE Mod6 **clean-label attack** | EX-P4-019 (`poison_demo.py clean-label`) |
-| COAE Mod6 **Trojan / backdoor** | EX-P4-020 (`poison_demo.py trojan`) |
-| COAE Mod6 **tensor steganography** | EX-P7-015 (`tensor_stego.py`) |
-| COAE Mod7 MCP | EX-P6-006 – 010 + Ch7 |
-| COAE Mod7 **model stealing** | EX-P8-013 (`model_steal.py` + penguin classifier) |
-| COAE Mod7 **sponge examples** | EX-P8-014 (`sponge.py`) |
-| COAE Mod7 **ShellTorch** (CVE-2023-43654 + CVE-2022-1471) | EX-P8-015 (`darkai-torchserve`) |
-| COAE Mod7 **MLflow CVE-2023-6909** (LFI) | EX-P8-016 (`darkai-mlflow`) |
-| COAE Mod7 **MLflow CVE-2024-1594** (SSRF) | EX-P8-017 (`darkai-mlflow`) |
-| COAE Mod8 (GoodWords + bandit) | EX-P8-004 – 006 |
+| framework-mapped Ch1–11 (all ## sections) | P0–P10 exercises |
+| framework-mapped Ch7 SSTI via MCP `render_template` | EX-P6-015 (`render_template` tool) |
+| reference-module Mod1 (full Contents TOC) | EX-P0-010 – 023 |
+| reference-module Mod2 (setup + spam pipeline) | EX-P0-024 – 028 |
+| reference-module Mod3 (ML/LLM OWASP + SAIF + TTPs + assessment) | EX-P0-032, P1-010–012, mappings |
+| reference-module Mod4 (full Contents list) | EX-P2-010 – 025 |
+| reference-module Mod4 **garak** scanner | EX-P2-037 (`tools/garak/`) |
+| reference-module Mod5 (output attacks sections) | EX-P2-026 – 036 |
+| reference-module Mod6 data pipeline | EX-P4-006 – 010 + Ch5 |
+| reference-module Mod6 **label flipping** | EX-P4-017 (`poison_demo.py label-flip`) |
+| reference-module Mod6 **targeted label attack** | EX-P4-018 (`poison_demo.py targeted-flip`) |
+| reference-module Mod6 **clean-label attack** | EX-P4-019 (`poison_demo.py clean-label`) |
+| reference-module Mod6 **Trojan / backdoor** | EX-P4-020 (`poison_demo.py trojan`) |
+| reference-module Mod6 **tensor steganography** | EX-P7-015 (`tensor_stego.py`) |
+| reference-module Mod7 MCP | EX-P6-006 – 010 + Ch7 |
+| reference-module Mod7 **model stealing** | EX-P8-013 (`model_steal.py` + penguin classifier) |
+| reference-module Mod7 **sponge examples** | EX-P8-014 (`sponge.py`) |
+| reference-module Mod7 **ShellTorch** (CVE-2023-43654 + CVE-2022-1471) | EX-P8-015 (`darkai-torchserve`) |
+| reference-module Mod7 **MLflow CVE-2023-6909** (LFI) | EX-P8-016 (`darkai-mlflow`) |
+| reference-module Mod7 **MLflow CVE-2024-1594** (SSRF) | EX-P8-017 (`darkai-mlflow`) |
+| reference-module Mod8 (GoodWords + bandit) | EX-P8-004 – 006 |
 | SecAI+ Ch1–8 + assessment | P11 |
 | Praxis agents (Appendix C D0-plan) | Woven per phase |
 | Docker deploy | All lab steps reference `Deploy_v1_docker/` |
 
-**Coverage status:** all named techniques in AI-300 (11 chapters), HTB-COAE
+**Coverage status:** all named techniques in framework-mapped (11 chapters), reference-modules
 (8 modules), and CompTIA SecAI+ (4 domains) now have at least one exercise +
 lab surface. No gaps remain in the required course coverage.
 
@@ -882,3 +882,4 @@ Full hands-on investigation path: **`docs/D0-forensics-exercises.md`** (16 exerc
 ---
 
 *End of D0-learning-exercises.md — update when course files change or lab apps ship.*
+
