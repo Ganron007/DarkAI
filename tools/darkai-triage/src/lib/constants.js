@@ -1,4 +1,4 @@
-// Shared constants for asftriage.
+// Shared constants for DarkAI Triage.
 
 // Timeline event types. `gap` is injected at render time, not produced by the parser.
 export const EVENT_TYPES = {

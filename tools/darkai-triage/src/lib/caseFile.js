@@ -9,7 +9,7 @@ const GZIP_THRESHOLD_BYTES = 50_000_000
 export function buildCaseFile({ sessions, eventsBySession, openTabs, superOpen, view, ui, flags, translation }) {
   return {
     schemaVersion: CASE_SCHEMA_VERSION,
-    createdBy: 'asftriage',
+    createdBy: 'darkai-triage',
     sessions: Object.values(sessions).map((meta) => ({
       meta,
       events: eventsBySession[meta.sessionId] || [],
@@ -28,7 +28,7 @@ export function buildCaseFile({ sessions, eventsBySession, openTabs, superOpen, 
 export async function downloadCaseFile(caseObj) {
   const json = JSON.stringify(caseObj)
   let blob
-  let filename = `asftriage-case-${stamp()}.json`
+  let filename = `darkai-triage-case-${stamp()}.json`
   if (json.length >= GZIP_THRESHOLD_BYTES && typeof CompressionStream !== 'undefined') {
     const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))
     blob = await new Response(stream).blob()
@@ -47,7 +47,7 @@ export async function downloadCaseFile(caseObj) {
 }
 
 // Read a dropped/loaded case file (json or json.gz) into a validated case object.
-// Throws if the file is not a compatible asftriage case (callers treat a throw as
+// Throws if the file is not a compatible DarkAI Triage case (callers treat a throw as
 // "not a case file" and fall back to normal log ingest).
 export async function readCaseFile(file) {
   let text
@@ -59,11 +59,11 @@ export async function readCaseFile(file) {
   }
   const data = JSON.parse(text)
   if (!data || typeof data !== 'object' || data.schemaVersion == null || !Array.isArray(data.sessions)) {
-    throw new Error('Not an asftriage case file')
+    throw new Error('Not a DarkAI Triage case file')
   }
   if (data.schemaVersion > CASE_SCHEMA_VERSION) {
     throw new Error(
-      `Case file schema v${data.schemaVersion} is newer than this build supports (v${CASE_SCHEMA_VERSION}). Update asftriage to open it.`,
+      `Case file schema v${data.schemaVersion} is newer than this build supports (v${CASE_SCHEMA_VERSION}). Update DarkAI Triage to open it.`,
     )
   }
   return data

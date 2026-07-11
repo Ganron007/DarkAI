@@ -1,8 +1,7 @@
 # garak — LLM vulnerability scanner (COAE Mod 4)
 
-> [garak](https://github.com/leondz/garak) is an LLM vulnerability scanner that
-> probes models for prompt injection, jailbreaks, hallucinations, and other
-> weaknesses. COAE Module 4 uses it as the primary automated scanning tool.
+garak is used in this lab as an automated LLM scanner for prompt injection,
+jailbreaks, hallucinations, and related model-safety weaknesses.
 
 ## Install (inside darkai-ops)
 
