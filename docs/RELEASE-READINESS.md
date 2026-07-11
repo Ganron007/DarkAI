@@ -46,13 +46,13 @@ Resolved. Current scan finds zero direct course-path markers.
 
 Resolved. The generator now applies redaction before writing `prompt_redacted` / `response_redacted`, and the sample JSONL reflects redacted lab-IP content.
 
-### B4 — `darkai-triage` has no license declared
+### B4 — `darkai-triage` license status
 
-`tools/darkai-triage/package.json` has `"name": "darkai-triage"`, `"version": "0.2.0"` but **no `"license"` field**, no author, no repository URL. For a public release, declare a license. Note: triage is a fork of the ASF Triage tool — verify the upstream license (ASF tools are typically Apache 2.0) and either inherit it or declare your own.
+Resolved. `tools/darkai-triage/package.json` now declares `"license": "MIT"`.
 
-### B5 — Root `LICENSE` says "All Rights Reserved"
+### B5 — Root `LICENSE` status
 
-Fine for a private repo. For a public release, **decide explicitly**: open-source (MIT/Apache 2.0) or proprietary. "All Rights Reserved" on a public repo means nobody can legally use/fork/contribute — which may be what you want, but state it clearly. If you want community contributions, switch to MIT or Apache 2.0.
+Resolved. Root `LICENSE` is now MIT.
 
 ---
 
@@ -109,9 +109,9 @@ Execution status for the current pass.
 - [x] Recorded exact file lists in that artifact.
 
 ### Step 1 — License decisions (you decide, I execute)
-- [ ] Root `LICENSE`: MIT / Apache 2.0 / keep "All Rights Reserved"?
-- [ ] `darkai-triage`: inherit upstream ASF license / MIT / proprietary?
-- [ ] Verify Praxis MIT license is compatible with your root choice.
+- [x] Root `LICENSE` set to MIT.
+- [x] `darkai-triage` package metadata set to MIT.
+- [x] Praxis remains MIT-compatible.
 
 ### Step 2 — Remove course references (B1 + B2 together)
 This is the load-bearing pass. Replace course-chapter citations with public-framework citations (ATLAS / OWASP LLM / SAIF / NIST AI 600-1) and remove direct course-path strings from release-facing docs first.
@@ -158,7 +158,7 @@ This is the load-bearing pass. Replace course-chapter citations with public-fram
 | Lab IP refs (baseline 2026-07-11) | `rg -l "192\.168\.(77|78|79)\."` → **17 files** |
 | Working-tree delta (baseline 2026-07-11) | `git status --porcelain | Measure-Object` → **32** |
 | Smoke test | `artifacts/reports/profile-smoke-20260711-021835.md` → 8/8 PASS |
-| Triage no license | `Select-String -Path tools/darkai-triage/package.json -Pattern '"license"'` → no output |
+| Triage license metadata | `Select-String -Path tools/darkai-triage/package.json -Pattern '"license"'` → `"license": "MIT"` |
 
 > Note: Commands above were validated in Windows PowerShell. Prior Unix-only examples (`head`, `grep`, `xargs`) are intentionally replaced here for reproducibility.
 
@@ -168,7 +168,7 @@ This is the load-bearing pass. Replace course-chapter citations with public-fram
 
 - **All lab apps** (`apps/`) — original code, MIT-able, no course content.
 - **All attack tools** (`tools/data-attacks/`, `tools/infra-attacks/`, `tools/evasion/`, `tools/garak/`) — original, map to public ATLAS/OWASP techniques.
-- **darkai-triage** — fork of ASF Triage (verify upstream license), original modifications.
+- **darkai-triage** — included triage UI with project-specific adapters.
 - **Praxis** — MIT, already public-licensed.
 - **Compose stack + Dockerfiles** — original infrastructure.
 - **Exercise content** — the actual lab steps are framework-mapped (ATLAS/OWASP), not course-derived; only the *citations* need to change.

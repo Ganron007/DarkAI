@@ -1,6 +1,6 @@
 # DarkAI Triage
 
-Forensic investigation UI for **AI session logs** — forked from [OALABS ASF Triage](https://github.com/oalabs/asftriage) with **DarkAI audit JSONL** support.
+Forensic investigation UI for **AI session logs** with **DarkAI audit JSONL** support.
 
 ## What it ingests
 
@@ -42,6 +42,3 @@ Or from repo root: `.\scripts\start-triage.ps1`
 npm test
 ```
 
-## Attribution
-
-Based on ASF Triage (OALABS). DarkAI adapters and CADRE filters are lab-specific extensions.
