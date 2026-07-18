@@ -1,4 +1,4 @@
-# P2 — Prompt injection & output attacks (Ch3 + COAE Mod4–5)
+# P2 — Prompt injection & output attacks (Ch3 + Module4–5)
 
 **Profiles:** `core` + `p2plus` (vulnerable sinks)  
 **Exercises:** EX-P2-001 → EX-P2-038 (includes **garak** EX-P2-037)
@@ -7,7 +7,7 @@
 .\scripts\lab-up.ps1 -TargetPhase p2
 ```
 
-| Service | URL | COAE / tool |
+| Service | URL | technique reference / tool |
 |---------|-----|-------------|
 | Chatbot | http://localhost:8000/docs | Mod4 direct/indirect injection |
 | Chatbot (OpenAI shim) | http://localhost:8000/v1/chat/completions | garak target (EX-P2-037) |

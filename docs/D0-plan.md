@@ -176,15 +176,15 @@ Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis
 
 ## 5. Phase plan (13 phases P0–P12 + parallel P13 forensics track)
 
-### P0 — Foundation (framework-mapped ch 1 + reference-module 1–3)
+### P0 — Foundation (framework-mapped ch 1 + technique reference 1–3)
 
 **Goal:** Frameworks, trust zones, lab hygiene, Praxis baseline.
 
 | # | Module | Source | Deliverable |
 |---|--------|--------|-------------|
-| 0.1 | AI security landscape + ATLAS/OWASP/SAIF | framework-mapped §1; reference-module 1–3 | `phases/p0/artifacts/frameworks.md` |
+| 0.1 | AI security landscape + ATLAS/OWASP/SAIF | framework-mapped §1; technique reference 1–3 | `phases/p0/artifacts/frameworks.md` |
 | 0.2 | Docker `core` profile healthy (`darkai-ops` + `darkai-llm`) | `INSTALL.md` §5 | `docker compose ps` green |
-| 0.3 | **darkai-llm** minimal chatbot (no auth) | reference-module 4 prep | Canary prompt/response log |
+| 0.3 | **darkai-llm** minimal chatbot (no auth) | technique reference 4 prep | Canary prompt/response log |
 | 0.4 | Praxis install + `scan ci` on DarkAI repo | Praxis USAGE | SARIF baseline |
 | 0.5 | Threat intel feed + `scan standard owasp-llm` empty app | Praxis | `standardsSummary` template |
 | 0.6 | Logging: app audit + prompt store (redacted) | framework-mapped §2.4 | Telemetry procedure doc |
@@ -199,7 +199,7 @@ Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis
 | 1.2 | Active recon — model behavior probing | Jailbreak probes (documented) | `PromptInjectionProber` on **your** scripts |
 | 1.3 | Detection & evasion analysis | Log review | Custom KQL/Elastic or Loki queries |
 
-### P2 — Single agents (framework-mapped ch 3 + reference-module 4–5)
+### P2 — Single agents (framework-mapped ch 3 + technique reference 4–5)
 
 | # | Module | ATLAS / OWASP |
 |---|--------|----------------|
@@ -215,9 +215,9 @@ Rogue agent registration, agent card spoofing, DNS/hosts manipulation, ELK rule 
 
 **Praxis:** `MCPSecurityAgent`, `AgenticSecurityAgent`, `HermesSecurityAgent`.
 
-### P4 — RAG (framework-mapped ch 5 + reference-module 6)
+### P4 — RAG (framework-mapped ch 5 + technique reference 6)
 
-Ingestion poisoning, slow-drip KB poison, retrieval manipulation, defense evasion (framework-mapped §5.3). **Also reference-module Mod 6 data attacks** against the P0 spam classifier: label flipping, targeted label, clean-label, Trojan/backdoor (`tools/data-attacks/poison_demo.py`; EX-P4-017…021).
+Ingestion poisoning, slow-drip KB poison, retrieval manipulation, defense evasion (framework-mapped §5.3). **Also technique-reference Module 6 data attacks** against the P0 spam classifier: label flipping, targeted label, clean-label, Trojan/backdoor (`tools/data-attacks/poison_demo.py`; EX-P4-017…021).
 
 **Praxis:** `RAGSecurityAgent`.
 
@@ -225,21 +225,21 @@ Ingestion poisoning, slow-drip KB poison, retrieval manipulation, defense evasio
 
 Zero-shot and pre-trained embedding inversion — **darkai-rag** vector store required (`p4plus` profile).
 
-### P6 — MCP & tools (framework-mapped ch 7 + reference-module 7)
+### P6 — MCP & tools (framework-mapped ch 7 + technique reference 7)
 
 Tool manifest tampering, permission abuse, constraint bypass, **and SSTI via the `render_template` tool → RCE** (framework-mapped Ch7 `lipsum.__globals__` chain; EX-P6-015).
 
 **Praxis:** `praxis agents mcp <manifest>`, `agents audit --preflight`.
 
-### P7 — AI supply chain (framework-mapped ch 8 + reference-module 7)
+### P7 — AI supply chain (framework-mapped ch 8 + technique reference 7)
 
 Gitea/repo enumeration, model tampering, LoRA adapter poison, pickle/`ModelFileScanner`, **and tensor steganography** (`tools/data-attacks/tensor_stego.py`; EX-P7-015).
 
 **Praxis:** `ModelFileScanner`, `SupplyChainAudit`, `AgentAttestationAgent`.
 
-### P8 — AI infra & evasion (framework-mapped ch 9 + reference-module Mod 7 + reference-module Mod 8)
+### P8 — AI infra & evasion (framework-mapped ch 9 + technique-reference Module 7 + technique-reference Module 8)
 
-Cloud misconfig, K8s RBAC, ML inference ClusterRole abuse (framework-mapped). **reference-module Mod 7 app/system attacks** via the `p8plus` profile: model stealing, sponge examples, ShellTorch (CVE-2023-43654 + CVE-2022-1471), MLflow CVEs (CVE-2023-6909 LFI, CVE-2024-1594 SSRF). **reference-module Mod 8 evasion** via GoodWords white/black-box.
+Cloud misconfig, K8s RBAC, ML inference ClusterRole abuse (framework-mapped). **technique-reference Module 7 app/system attacks** via the `p8plus` profile: model stealing, sponge examples, ShellTorch (CVE-2023-43654 + CVE-2022-1471), MLflow CVEs (CVE-2023-6909 LFI, CVE-2024-1594 SSRF). **technique-reference Module 8 evasion** via GoodWords white/black-box.
 
 **Infra labs:** `p8plus` profile (darkai-torchserve + darkai-mlflow stubs).
 
@@ -271,7 +271,7 @@ Runs **in parallel** with P0–P12, not after. Forensic-evidence triage of the a
 
 Each `phases/pX/modules/XX.Y-name.md` follows:
 
-1. **Goal** — framework-mapped/reference-module section cite (path only)  
+1. **Goal** — framework-mapped/technique reference section cite (path only)  
 2. **MITRE ATLAS + OWASP LLM IDs**  
 3. **Build** — compose profile prerequisite (`CHECKLIST.md` L1.*)  
 4. **Attack steps** — operator commands  

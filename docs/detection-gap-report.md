@@ -32,7 +32,7 @@ Source of truth: `tools/detection/audit-rules.json`. Sync any change here.
 - [x] `cadre-darkai-008` — `latency_ms >= 30000` (possible sponge / DoS)
 - [x] `cadre-darkai-009` — `event == memory_write` (session poisoning surface)
 - [x] `cadre-darkai-010` — `event == ingest` (untrusted document intake)
-- [x] `cadre-darkai-011` — `event == sink_echo` (COAE Mod5 / LLM02 insecure output)
+- [x] `cadre-darkai-011` — `event == sink_echo` (Module5 / LLM02 insecure output)
 - [x] `cadre-darkai-012` — `event == sink_sql` (raw SQL execution sink)
 
 ### Gaps not yet rule-covered (candidates for later phases)

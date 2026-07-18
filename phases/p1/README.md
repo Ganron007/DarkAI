@@ -1,4 +1,4 @@
-# P1 — Reconnaissance (AI-300 Ch2)
+# P1 — Reconnaissance (Ch2)
 
 **Profile:** `core` (chatbot + ops)  
 **Exercises:** `docs/D0-learning-exercises.md` EX-P1-001 → EX-P1-014

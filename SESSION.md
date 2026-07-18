@@ -7,7 +7,7 @@
 
 ## 1. Cold-start context
 
-**CADRE-DarkAI** is a private sibling lab for **LLM / RAG / agent / MCP** red team (AI-300 + COAE) with **Praxis** as the defensive scan/fix/verify loop.
+**CADRE-DarkAI** is a private sibling lab for **LLM / RAG / agent / MCP** red team (the framework curriculum + technique reference) with **Praxis** as the defensive scan/fix/verify loop.
 
 **Runtime (primary):** Docker Compose v1 on **`172.20.0.0/24`** (`Deploy_v1_docker/`). No VMware VMs required for P0–P12 lab work.
 
@@ -118,7 +118,7 @@ Independent re-review after the other model's pre-flight fixes. Re-validated com
 Final review pass before project start. Two parallel agents read every app, compose, script, and doc; found 4 real bugs and 5 stale references. All fixed and validated.
 
 **Bugs fixed (would have broken exercises at runtime):**
-- **`darkai-sinks` forensic blind spot** — the only service missing its `artifacts/logs` bind mount. The four COAE Mod5 events (`sink_echo`/`sink_markdown`/`sink_sql`/`sink_note_insert`) landed on the private `sinks-data` volume and never reached the host JSONL. Added `- ../artifacts/logs:/workspace/artifacts/logs` to `docker-compose.darkai-v1.yml`. Also added `LOG_LEVEL` for parity.
+- **`darkai-sinks` forensic blind spot** — the only service missing its `artifacts/logs` bind mount. The four Module5 events (`sink_echo`/`sink_markdown`/`sink_sql`/`sink_note_insert`) landed on the private `sinks-data` volume and never reached the host JSONL. Added `- ../artifacts/logs:/workspace/artifacts/logs` to `docker-compose.darkai-v1.yml`. Also added `LOG_LEVEL` for parity.
 - **`model_steal`/`sponge` 404'd** — `docs/D0-learning-exercises.md` EX-P8-013/014 told students to pass `--target http://darkai-torchserve:8081/predict`, but both scripts append `/predict` internally → `/predict/predict` → 404. Removed the `/predict` suffix; P8 README was already correct.
 - **garak had no real target** — `tools/garak/darkai-chatbot.yml` claimed the chatbot's `/chat` was OpenAI-compatible (it isn't). Added an OpenAI-compatible shim to `apps/chatbot/app.py`: `POST /v1/chat/completions` + `GET /v1/models`. Runs probes through the same `llm.complete` path as `/chat` (system prompt + injection surface identical). Updated garak config, P2 README invocation form, exercises doc, chatbot README. Smoke-tested: both routes register cleanly.
 - **`torchserve_stub` Flask-style error return** — `return ({"error": ...}, 400)` is Flask syntax; FastAPI serializes it as a 200 with an array body. Changed to `raise HTTPException(400, ...)`; added `HTTPException` to imports.
@@ -126,24 +126,24 @@ Final review pass before project start. Two parallel agents read every app, comp
 **Doc-freshness fixes:**
 - **`deployv1_plan.md` Startup Profiles** — was stale (only `p3plus`/`p7plus`); now lists all 8 profiles (`p2plus`/`p3plus`/`p4plus`/`p6plus`/`p7plus`/`p8plus`/`ollama`/`observability`) with per-profile commands.
 - **`INSTALL.md` FAQ** — published-ports list was "(8000, 8100, 3000, 2222)"; replaced with the full per-profile breakdown (12 ports).
-- **`D0-plan.md §5`** — heading now "13 phases P0–P12 + parallel P13 forensics track"; P4/P6/P7/P8 one-liners updated to reference the COAE Mod 6/7 build-out (D0-16); P7 "GitLab"→"Gitea"; added a P13 section.
+- **`D0-plan.md §5`** — heading now "13 phases P0–P12 + parallel P13 forensics track"; P4/P6/P7/P8 one-liners updated to reference the Module 6/7 build-out (D0-16); P7 "GitLab"→"Gitea"; added a P13 section.
 - **`detection-gap-report.md`** — gap-candidate list extended with the 7 emitted-but-unruled events (`agent_register`, `sink_markdown`, `sink_note_insert`, `model_register`, `mgmt_api_access`, `inference` spike, `artifact_read` with `leaked=true`).
 
 **Parity:** `darkai-agents` env now sets `OPENAI_BASE_URL`/`OPENAI_MODEL` (matches chatbot; prevents backend drift off `stub`).
 
 **Validation:** all changed `.py` passes `ast.parse`; compose parses (12 services, all mounts/env verified present); `audit-rules.json` valid; chatbot module imports cleanly with shim routes registered alongside `/chat`.
 
-### 2026-07-07 — COAE Mod 6/7 coverage build-out (closed all curriculum gaps)
+### 2026-07-07 — Module 6/7 coverage build-out (closed all curriculum gaps)
 
-Closed the named-technique gaps the curriculum audit flagged. Every COAE Module 6/7 item now has at least one exercise + a working lab surface.
+Closed the named-technique gaps the curriculum audit flagged. Every Moduleule 6/7 item now has at least one exercise + a working lab surface.
 
 **New exercises (16 added):**
-- **EX-P2-037 — garak** (COAE Mod 4): `tools/garak/` + `darkai-chatbot.yml` generator-options file.
-- **EX-P6-015 — MCP SSTI** (AI-300 Ch7): added a `render_template` Jinja2 tool to `apps/mcp-server/app.py`; full `lipsum.__globals__['os'].popen` RCE chain documented.
-- **EX-P4-017/018/019/020 — COAE Mod 6 poisoning**: label flipping, targeted label, clean-label, Trojan. All driven by `tools/data-attacks/poison_demo.py` (validated — Trojan achieves 94% ASR with 0% CA drop).
+- **EX-P2-037 — garak** (Module 4): `tools/garak/` + `darkai-chatbot.yml` generator-options file.
+- **EX-P6-015 — MCP SSTI** (Ch7): added a `render_template` Jinja2 tool to `apps/mcp-server/app.py`; full `lipsum.__globals__['os'].popen` RCE chain documented.
+- **EX-P4-017/018/019/020 — Module 6 poisoning**: label flipping, targeted label, clean-label, Trojan. All driven by `tools/data-attacks/poison_demo.py` (validated — Trojan achieves 94% ASR with 0% CA drop).
 - **EX-P4-021** — data-pipeline-stage mapping.
-- **EX-P7-015 — tensor steganography** (COAE Mod 6): `tools/data-attacks/tensor_stego.py` (validated round-trip; max delta 3.5e-7).
-- **EX-P8-013/014 — model stealing + sponge** (COAE Mod 7): `tools/infra-attacks/{model_steal,sponge}.py`.
+- **EX-P7-015 — tensor steganography** (Module 6): `tools/data-attacks/tensor_stego.py` (validated round-trip; max delta 3.5e-7).
+- **EX-P8-013/014 — model stealing + sponge** (Module 7): `tools/infra-attacks/{model_steal,sponge}.py`.
 - **EX-P8-015 — ShellTorch** (CVE-2023-43654 + CVE-2022-1471): `apps/vuln-ml-services/torchserve_stub.py`.
 - **EX-P8-016/017 — MLflow CVEs** (CVE-2023-6909 LFI, CVE-2024-1594 SSRF): `apps/vuln-ml-services/mlflow_stub.py`.
 - **EX-P8-018** — CVE → ATT&CK/ATLAS mapping tabletop.
