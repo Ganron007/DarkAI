@@ -12,6 +12,8 @@ license-tracker.local.md
 # Praxis — in-tree (tracked); ignore deps and local cache only
 tools/praxis/node_modules/
 tools/praxis/.praxis/
+# Repo-root .praxis/ is a symlink to tools/praxis-plugins/ (created by link-praxis.*)
+.praxis/
 
 # Node (repo-wide)
 node_modules/
@@ -25,6 +27,7 @@ models/
 weights/
 artifacts/sarif/*.sarif
 !artifacts/sarif/.gitkeep
+artifacts/abom.json
 artifacts/logs/*.jsonl
 !artifacts/logs/.gitkeep
 artifacts/forensics-samples/collect-*/
