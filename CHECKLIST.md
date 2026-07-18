@@ -1,7 +1,7 @@
 # CADRE-DarkAI — Canonical Checklist
 
 **Path:** `CHECKLIST.md` (repo root)  
-**Last updated:** 2026-07-18 (all items marked complete; D0.7 note updated for D0-18)
+**Last updated:** 2026-07-18 (P1.9 **PENDING**: `darkai-ops` image rebuild after Praxis sync)
 **Scope:** Lab **action items** only — deployment, validation, integrations, decisions.  
 **Not tracked here:** per-exercise study progress (`docs/D0-learning-exercises.md` EX-P* / EX-F*).
 
@@ -50,19 +50,19 @@ Each session:
 | D0 — Deploy & validation | 15 | 0 | 0 | 0 | 0 | 15 |
 | L1 — Lab stack (verify on host) | 23 | 0 | 0 | 0 | 0 | 23 |
 | F1 — Forensics & detection | 11 | 0 | 0 | 0 | 0 | 11 |
-| P1 — Praxis | 8 | 0 | 0 | 0 | 0 | 8 |
+| P1 — Praxis | 8 | 1 | 0 | 0 | 0 | 9 |
 | I1 — Ecosystem integration | 8 | 0 | 0 | 0 | 0 | 8 |
 | N0 — Open decisions | 6 | 0 | 0 | 0 | 0 | 6 |
 | V1 — VM fallback | 8 | 0 | 0 | 0 | 0 | 8 |
 | O — Cross-cutting | 13 | 0 | 0 | 0 | 0 | 13 |
 | A — Adhoc | 0 | 0 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **92** | **0** | **0** | **0** | **0** | **92** |
+| **TOTAL** | **92** | **1** | **0** | **0** | **0** | **93** |
 
-> **Status note:** all checklist items are currently marked complete (`[x]`).
+> **Status note:** 1 pending item — **P1.9** (`darkai-ops` image rebuild after Praxis in-tree sync).
 
 **Top priorities (next operator session):**
 
-1. None — all checklist rows are marked complete.
+1. **P1.9** — rebuild `darkai-ops` image to bake the synced Praxis (D0-18) **before the next lab session**; the running container still carries the pre-sync snapshot until then.
 
 ---
 
@@ -150,6 +150,7 @@ Each session:
 | P1.6 | `praxis agents audit` on MCP / agent configs | [x] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
 | P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | — | `tools/praxis/` | future — local script or GitHub Action |
 | P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
+| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [ ] | — | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis doctor`; **repeat after every praxis sync** |
 
 ---
 

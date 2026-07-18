@@ -15,7 +15,7 @@
 
 **Praxis:** canonical dev copy at `../Praxis` (standalone repo, D0-18); `tools/praxis/` = synced redacted snapshot baked into `darkai-ops` (parent-tracked per D0-17). Old stub `C:\STUDY\Github\praxis` deleted.
 
-**Current gate:** Lab stack **shipped + pre-flight reviewed** (LAB-01–14 in compose + p8plus ML stubs; L1 checklist). **P0 operator validation** pending (`CHECKLIST.md` D0.9). VM fallback (`192.168.79.0/24` / vmnet4) is **deferred** — see `docs/lab-network-setup.md` appendix only.
+**Current gate:** Lab stack **shipped + operator-validated** (D0.9–D0.10 done; L1 checklist verified). **Pending:** `darkai-ops` image rebuild to bake synced Praxis — CHECKLIST **P1.9** (container carries the old snapshot until rebuilt; rebuild after EVERY praxis sync). VM fallback (`192.168.79.0/24` / vmnet4) is **deferred** — see `docs/lab-network-setup.md` appendix only.
 
 ---
 
@@ -48,7 +48,7 @@
 
 **DarkAI housekeeping:** 4 commits landing all prior uncommitted work — `d9124bf` lab runtime (compose/env/scripts/apps), `f715317` docs/curriculum (new DARKAI-CURRICULUM-MAP, DARKAI-REVIEW-REPORT, IMPROVEMENT-PLAN, ONBOARDING-FIRST-JAILBREAK, p2 payloads, logo), `73ef4fc` attack tools + `.praxis.policy.json` (16 intentional-vuln ignore rules mapped to EX-P*), `79df232` gitignore.
 
-**In-tree sync (D0-18):** `tools/praxis/` synced from standalone HEAD (30 files incl. `compliance.js`, `doctor.js`, ARCH-REVIEW, IMPROVEMENT-PLAN, logo, SARIF/compliance output registry). Redaction layer preserved: `legal-risk-agent.js`, `gitleaks.js`, `agents.test.js`, `agent-config-scanner.js` comments, `package-lock.json` sponsor URLs. In-tree suite passes 208/208. Doc refs updated (SESSION, PRAXIS-DARKAI, D0-plan §3.2, boundary, N0-decisions D0-18, CHECKLIST D0.7); old `C:\STUDY\Github\praxis` stub confirmed deleted from disk.
+**In-tree sync (D0-18):** `tools/praxis/` synced from standalone HEAD (30 files incl. `compliance.js`, `doctor.js`, ARCH-REVIEW, IMPROVEMENT-PLAN, logo, SARIF/compliance output registry). Redaction layer preserved: `legal-risk-agent.js`, `gitleaks.js`, `agents.test.js`, `agent-config-scanner.js` comments, `package-lock.json` sponsor URLs. In-tree suite passes 208/208. Doc refs updated (SESSION, PRAXIS-DARKAI, D0-plan §3.2, boundary, N0-decisions D0-18, CHECKLIST D0.7); old `C:\STUDY\Github\praxis` stub confirmed deleted from disk. **Pending:** `darkai-ops` image rebuild (P1.9) — image still carries the pre-sync Praxis; rebuild after every sync (documented in PRAXIS-DARKAI.md header).
 
 ### 2026-07-11 — Post-smoke verification review
 

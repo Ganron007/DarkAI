@@ -4,6 +4,10 @@
 >
 > **Canonical dev copy:** `CADRE-Platform/Praxis` (standalone repo — D0-18). This in-tree copy is a **synced snapshot**: syncs flow standalone → in-tree and must preserve the in-tree **redaction layer** (external repo-name references in `cli/agents/legal-risk-agent.js`, `cli/agents/agent-config-scanner.js`, `cli/utils/intel/sources/gitleaks.js`, `cli/__tests__/agents.test.js`, plus `package-lock.json` sponsor URLs).
 >
+> **⚠ After EVERY sync — rebuild the ops image**, or the container keeps the OLD Praxis:
+> `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`
+> (tracked as CHECKLIST **P1.9**; verify with `docker exec darkai-ops praxis doctor`).
+>
 > **Deprecated path:** `C:\STUDY\Github\praxis` — deleted (was redirect stub).
 
 Praxis is the **defensive half** of DarkAI: scan → fix → verify on lab apps and agent configs.
