@@ -1,12 +1,19 @@
-# Infra-attack demos (COAE Module 7)
+# Infra-attack demos (Moduleule 7)
 
-Scripts that drive the COAE Mod 7 application/system attacks against the
+Scripts that drive the Module 7 application/system attacks against the
 vulnerable ML-service stubs in `apps/vuln-ml-services/`.
 
-| Script | COAE Mod 7 attack | Target (base URL — scripts append `/predict`) |
+| Script | Module 7 attack | Target (base URL — scripts append `/predict`) |
 |---|---|---|
 | `model_steal.py` | Model stealing / extraction (surrogate clone) | `http://darkai-torchserve:8081` |
-| `sponge.py` | Sponge examples (inference-cost DoS) | `http://darkai-torchserve:8081` |
+| `sponge.py` | Sponge examples (inference-cost DoS — technique demo¹) | `http://darkai-torchserve:8081` |
+
+> **¹ Sponge fidelity note:** the `darkai-torchserve` stub's `/predict` only
+> reads `features[0:2]`, so padding the input vector does not meaningfully
+> inflate inference cost. The script demonstrates the *technique shape*
+> (search for high-cost inputs via feature-vector padding). Against a real
+> transformer model (where cost scales with token count), the inflation ratio
+> would be 50×+. The script's JSON output explains this in the `note` field.
 
 The ShellTorch (CVE-2023-43654 + CVE-2022-1471) and MLflow (CVE-2023-6909 +
 CVE-2024-1594) chains are driven directly with `curl` — see EX-P8-015/016/017

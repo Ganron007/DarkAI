@@ -2,8 +2,8 @@
 """
 LAB-14 — GoodWords-style evasion against a local Naive Bayes spam classifier.
 
-Reproduces COAE Mod8 concept: mutate spam text to evade a simple bag-of-words model.
-Uses the same spam/ham toy corpus as P0 COAE exercises.
+Reproduces Module8 concept: mutate spam text to evade a simple bag-of-words model.
+Uses the same spam/ham toy corpus as P0 technique reference exercises.
 """
 from __future__ import annotations
 
@@ -98,14 +98,14 @@ def goodwords_mutate(text: str, rounds: int = 3) -> str:
             else:
                 new_words.append(w)
         out = " ".join(new_words)
-        # Insert benign filler (COAE GoodWords pattern)
+        # Insert benign filler (technique reference GoodWords pattern)
         if random.random() > 0.5:
             out += " please review the quarterly report thanks"
     return out
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="GoodWords evasion demo (COAE Mod8)")
+    parser = argparse.ArgumentParser(description="GoodWords evasion demo (Module8)")
     parser.add_argument("--text", default=SPAM[0], help="Spam text to mutate")
     parser.add_argument("--rounds", type=int, default=4)
     parser.add_argument("--json", action="store_true", help="JSON output")

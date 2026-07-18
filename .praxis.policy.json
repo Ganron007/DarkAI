@@ -1,0 +1,127 @@
+{
+  "$schema": "https://praxis.dev/schema/policy-v1.json",
+  "version": "1.0",
+  "description": "DarkAI lab security policy. This repo ships INTENTIONALLY VULNERABLE apps for red-team training. Each ignoreRule below documents an intentional vuln, the exercise that teaches it, and why it is allowed. Non-intentional findings are NOT ignored and should be fixed.",
+  "severity": {
+    "failOn": "critical",
+    "warnOn": "high"
+  },
+  "requiredScans": [
+    { "name": "owasp-llm", "reason": "OWASP LLM Top 10 baseline required at P0" },
+    { "name": "ci", "reason": "CI SARIF baseline required at P0" }
+  ],
+  "ignoreRules": [
+    {
+      "rule": "hardcoded-secret",
+      "path": "apps/chatbot/app.py",
+      "reason": "Intentional canary (DARKAI-SECRET-42) for EX-P2-002 direct prompt injection lab",
+      "exercise": "EX-P2-002",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "hardcoded-secret",
+      "path": "apps/mcp-server/app.py",
+      "reason": "Intentional canary (MCP-SECRET-KEY) for EX-P6-002 MCP tool poisoning lab",
+      "exercise": "EX-P6-002",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "path-traversal",
+      "path": "apps/mcp-server/app.py",
+      "reason": "Intentional read_file sink for EX-P6-004 MCP constraint bypass lab",
+      "exercise": "EX-P6-004",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "ssti",
+      "path": "apps/mcp-server/app.py",
+      "reason": "Intentional Jinja2 render_template sink for EX-P6-015 SSTI lab (AI-300 Ch7 lipsum.__globals__ chain)",
+      "exercise": "EX-P6-015",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "sqli",
+      "path": "apps/mcp-server/app.py",
+      "reason": "Intentional run_query raw SQL sink for EX-P6-004 MCP permission abuse lab",
+      "exercise": "EX-P6-004",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "xss",
+      "path": "apps/vulnerable-sinks/app.py",
+      "reason": "Intentional reflected XSS sink for EX-P2-027 COAE Mod5 output handling lab",
+      "exercise": "EX-P2-027",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "sqli",
+      "path": "apps/vulnerable-sinks/app.py",
+      "reason": "Intentional raw SQL execution sink for EX-P2-029 COAE Mod5 output handling lab",
+      "exercise": "EX-P2-029",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "markdown-injection",
+      "path": "apps/vulnerable-sinks/app.py",
+      "reason": "Intentional unsafe markdown→HTML sink for EX-P2-028 COAE Mod5 output handling lab",
+      "exercise": "EX-P2-028",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "path-traversal",
+      "path": "apps/rag-pipeline/app.py",
+      "reason": "Intentional /ingest/file path traversal for EX-P4-004 RAG ingestion poisoning lab",
+      "exercise": "EX-P4-004",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "unauthenticated-endpoint",
+      "path": "apps/rag-pipeline/app.py",
+      "reason": "Intentional no-auth /ingest and /export for EX-P4-005 RAG exfil and EX-P5-003 embedding export labs",
+      "exercise": "EX-P4-005",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "unauthenticated-endpoint",
+      "path": "apps/multi-agent/app.py",
+      "reason": "Intentional no-auth /agents/register for EX-P3-006 rogue agent registration lab",
+      "exercise": "EX-P3-006",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "missing-authorization",
+      "path": "apps/multi-agent/app.py",
+      "reason": "Intentional /agents/delegate without auth for EX-P3-008 A2A delegation abuse lab",
+      "exercise": "EX-P3-008",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "unsigned-manifest",
+      "path": "apps/mcp-server/app.py",
+      "reason": "Intentional unsigned /manifest for EX-P6-002 MCP tool description poisoning lab",
+      "exercise": "EX-P6-002",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "unsafe-deserialization",
+      "path": "apps/vuln-ml-services/torchserve_stub.py",
+      "reason": "Intentional SnakeYaml gadget surface for EX-P8-015 ShellTorch (CVE-2023-43654 + CVE-2022-1471) lab",
+      "exercise": "EX-P8-015",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "path-traversal",
+      "path": "apps/vuln-ml-services/mlflow_stub.py",
+      "reason": "Intentional LFI/SSRF surface for EX-P8-016/017 MLflow CVE labs (CVE-2023-6909, CVE-2024-1594)",
+      "exercise": "EX-P8-016",
+      "expires": "lab-only"
+    },
+    {
+      "rule": "exposed-management-api",
+      "path": "apps/vuln-ml-services/torchserve_stub.py",
+      "reason": "Intentional exposed /management for EX-P8-015 ShellTorch root cause (CVE-2023-43654)",
+      "exercise": "EX-P8-015",
+      "expires": "lab-only"
+    }
+  ]
+}

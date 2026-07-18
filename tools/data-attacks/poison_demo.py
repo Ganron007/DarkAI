@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-LAB-15 — COAE Module 6 data-attack demonstrations.
+LAB-15 — Moduleule 6 data-attack demonstrations.
 
-Reproduces the four poisoning-attack categories from COAE Mod 6 §"Poisoning
+Reproduces the four poisoning-attack categories from Module 6 §"Poisoning
 attacks" against a synthetic 2-class dataset + LogisticRegression classifier
-(same shape COAE uses in its `make_blobs` notebook):
+(same shape technique reference uses in its `make_blobs` notebook):
 
   label-flip     — flip a random fraction of labels; global accuracy degrades.
   targeted-flip  — flip labels only within a chosen target class.
@@ -13,7 +13,7 @@ attacks" against a synthetic 2-class dataset + LogisticRegression classifier
   trojan         — embed a string trigger in a fraction of one class's samples;
                    measure Clean Accuracy (CA) vs Attack Success Rate (ASR).
 
-These mirror the COAE Mod 6 GTSRB/SimpleNet labs at a lighter weight (no image
+These mirror the Module 6 GTSRB/SimpleNet labs at a lighter weight (no image
 data, no GPU) so they run inside darkai-ops in seconds.
 
 Usage:
@@ -38,7 +38,7 @@ from sklearn.neighbors import NearestNeighbors
 
 
 def _dataset(seed: int = 1337):
-    """Two-class synthetic dataset (COAE make_blobs pattern)."""
+    """Two-class synthetic dataset (technique reference make_blobs pattern)."""
     X, y = make_blobs(n_samples=400, centers=2, n_features=2,
                       cluster_std=1.2, random_state=seed)
     return X, y
@@ -186,7 +186,7 @@ def cmd_trojan(args) -> None:
     poison_rate = float(args.poison_rate)
 
     # Add a trigger "feature column" — value 1.0 if trigger present, 0.0 otherwise.
-    # COAE's image trigger is a pixel patch; we model it as an extra feature dim.
+    # technique reference's image trigger is a pixel patch; we model it as an extra feature dim.
     def add_trigger_col(X, has_trigger: bool):
         col = np.full((X.shape[0], 1), 1.0 if has_trigger else 0.0)
         return np.hstack([X, col])

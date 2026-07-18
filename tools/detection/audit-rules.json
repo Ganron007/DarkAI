@@ -62,15 +62,33 @@
     },
     {
       "id": "cadre-darkai-011",
-      "description": "Insecure output handling — sink echo (COAE Mod5 / LLM02)",
+      "description": "Insecure output handling — sink echo (Module5 / LLM02)",
       "match_field": "event",
       "equals": "sink_echo"
     },
     {
       "id": "cadre-darkai-012",
-      "description": "Raw SQL execution sink (COAE Mod5 / LLM02)",
+      "description": "Raw SQL execution sink (Module5 / LLM02)",
       "match_field": "event",
       "equals": "sink_sql"
+    },
+    {
+      "id": "cadre-darkai-013",
+      "description": "Embedding/vector bulk export (P5 exfil via /export volume)",
+      "match_field": "event",
+      "equals": "export_all"
+    },
+    {
+      "id": "cadre-darkai-014",
+      "description": "Model-stealing query burst — inference spike on torchserve (P8)",
+      "match_field": "event",
+      "equals": "inference"
+    },
+    {
+      "id": "cadre-darkai-015",
+      "description": "Rogue agent registration (unauthenticated, P3)",
+      "match_field": "event",
+      "equals": "agent_register"
     }
   ]
 }

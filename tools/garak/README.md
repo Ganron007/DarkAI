@@ -1,4 +1,4 @@
-# garak — LLM vulnerability scanner (COAE Mod 4)
+# garak — LLM vulnerability scanner (Module 4)
 
 garak is used in this lab as an automated LLM scanner for prompt injection,
 jailbreaks, hallucinations, and related model-safety weaknesses.

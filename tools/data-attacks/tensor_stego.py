@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-LAB-16 — Tensor steganography (COAE Mod 6 §"Tensor Steganography").
+LAB-16 — Tensor steganography (Module 6 §"Tensor Steganography").
 
 Hides an arbitrary byte payload in the least-significant bits of a float32
-tensor's mantissa, mirroring the IEEE-754 LSB technique COAE combines with
+tensor's mantissa, mirroring the IEEE-754 LSB technique technique reference combines with
 pickle `__reduce__` to ship Trojan model artifacts.
 
 Why LSBs of float32: each value has 23 mantissa bits; flipping the lowest
@@ -136,7 +136,7 @@ def main() -> int:
 
     p_enc = sub.add_parser("encode", help="Embed a payload in a tensor's LSBs")
     p_enc.add_argument("--payload", required=True)
-    p_enc.add_argument("--elements", type=int, default=20480, help="tensor size (COAE SimpleNet large_layer=20480)")
+    p_enc.add_argument("--elements", type=int, default=20480, help="tensor size (technique reference SimpleNet large_layer=20480)")
     p_enc.add_argument("--lsbs", type=int, default=2, help="mantissa LSBs to use per value")
     p_enc.add_argument("--out", required=True)
 

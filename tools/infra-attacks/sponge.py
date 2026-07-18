@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-LAB-20 — Sponge examples (COAE Mod 7 §"Sponge Examples").
+LAB-20 — Sponge examples (Module 7 §"Sponge Examples").
 
 Crafts an input that maximizes inference cost (latency / token count / energy)
-against the target without changing the label. COAE uses a genetic algorithm to
+against the target without changing the label. technique reference uses a genetic algorithm to
 maximize token count against a GPT-2-tokenized target; here we use a simpler
 random-search against the linear classifier at darkai-torchserve:8081/predict,
 padding the feature vector with extra dimensions the model will still accept.
@@ -87,7 +87,7 @@ def main() -> int:
             "Real models (transformers) scale inference cost with token count, "
             "so the inflation ratio is far higher against a real LLM target. "
             "The stub demonstrates the technique shape; against vLLM/Ollama the "
-            "ratio can be 50x+ (see COAE Mod 7 sponge demo)."
+            "ratio can be 50x+ (see Module 7 sponge demo)."
         ),
     }
     print(json.dumps(result, indent=2))
