@@ -1,3 +1,6 @@
 node_modules/
 .praxis/
 *.log
+
+# Dogfood artifacts (praxis scan . self-report)
+praxis-report.html

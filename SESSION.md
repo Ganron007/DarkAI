@@ -13,7 +13,7 @@
 
 **Not:** main CADRE campaign, Eva7ion EDR lab, or Plan 11 Entra track.
 
-**Praxis:** `tools/praxis/` (in-tree, parent-tracked per D0-17). Deprecated: `C:\STUDY\Github\praxis`.
+**Praxis:** canonical dev copy at `../Praxis` (standalone repo, D0-18); `tools/praxis/` = synced redacted snapshot baked into `darkai-ops` (parent-tracked per D0-17). Old stub `C:\STUDY\Github\praxis` deleted.
 
 **Current gate:** Lab stack **shipped + pre-flight reviewed** (LAB-01–14 in compose + p8plus ML stubs; L1 checklist). **P0 operator validation** pending (`CHECKLIST.md` D0.9). VM fallback (`192.168.79.0/24` / vmnet4) is **deferred** — see `docs/lab-network-setup.md` appendix only.
 
@@ -41,6 +41,14 @@
 ---
 
 ## 3. Changelog (newest first)
+
+### 2026-07-18 — Praxis standalone verified + committed; in-tree sync; D0-18
+
+**Standalone Praxis (`CADRE-Platform/Praxis`):** verified green (208/208 tests, lint 5 pre-existing errors, self-scan trend 13→8 criticals), then fixed + committed. `1b96d57` = tier-1 improvement batch (28 files: compliance report export, `fix --ci` / `--sandbox`, plugin node:vm sandboxing, `suppress_finding` gate, SARIF rule tags, `praxis doctor`, USAGE MCP tool docs, ARCH-REVIEW + IMPROVEMENT-PLAN, README overhaul). `2cafa1d` = lint 0 errors (3 justified eslint-disables) + `.gitignore`.
+
+**DarkAI housekeeping:** 4 commits landing all prior uncommitted work — `d9124bf` lab runtime (compose/env/scripts/apps), `f715317` docs/curriculum (new DARKAI-CURRICULUM-MAP, DARKAI-REVIEW-REPORT, IMPROVEMENT-PLAN, ONBOARDING-FIRST-JAILBREAK, p2 payloads, logo), `73ef4fc` attack tools + `.praxis.policy.json` (16 intentional-vuln ignore rules mapped to EX-P*), `79df232` gitignore.
+
+**In-tree sync (D0-18):** `tools/praxis/` synced from standalone HEAD (30 files incl. `compliance.js`, `doctor.js`, ARCH-REVIEW, IMPROVEMENT-PLAN, logo, SARIF/compliance output registry). Redaction layer preserved: `legal-risk-agent.js`, `gitleaks.js`, `agents.test.js`, `agent-config-scanner.js` comments, `package-lock.json` sponsor URLs. In-tree suite passes 208/208. Doc refs updated (SESSION, PRAXIS-DARKAI, D0-plan §3.2, boundary, N0-decisions D0-18, CHECKLIST D0.7); old `C:\STUDY\Github\praxis` stub confirmed deleted from disk.
 
 ### 2026-07-11 — Post-smoke verification review
 

@@ -1,7 +1,7 @@
 # CADRE-DarkAI — Canonical Checklist
 
 **Path:** `CHECKLIST.md` (repo root)  
-**Last updated:** 2026-07-11 (all items marked complete)
+**Last updated:** 2026-07-18 (all items marked complete; D0.7 note updated for D0-18)
 **Scope:** Lab **action items** only — deployment, validation, integrations, decisions.  
 **Not tracked here:** per-exercise study progress (`docs/D0-learning-exercises.md` EX-P* / EX-F*).
 
@@ -76,7 +76,7 @@ Each session:
 | D0.4 | `INSTALL.md` — Windows + Docker Desktop walkthrough | [x] | 2026-07-05 | `Deploy_v1_docker/INSTALL.md` | |
 | D0.5 | `scripts/lab-up.ps1` profile switcher | [x] | 2026-07-06 | `scripts/lab-up.ps1` | core, p2–p8, ollama, observability, full |
 | D0.6 | Container hardening policy (D0-11) | [x] | 2026-07-05 | `docker-compose.darkai-v1.yml` | non-root, cap_drop, scoped mounts; documented exception: darkai-infra `cap_drop: []` (Gitea needs caps for SSH/git, 2026-07-11) |
-| D0.7 | Praxis source in-tree + parent git (D0-17) | [x] | 2026-07-07 | `tools/praxis/`, `tools/PRAXIS-DARKAI.md` | nested `.git` removed for parent tracking |
+| D0.7 | Praxis source in-tree + parent git (D0-17) | [x] | 2026-07-18 | `tools/praxis/`, `tools/PRAXIS-DARKAI.md` | canonical dev copy at `CADRE-Platform/Praxis` (D0-18); in-tree = synced redacted snapshot |
 | D0.8 | Public framework references verified | [x] | — | `Ref/ref_course_sources.md` | public references only (no external courseware paths) |
 | D0.9 | **P0 validation:** Docker Desktop up → `.\scripts\lab-up.ps1 -TargetPhase core` → both containers healthy | [x] | — | `Deploy_v1_docker/INSTALL.md` §5 | `/health` + `docker exec darkai-ops praxis --help` |
 | D0.10 | **P0 Praxis baseline:** `docker exec darkai-ops praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif` | [x] | — | `phases/p0/README.md` | first operator-run SARIF |

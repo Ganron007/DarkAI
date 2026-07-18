@@ -85,17 +85,18 @@ Optional governance enrichment can map to **P11 Defensive & GRC** without embedd
 | `praxis agents serve` | Optional MCP bridge for Cursor during lab authoring |
 | Standards mappers (8 modules) | Phase deliverable: **coverage score** per phase |
 
-### 3.2 Praxis deployment (locked — D0-02, amended D0-17)
+### 3.2 Praxis deployment (locked — D0-02, amended D0-17 / D0-18)
 
-**In-tree at `CADRE-DarkAI/tools/praxis/`** — tracked by parent git (required for `darkai-ops` Docker build).
+**In-tree at `CADRE-DarkAI/tools/praxis/`** — tracked by parent git (required for `darkai-ops` Docker build). Synced snapshot of the canonical standalone dev copy (D0-18).
 
 | Item | Path |
 |------|------|
-| Source | `CADRE-DarkAI/tools/praxis/` |
+| Canonical dev copy | `CADRE-Platform/Praxis` (standalone repo — D0-18) |
+| In-tree snapshot | `CADRE-DarkAI/tools/praxis/` (synced standalone → in-tree; redactions preserved) |
 | Docker (default) | `docker exec darkai-ops praxis …` |
 | Host install (optional) | `scripts/link-praxis.ps1` / `link-praxis.sh` from DarkAI root |
 | DarkAI wrapper doc | `tools/PRAXIS-DARKAI.md` |
-| Deprecated | `C:\STUDY\Github\praxis` — redirect stub only |
+| Deprecated | `C:\STUDY\Github\praxis` — deleted (was redirect stub) |
 
 Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis/.praxis/`.
 

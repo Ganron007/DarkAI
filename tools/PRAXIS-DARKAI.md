@@ -2,7 +2,9 @@
 
 > **Location:** `CADRE-DarkAI/tools/praxis/` — **tracked by the parent DarkAI git repo** (required for `darkai-ops` Docker build).
 >
-> **Deprecated path:** `C:\STUDY\Github\praxis` — redirect stub only.
+> **Canonical dev copy:** `CADRE-Platform/Praxis` (standalone repo — D0-18). This in-tree copy is a **synced snapshot**: syncs flow standalone → in-tree and must preserve the in-tree **redaction layer** (external repo-name references in `cli/agents/legal-risk-agent.js`, `cli/agents/agent-config-scanner.js`, `cli/utils/intel/sources/gitleaks.js`, `cli/__tests__/agents.test.js`, plus `package-lock.json` sponsor URLs).
+>
+> **Deprecated path:** `C:\STUDY\Github\praxis` — deleted (was redirect stub).
 
 Praxis is the **defensive half** of DarkAI: scan → fix → verify on lab apps and agent configs.
 

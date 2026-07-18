@@ -38,7 +38,7 @@
 
 ## Praxis scope
 
-- **Praxis runs in DarkAI** at `tools/praxis/` (in-tree, parent-tracked). Deprecated stub: `C:\STUDY\Github\praxis`.
+- **Praxis runs in DarkAI** at `tools/praxis/` (in-tree snapshot, parent-tracked; canonical dev copy at `CADRE-Platform/Praxis` per D0-18). Old stub `C:\STUDY\Github\praxis` deleted.
 - **Not** deployed via main CADRE ansible unless user explicitly scopes umbrella integration later.
 
 ---
