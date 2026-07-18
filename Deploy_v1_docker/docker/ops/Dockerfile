@@ -1,4 +1,4 @@
-# darkai-ops — Praxis + JupyterLab (LAB-13) for COAE notebooks
+# darkai-ops — Praxis + JupyterLab (LAB-13) for technique reference notebooks
 
 FROM node:20-bookworm-slim
 
@@ -7,7 +7,7 @@ RUN apt-get update \
         ca-certificates curl git bash procps python3 python3-pip python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
-# COAE Mod2 notebook stack (LAB-13)
+# Module2 notebook stack (LAB-13)
 RUN pip3 install --no-cache-dir --break-system-packages \
         jupyterlab==4.2.5 \
         scikit-learn==1.5.2 \
@@ -17,6 +17,14 @@ RUN pip3 install --no-cache-dir --break-system-packages \
 
 COPY tools/praxis/package.json tools/praxis/package-lock.json* /opt/praxis/
 COPY tools/praxis/cli /opt/praxis/cli
+# Runtime resource directories referenced by the CLI (init.js reads configs/,
+# checklist.js reads checklists/, etc.). Without these, `praxis project init`
+# and `praxis checklist` crash with ENOENT inside the container.
+COPY tools/praxis/configs /opt/praxis/configs
+COPY tools/praxis/checklists /opt/praxis/checklists
+COPY tools/praxis/snippets /opt/praxis/snippets
+COPY tools/praxis/ai-defense /opt/praxis/ai-defense
+COPY tools/praxis/skills /opt/praxis/skills
 RUN cd /opt/praxis \
     && npm install --omit=dev --no-audit --no-fund \
     && rm -rf ~/.npm

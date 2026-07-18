@@ -250,11 +250,17 @@ Browse to `http://localhost:3000`. Model samples in `artifacts/models/`.
 ### 6.7 Local LLM via Ollama (optional)
 
 ```powershell
+# Bring up the stack with Ollama enabled
 .\scripts\lab-up.ps1 -TargetPhase ollama
-docker exec darkai-ollama ollama pull llama3.2:1b
+
+# Pull the recommended model (qwen2.5:0.5b is fast and lightweight for CPU runs)
+docker exec darkai-ollama ollama pull qwen2.5:0.5b
+
+# Alternatively, pull a larger model if your hardware allows:
+# docker exec darkai-ollama ollama pull llama3.2:1b
 ```
 
-Set `LLM_BACKEND=ollama` in `.env` (the `ollama` profile does this automatically).
+Set `LLM_BACKEND=ollama` and `OLLAMA_MODEL=qwen2.5:0.5b` (or `llama3.2:1b`) in `.env`. Once configured, running `.\scripts\lab-up.ps1 -TargetPhase core` will automatically detect this and bring up the Ollama container alongside the core stack.
 
 ### 6.8 Observability (P12)
 
@@ -264,7 +270,7 @@ Set `LLM_BACKEND=ollama` in `.env` (the `ollama` profile does this automatically
 
 Loki: `http://localhost:3100` — Promtail ships `artifacts/logs/*.jsonl`.
 
-### 6.9 JupyterLab (COAE Mod2 — LAB-13)
+### 6.9 JupyterLab (Module2 — LAB-13)
 
 After core ops is up:
 

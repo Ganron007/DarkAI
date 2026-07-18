@@ -1,5 +1,5 @@
 """
-LAB-10 — Vulnerable output sinks for COAE Mod5 (XSS, SQLi, markdown injection).
+LAB-10 — Vulnerable output sinks for Module5 (XSS, SQLi, markdown injection).
 
 Separate Flask app — intentionally unsafe rendering and SQL. Each sink emits a
 `sink_*` audit event via darkai_common so the forensic pipeline (darkai-triage)

@@ -1,7 +1,8 @@
 # Build context = repo root. Keep the image lean.
-# Praxis only needs: tools/praxis/{package.json,package-lock.json,cli/} + the
-# wrapper script under Deploy_v1_docker/docker/ops/. Everything else is excluded
-# from the build context to keep cache layers small.
+# Praxis needs: tools/praxis/{package.json,package-lock.json,cli/,configs/,
+# checklists/,snippets/,ai-defense/,skills/} + the wrapper script under
+# Deploy_v1_docker/docker/ops/. Everything else is excluded from the build
+# context to keep cache layers small.
 .git
 **/node_modules
 **/__pycache__

@@ -66,7 +66,17 @@ $phaseArgs = @()
 $serviceArgs = @()
 
 switch ($TargetPhase) {
-    "core" { $serviceArgs = @("darkai-ops", "darkai-llm") }
+    "core" {
+        $serviceArgs = @("darkai-ops", "darkai-llm")
+        if (Test-Path ".env") {
+            $isOllama = Get-Content .env | Select-String -Pattern '^\s*LLM_BACKEND\s*=\s*ollama'
+            if ($isOllama) {
+                Write-Host "LLM_BACKEND=ollama detected in .env. Automatically adding ollama profile and darkai-ollama service."
+                $phaseArgs = @("--profile", "ollama")
+                $serviceArgs += "darkai-ollama"
+            }
+        }
+    }
     "p2" { $phaseArgs = @("--profile", "p2plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-sinks") }
     "p3" { $phaseArgs = @("--profile", "p3plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-agents") }
     "p4" { $phaseArgs = @("--profile", "p4plus"); $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-rag") }

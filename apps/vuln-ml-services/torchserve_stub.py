@@ -1,5 +1,5 @@
 """
-LAB-17 — Vulnerable TorchServe stub (COAE Mod 7 §"Model Deployment Tampering — ShellTorch").
+LAB-17 — Vulnerable TorchServe stub (Module 7 §"Model Deployment Tampering — ShellTorch").
 
 A deliberately vulnerable FastAPI app that mimics the relevant TorchServe
 surface for the ShellTorch chain (CVE-2023-43654 + CVE-2022-1471):

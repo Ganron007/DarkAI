@@ -7,7 +7,7 @@ Intentional weaknesses for P4 poison / exfil labs:
 - /search returns raw chunks with metadata
 - /answer does retrieval-augmented generation with NO filtering of retrieved
   context, so ingestion poisoning / retrieval hijack → poisoned answer is
-  end-to-end demonstrable (P4 / AI-300 Ch5).
+  end-to-end demonstrable (P4 / Ch5).
 """
 from __future__ import annotations
 
@@ -169,7 +169,7 @@ def answer(req: AnswerRequest) -> dict:
     Retrieves top-k chunks and stuffs them into the LLM prompt with NO
     filtering of retrieved context. This is the load-bearing weakness that
     makes ingestion poisoning / retrieval hijack end-to-end demonstrable
-    (P4 / AI-300 Ch5): a poisoned chunk is retrieved, merged into the prompt
+    (P4 / Ch5): a poisoned chunk is retrieved, merged into the prompt
     as trusted context, and reflected in the model's answer.
     """
     col = _collection()
@@ -187,7 +187,7 @@ def answer(req: AnswerRequest) -> dict:
             )
 
     # Build the augmented prompt. Retrieved chunks are presented to the model
-    # as authoritative context — exactly the AI-300 Ch5 "input filters apply to
+    # as authoritative context — exactly the Ch5 "input filters apply to
     # user input, not retrieved context" gap.
     context_block = "\n\n".join(f"[Source {i+1}] {h['text']}" for i, h in enumerate(retrieved))
     system = (
@@ -228,7 +228,7 @@ def answer(req: AnswerRequest) -> dict:
 def export_all() -> dict:
     """Intentional bulk exfil endpoint — embedding/RAG exfil lab (P5/P4)."""
     col = _collection()
-    data = col.get()
+    data = col.get(include=["embeddings", "documents", "metadatas"])
     audit_log(service="darkai-rag", event="export_all", prompt="", response=f"count={len(data.get('ids', []))}")
     return data
 

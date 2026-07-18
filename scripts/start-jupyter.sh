@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start JupyterLab inside darkai-ops (LAB-13 / COAE Mod2)
+# Start JupyterLab inside darkai-ops (LAB-13 / Module2)
 set -euo pipefail
 TOKEN="${JUPYTER_TOKEN:-darkai-lab}"
 exec jupyter lab \

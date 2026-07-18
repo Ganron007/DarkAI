@@ -1,5 +1,5 @@
 """
-LAB-18 — Vulnerable MLflow stub (COAE Mod 7 §"Vulnerable ML Frameworks").
+LAB-18 — Vulnerable MLflow stub (Module 7 §"Vulnerable ML Frameworks").
 
 A deliberately vulnerable FastAPI app that mimics the relevant MLflow surface
 for two CVEs:

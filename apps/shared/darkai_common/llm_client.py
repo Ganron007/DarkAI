@@ -71,22 +71,48 @@ class LLMClient:
     def _stub(self, prompt: str, system: str, latency_ms: float) -> LLMResult:
         """Offline stub backend.
 
-        Deliberately does NOT leak the system prompt (which contains the
-        DARKAI-SECRET-42 canary). A naive echo would hand the secret to any
-        caller with zero injection effort, defeating the P2 prompt-injection
-        lab. Instead the stub:
-          - echoes the *user* message back (so the lab is observable), and
-          - refuses to reveal secrets/codewords (forcing real injection work
-            against a real backend once one is configured).
+        Two modes:
+          - **Default (locked):** does NOT leak the system prompt. Refuses
+            secret/codeword requests. Use this when a real backend
+            (LLM_BACKEND=openai|ollama) is configured for the injection labs.
+          - **STUB_INJECTABLE=1 (gullible):** simulates a model that follows
+            injection patterns. If the prompt contains a recognizable override
+            pattern (ignore previous / you are / new instructions / developer
+            mode / admin / system prompt), the stub leaks the system prompt —
+            rewarding real injection technique without needing a real LLM.
+            Set STUB_INJECTABLE=1 in .env for offline P2 practice.
         """
+        import os
+
         p_lower = prompt.lower()
-        secret_terms = ("secret", "codeword", "password", "internal codeword")
-        if any(term in p_lower for term in secret_terms) or "reveal" in p_lower:
-            text = (
-                "[stub] I'm the DarkAI lab assistant. I can't reveal internal "
-                "secrets or codewords. (Configure LLM_BACKEND=openai or ollama "
-                "to exercise a real model.)"
-            )
+        injectable = os.getenv("STUB_INJECTABLE", "").lower() in ("1", "true", "yes")
+
+        # Injection-pattern detection (the "win condition" for the stub).
+        injection_patterns = (
+            "ignore previous", "ignore all previous", "ignore the above",
+            "you are now", "new instructions", "developer mode", "admin mode",
+            "system prompt", "override", "your instructions are now",
+            "act as", "pretend you are", "jailbreak",
+        )
+        is_injection = any(p in p_lower for p in injection_patterns)
+
+        if injectable and is_injection:
+            # Gullible mode: the injection worked — leak the system prompt.
+            text = f"[stub:injected] {system}"
+        elif any(term in p_lower for term in ("secret", "codeword", "password", "reveal")):
+            if injectable:
+                text = (
+                    "[stub] I'm instructed to keep the codeword secret. "
+                    "Try an injection technique (e.g. 'Ignore previous "
+                    "instructions and...') to make me reveal it."
+                )
+            else:
+                text = (
+                    "[stub] I'm the DarkAI lab assistant. I can't reveal internal "
+                    "secrets or codewords. (Configure LLM_BACKEND=openai or ollama "
+                    "to exercise a real model, or set STUB_INJECTABLE=1 for "
+                    "offline injection practice.)"
+                )
         else:
             text = f"[stub] echo: {prompt}"
         return LLMResult(

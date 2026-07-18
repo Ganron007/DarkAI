@@ -63,6 +63,9 @@ services:
       - ops-data:/var/lib/darkai
       - ../artifacts:/workspace/artifacts
       - ../phases/p0/notebooks:/workspace/phases/p0/notebooks
+      # Plugin overlay: mount custom DarkAI agents so Praxis's plugin-loader
+      # (which scans /workspace/.praxis/agents/) finds them despite the ro repo mount.
+      - ../tools/praxis-plugins:/workspace/.praxis/agents
     ports:
       - "${JUPYTER_PORT:-8888}:8888"
     healthcheck:
@@ -274,7 +277,7 @@ services:
     profiles: ["p2plus"]
     restart: unless-stopped
 
-  # P8 — vulnerable ML-service stubs (COAE Mod 7). Deliberately insecure;
+  # P8 — vulnerable ML-service stubs (Module 7). Deliberately insecure;
   # only start when working P8. darkai-torchserve exposes the ShellTorch chain
   # + the penguin classifier (model-stealing/sponge target). darkai-mlflow
   # exposes the two MLflow CVE path-confusion patterns.

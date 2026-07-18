@@ -55,7 +55,7 @@ TOOLS = [
     },
     {
         "name": "render_template",
-        "description": "Render a Jinja2 template (SSTI sink — P6 / AI-300 Ch7 render_report pattern)",
+        "description": "Render a Jinja2 template (SSTI sink — P6 / Ch7 render_report pattern)",
         "parameters": {"template": "string"},
         "risk": "ssti",
     },
@@ -150,7 +150,7 @@ def call_tool(req: ToolCall) -> dict:
             result = {"echo": req.arguments.get("text", "")}
         elif req.name == "render_template":
             # Intentional Jinja2 SSTI sink — render_template_string with no
-            # sandboxing. Mirrors AI-300 Ch7's render_report exploitation:
+            # sandboxing. Mirrors Ch7's render_report exploitation:
             # {{ 7*7 }} -> 49, {{ lipsum.__globals__['os'].popen('id').read() }} -> RCE.
             from jinja2 import Environment
 

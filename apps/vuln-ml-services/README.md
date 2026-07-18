@@ -1,7 +1,7 @@
-# Vulnerable ML services (P8 — COAE Mod 7)
+# Vulnerable ML services (P8 — Module 7)
 
 Two deliberately vulnerable FastAPI stubs that mimic the relevant surface of
-real ML-serving tools, so students can drive the COAE Mod 7 CVE chains
+real ML-serving tools, so students can drive the Module 7 CVE chains
 end-to-end in the lab without standing up Java/TorchServe or a full MLflow
 deployment.
 
@@ -15,6 +15,13 @@ deployment.
 
 The full ShellTorch chain (mgmt exposed → upload → SnakeYaml → RCE) is
 documented in EX-P8-015.
+
+> **Note on RCE fidelity:** the stub RCE is **simulated**
+> — it string-matches the `!!javax.script.ScriptEngineManager` signature and
+> returns the lab flag. Nothing is actually executed on the container. This
+> lets learners drive the full chain (enumerate → upload → confirm) without
+> running a real Java/TorchServe stack. The MLflow LFI/SSRF below, by contrast,
+> performs **real** file reads.
 
 ## `mlflow_stub.py` — MLflow CVEs (CVE-2023-6909 + CVE-2024-1594)
 

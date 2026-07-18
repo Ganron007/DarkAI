@@ -50,7 +50,7 @@ entry point on Windows is `scripts/lab-up.ps1 -TargetPhase <name>` (core / p2 / 
 underlying compose profiles:
 
 1. **Core (P0–P1):** darkai-ops + darkai-llm only.
-2. **`p2plus` (P2):** adds darkai-sinks (COAE Mod5 XSS/SQLi/markdown).
+2. **`p2plus` (P2):** adds darkai-sinks (Module5 XSS/SQLi/markdown).
 3. **`p3plus` (P3):** adds darkai-agents (A2A / rogue agent).
 4. **`p4plus` (P4):** adds darkai-rag (RAG poison / retrieval hijack).
 5. **`p6plus` (P6):** adds darkai-mcp (MCP tool poison / SSTI).
