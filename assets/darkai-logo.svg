@@ -66,5 +66,5 @@
 
   <!-- Tagline under the wordmark -->
   <text x="162" y="120" font-family="Segoe UI, Helvetica, Arial, sans-serif"
-        font-size="19" font-weight="600" fill="#6b7280" letter-spacing="0.4">Offensive AI Red Teaming &amp; Defensive Engineering</text>
+        font-size="19" font-weight="600" fill="#6b7280" letter-spacing="0.4">AI Red Team &amp; Forensics Lab</text>
 </svg>
