@@ -18,7 +18,7 @@
 
 ## What is CADRE-DarkAI?
 
-**CADRE-DarkAI** (Plan 12 — AI Security) is an enterprise-grade, containerized training and research lab designed for offensive AI red teaming and defensive patch engineering. Operating as an isolated sibling lab parallel to CADRE-Eva7ion and CADRE-RevEng, DarkAI provides hands-on modules to exploit, analyze, and secure AI-native applications.
+**CADRE-DarkAI** (Plan 12 — AI Security) is an enterprise-grade, containerized **AI Red Team & Forensics Lab** designed for offensive AI red teaming and forensic investigation. Operating as an isolated sibling lab parallel to CADRE-Eva7ion and CADRE-RevEng, DarkAI provides hands-on modules to exploit, analyze, and secure AI-native applications.
 
 The lab is programmatically aligned with leading public AI safety standards, including MITRE ATLAS, the OWASP LLM Top 10 (2025), and Google SAIF / NIST AI 600-1. Defensive validation is powered by Praxis, providing a complete feedback loop where users identify vulnerability vectors, deploy LLM-engineered patches, and programmatically verify their remediations.
 
