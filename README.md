@@ -1,4 +1,4 @@
-# CADRE-DarkAI
+# DarkAI
 
 <p align="center">
   <img src="assets/darkai-logo.svg" alt="DarkAI Logo" width="620">
@@ -11,14 +11,16 @@
   <img src="https://img.shields.io/badge/Status-Lab%20Stack%20Shipped-yellow.svg" alt="Status: Lab Stack Shipped">
 </p>
 
+Part of the [CADRE](https://github.com/Ganron007/CADRE) platform (Plan 12 — AI security) — an isolated Docker AI red-team lab, not fed by the main AD range.
+
 > [!IMPORTANT]
-> **Adversarial AI Safety & Isolated Execution.** CADRE-DarkAI is a specialized, containerized training environment containing vulnerable Large Language Model (LLM) applications, exposed Retrieval-Augmented Generation (RAG) endpoints, and insecure Model Context Protocol (MCP) server nodes. To prevent unintended network exposure or prompt-injection pivot attacks, all exercises **must** be executed within the isolated `172.20.0.0/24` Docker bridge network.
+> **Adversarial AI Safety & Isolated Execution.** DarkAI is a specialized, containerized training environment containing vulnerable Large Language Model (LLM) applications, exposed Retrieval-Augmented Generation (RAG) endpoints, and insecure Model Context Protocol (MCP) server nodes. To prevent unintended network exposure or prompt-injection pivot attacks, all exercises **must** be executed within the isolated `172.20.0.0/24` Docker bridge network.
 
 ---
 
-## What is CADRE-DarkAI?
+## What is DarkAI?
 
-**CADRE-DarkAI** (Plan 12 — AI Security) is an enterprise-grade, containerized **AI Red Team & Forensics Lab** designed for offensive AI red teaming and forensic investigation. Operating as an isolated sibling lab parallel to CADRE-Eva7ion and CADRE-RevEng, DarkAI provides hands-on modules to exploit, analyze, and secure AI-native applications.
+**DarkAI** is an enterprise-grade, containerized **AI Red Team & Forensics Lab** designed for offensive AI red teaming and forensic investigation. Operating as an isolated sibling lab, DarkAI provides hands-on modules to exploit, analyze, and secure AI-native applications.
 
 The lab is programmatically aligned with leading public AI safety standards, including MITRE ATLAS, the OWASP LLM Top 10 (2025), and Google SAIF / NIST AI 600-1. Defensive validation is powered by Praxis, providing a complete feedback loop where users identify vulnerability vectors, deploy LLM-engineered patches, and programmatically verify their remediations.
 
