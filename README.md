@@ -13,6 +13,9 @@
 
 Part of the [CADRE](https://github.com/Ganron007/CADRE) platform (Plan 12 — AI security) — an isolated Docker AI red-team lab, not fed by the main AD range.
 
+> [!NOTE]
+> **Feature testing in progress.** DarkAI’s Docker lab stack is shipped and usable for curriculum practice, but phase exercises, ops-image Praxis bake, and end-to-end validations are still being exercised. Expect compose profiles, apps, and checklists to keep evolving.
+
 > [!IMPORTANT]
 > **Adversarial AI Safety & Isolated Execution.** DarkAI is a specialized, containerized training environment containing vulnerable Large Language Model (LLM) applications, exposed Retrieval-Augmented Generation (RAG) endpoints, and insecure Model Context Protocol (MCP) server nodes. To prevent unintended network exposure or prompt-injection pivot attacks, all exercises **must** be executed within the isolated `172.20.0.0/24` Docker bridge network.
 
