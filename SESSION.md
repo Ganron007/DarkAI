@@ -42,6 +42,20 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-08-16 — P1.9 closed: ops rebuild + compose cache fix + Praxis sync runbook
+
+**P1.9 closed:** `darkai-ops` rebuilt (`darkai-v1-darkai-ops:latest`) with the in-tree Praxis (212/212 tests green on host before baking). `praxis project doctor` → **all checks passed** (26 agents loaded, cache writable, OSV reachable, v1.0.0 up-to-date). `praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline-20260816.sarif` → 613 findings, score 13/100 (F, expected — lab is intentionally vulnerable; threshold gate fails as designed).
+
+**Compose bugs found & fixed (would break clean clones):**
+- **`.praxis/agents` mountpoint missing** → `docker compose up` failed with `mkdirat /workspace/.praxis/agents: read-only file system` (mountpoint inside the `:ro` repo bind). Fixed by committing `.praxis/agents/.gitkeep` + `.gitignore` negations.
+- **Praxis cache unwritable** — CLI always writes cache to `cwd/.praxis`; the ro repo mount silently killed all cache writes (try/catch), and the compose `PRAXIS_CACHE_DIR` env was **dead config** (never read by the CLI). Fixed: removed the env, added `../.praxis:/workspace/.praxis` rw bind (same proven pattern as `artifacts/`). `praxis project doctor` now reports cache writable; `history.json` updates confirmed on host.
+
+**CLI drift documented (synced Praxis changed signatures):** `praxis doctor` is now `praxis project doctor`; `scan ci --sarif` requires a file argument. Fixed in INSTALL.md, `phases/p0/README.md`, `deployv1_plan.md`, `D0-plan.md`, `PRAXIS-DARKAI.md`, CHECKLIST.
+
+**Praxis drift measured:** standalone `CADRE-Platform/Praxis` is **25 commits ahead** of the in-tree snapshot (27 agents vs 26; EAA catalog, report upgrades, `.env` loading). The 2026-08-16 image carries the **in-tree** state, not standalone HEAD. Full mechanical re-sync runbook added: `tools/PRAXIS-DARKAI.md` §"Sync procedure" (measure drift → gate standalone → copy source set → restore redaction layer → in-tree tests → rebuild + doctor + SARIF → record). **P1.9 is now recurring** — CHECKLIST row updated to point at the runbook; re-sync + rebuild is expected to happen again (Praxis keeps evolving).
+
+**Working tree (uncommitted, pre-existing):** DarkAgent telemetry work (`tools/praxis/cli/agents/agent-telemetry-agent.js`, modified `agents/index.js`, `policy-engine.js`, `agents.test.js`, `phases/p13/scripts/dark_agent_trace.py`, `phases/p13/README.md`), orphaned `apps/dark_agent_mcp/`, `praxis-report.html` — decision pending (land / finish / discard) before any re-sync, since the sync copies over `cli/` wholesale.
+
 ### 2026-07-18 — Praxis standalone verified + committed; in-tree sync; D0-18
 
 **Standalone Praxis (`CADRE-Platform/Praxis`):** verified green (208/208 tests, lint 5 pre-existing errors, self-scan trend 13→8 criticals), then fixed + committed. `1b96d57` = tier-1 improvement batch (28 files: compliance report export, `fix --ci` / `--sandbox`, plugin node:vm sandboxing, `suppress_finding` gate, SARIF rule tags, `praxis doctor`, USAGE MCP tool docs, ARCH-REVIEW + IMPROVEMENT-PLAN, README overhaul). `2cafa1d` = lint 0 errors (3 justified eslint-disables) + `.gitignore`.

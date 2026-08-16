@@ -188,7 +188,7 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 ### EX-P0-030 — Praxis CI baseline (P0.4)
 
 - **Read:** `tools/PRAXIS-DARKAI.md`
-- **Praxis:** `docker exec darkai-ops praxis scan ci --sarif`
+- **Praxis:** `docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif`
 - **Deliverable:** `artifacts/sarif/p0-baseline.sarif` (canonical P0 baseline — same file EX-P0-006 writes)
 
 ### EX-P0-030b — Agent Bill of Materials (ABOM)

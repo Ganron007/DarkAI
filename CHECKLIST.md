@@ -50,19 +50,20 @@ Each session:
 | D0 — Deploy & validation | 15 | 0 | 0 | 0 | 0 | 15 |
 | L1 — Lab stack (verify on host) | 23 | 0 | 0 | 0 | 0 | 23 |
 | F1 — Forensics & detection | 11 | 0 | 0 | 0 | 0 | 11 |
-| P1 — Praxis | 8 | 1 | 0 | 0 | 0 | 9 |
+| P1 — Praxis | 9 | 0 | 0 | 0 | 0 | 9 |
 | I1 — Ecosystem integration | 8 | 0 | 0 | 0 | 0 | 8 |
 | N0 — Open decisions | 6 | 0 | 0 | 0 | 0 | 6 |
 | V1 — VM fallback | 8 | 0 | 0 | 0 | 0 | 8 |
 | O — Cross-cutting | 13 | 0 | 0 | 0 | 0 | 13 |
 | A — Adhoc | 0 | 0 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **92** | **1** | **0** | **0** | **0** | **93** |
+| **TOTAL** | **93** | **0** | **0** | **0** | **0** | **93** |
 
-> **Status note:** 1 pending item — **P1.9** (`darkai-ops` image rebuild after Praxis in-tree sync).
+> **Status note:** all lab engineering items closed — no pending items.
 
 **Top priorities (next operator session):**
 
-1. **P1.9** — rebuild `darkai-ops` image to bake the synced Praxis (D0-18) **before the next lab session**; the running container still carries the pre-sync snapshot until then.
+1. **Commit the P1.9 rebuild + compose fixes** (`.praxis/agents` mountpoint, `.praxis` cache bind, dead env removed) — working tree is uncommitted.
+2. **Pre-release scrub:** proprietary course references in `.praxis.policy.json` + `docs/D0-learning-exercises.md` (see release review).
 
 ---
 
@@ -79,7 +80,7 @@ Each session:
 | D0.7 | Praxis source in-tree + parent git (D0-17) | [x] | 2026-07-18 | `tools/praxis/`, `tools/PRAXIS-DARKAI.md` | canonical dev copy at `CADRE-Platform/Praxis` (D0-18); in-tree = synced redacted snapshot |
 | D0.8 | Public framework references verified | [x] | — | `Ref/ref_course_sources.md` | public references only (no external courseware paths) |
 | D0.9 | **P0 validation:** Docker Desktop up → `.\scripts\lab-up.ps1 -TargetPhase core` → both containers healthy | [x] | — | `Deploy_v1_docker/INSTALL.md` §5 | `/health` + `docker exec darkai-ops praxis --help` |
-| D0.10 | **P0 Praxis baseline:** `docker exec darkai-ops praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif` | [x] | — | `phases/p0/README.md` | first operator-run SARIF |
+| D0.10 | **P0 Praxis baseline:** `docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif` → `artifacts/sarif/p0-baseline.sarif` | [x] | — | `phases/p0/README.md` | first operator-run SARIF |
 | D0.11 | Copy `.env` from `.env.example` and document chosen ports | [x] | — | `Deploy_v1_docker/.env` | never commit `.env` |
 | D0.12 | Optional: host `link-praxis.ps1` (skip if using docker-only path) | [x] | — | `scripts/link-praxis.ps1` | docker path is default |
 | D0.13 | `docker compose config` passes on clean clone | [x] | 2026-07-07 | `Deploy_v1_docker/` | automated in dev sessions |
@@ -150,7 +151,7 @@ Each session:
 | P1.6 | `praxis agents audit` on MCP / agent configs | [x] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
 | P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | — | `tools/praxis/` | future — local script or GitHub Action |
 | P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
-| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [ ] | — | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis doctor`; **repeat after every praxis sync** |
+| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-08-16 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (standalone was 25 commits ahead as of 2026-08-16) |
 
 ---
 

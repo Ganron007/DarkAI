@@ -12,8 +12,12 @@ license-tracker.local.md
 # Praxis — in-tree (tracked); ignore deps and local cache only
 tools/praxis/node_modules/
 tools/praxis/.praxis/
-# Repo-root .praxis/ is a symlink to tools/praxis-plugins/ (created by link-praxis.*)
-.praxis/
+# Repo-root .praxis/ may hold a symlink to tools/praxis-plugins/ (created by link-praxis.*)
+# and the Praxis local cache (context.json / history.json) — all ignored...
+.praxis/*
+# ...except .praxis/agents/, which the compose plugin-overlay mount needs to exist on a clean clone
+!.praxis/agents/
+!.praxis/agents/.gitkeep
 
 # Node (repo-wide)
 node_modules/

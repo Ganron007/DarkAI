@@ -13,4 +13,4 @@
 | 0.5 | `scan standard owasp-llm` template | ⏳ EX-P0-006 |
 | 0.6 | Telemetry procedure | ⏳ EX-P0-031 |
 
-**Praxis:** `docker exec darkai-ops praxis scan ci --sarif` → `artifacts/sarif/p0-baseline.sarif`
+**Praxis:** `docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif` → `artifacts/sarif/p0-baseline.sarif`

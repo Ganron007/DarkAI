@@ -68,7 +68,7 @@ Applied to both `prompt_redacted` and `response_redacted` before write:
 ## Praxis alignment
 
 ```powershell
-docker exec darkai-ops praxis scan ci --sarif
+docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif
 ```
 
 Compare SARIF delta after offensive exercises; file gaps in `docs/detection-gap-report.md`.

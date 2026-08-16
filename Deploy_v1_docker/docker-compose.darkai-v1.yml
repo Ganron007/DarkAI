@@ -55,7 +55,6 @@ services:
     mem_limit: ${OPS_MEM_LIMIT:-1g}
     cpus: ${OPS_CPUS:-1.0}
     environment:
-      PRAXIS_CACHE_DIR: /var/lib/darkai/cache
       PRAXIS_OUTPUT_DIR: /workspace/artifacts/sarif
       JUPYTER_TOKEN: ${JUPYTER_TOKEN:-darkai-lab}
     volumes:
@@ -63,6 +62,9 @@ services:
       - ops-data:/var/lib/darkai
       - ../artifacts:/workspace/artifacts
       - ../phases/p0/notebooks:/workspace/phases/p0/notebooks
+      # Praxis writes its local cache to <cwd>/.praxis; the repo mount is ro,
+      # so bind the host's gitignored .praxis/ writable (same pattern as artifacts/).
+      - ../.praxis:/workspace/.praxis
       # Plugin overlay: mount custom DarkAI agents so Praxis's plugin-loader
       # (which scans /workspace/.praxis/agents/) finds them despite the ro repo mount.
       - ../tools/praxis-plugins:/workspace/.praxis/agents

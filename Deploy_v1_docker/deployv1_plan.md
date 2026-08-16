@@ -173,7 +173,7 @@ docker exec darkai-ops praxis --help
 docker exec darkai-ops praxis scan .
 
 # CI scan with SARIF output -> host: artifacts/sarif/darkai-baseline.sarif
-docker exec darkai-ops praxis scan ci --sarif
+docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/darkai-baseline.sarif
 
 # OWASP LLM Top 10 against lab apps (P2+)
 docker exec darkai-ops praxis scan standard owasp-llm

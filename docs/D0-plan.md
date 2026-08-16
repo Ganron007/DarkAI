@@ -81,7 +81,7 @@ Optional governance enrichment can map to **P11 Defensive & GRC** without embedd
 | `praxis scan .` / `scan standard mitre-atlas` | Baseline lab app repos after each phase |
 | `praxis agents audit` | Harden `CLAUDE.md`, `.cursorrules`, MCP manifests in repo / `darkai-ops` |
 | `LLMRedTeam`, `PromptInjectionProber`, `MCPSecurityAgent`, `RAGSecurityAgent`, `MemoryPoisoningAgent` | Pre-flight before publishing vulnerable lab code |
-| `praxis scan ci --sarif` | CI on DarkAI git + custom vulnerable apps |
+| `praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif` | CI on DarkAI git + custom vulnerable apps |
 | `praxis agents serve` | Optional MCP bridge for Cursor during lab authoring |
 | Standards mappers (8 modules) | Phase deliverable: **coverage score** per phase |
 

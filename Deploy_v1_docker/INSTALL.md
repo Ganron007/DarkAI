@@ -195,7 +195,7 @@ docker exec darkai-ops praxis scan .
 
 To produce a SARIF baseline (saved to `artifacts/sarif/` on your host):
 ```powershell
-docker exec darkai-ops praxis scan ci --sarif
+docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif
 ```
 
 ✅ **If all three of (ps healthy + /health + praxis --help) work, the core lab is ready.**
@@ -363,8 +363,8 @@ Check you have network access and Docker Desktop's WSL integration is on (Settin
 docker compose -f docker-compose.darkai-v1.yml build --no-cache darkai-ops
 ```
 
-### Praxis' `scan ci --sarif` writes nothing
-Make sure `C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\artifacts` exists on your host (it does by default). The compose file bind-mounts it writable; SARIF lands in `artifacts\sarif\`.
+### Praxis' `scan ci --sarif <file>` writes nothing
+Make sure `C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\artifacts` exists on your host (it does by default). The compose file bind-mounts it writable; SARIF lands in `artifacts\sarif\`. Note: `--sarif` requires an explicit file argument, e.g. `--sarif /workspace/artifacts/sarif/p0-baseline.sarif`.
 
 ### Docker Desktop is using too much RAM
 Set a `.wslconfig` cap (see §1.5) and `wsl --shutdown`. Or stop the stack with `docker compose ... stop` when not actively using it.

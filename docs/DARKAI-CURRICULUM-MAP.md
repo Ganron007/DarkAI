@@ -49,7 +49,7 @@ Attack (offensive exercise)
 | Command | Purpose | Phase |
 |---------|---------|-------|
 | `praxis scan .` | Baseline repository scan | P0 |
-| `praxis scan ci --sarif` | CI SARIF baseline → `artifacts/sarif/` | P0 |
+| `praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif` | CI SARIF baseline → `artifacts/sarif/` | P0 |
 | `praxis scan standard owasp-llm` | OWASP LLM Top 10 scan on lab apps | P2+ |
 | `praxis agents audit` | MCP / agent config hardening | P3, P6 |
 | `praxis scan . --agent git-history-scanner` | Git history secret scanning | P7 |
