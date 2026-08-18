@@ -42,6 +42,16 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-08-18 — Praxis full re-sync (standalone → in-tree) + ops image rebuilt
+
+**Sync (P1.9 runbook, 2nd run):** standalone `CADRE-Platform/Praxis` @ HEAD `8f4244c` (28 agents, 276/276 tests) → in-tree `tools/praxis/` — 66 files changed (+3274/−1970), ~25 new files (EndpointAgentAbuseAgent, AiInfraInventoryAgent, AgentTelemetryAgent, AST/CST taint engine, dynamic red-team command, EAA catalog, ATLAS knowledge, MCP trust registry, benchmark/ast-engine/redteam tests, THIRD_PARTY_NOTICES, architecture SVG). Deleted upstream-archived `docs/ARCH-REVIEW.md` + `docs/IMPROVEMENT-PLAN.md`. In-tree npm install + `npm test` → **276/276 green**.
+
+**Redaction layer re-applied (4 files):** `legal-risk-agent.js` + `agent-config-scanner.js` (Gitlawb/instructkr/ultraworkers refs stripped), `gitleaks.js` (URL → generic), `package-lock.json` (34 sponsor URLs → generic `https://github.com`; file byte-identical to prior in-tree HEAD). **`agents.test.js` redaction no longer needed** — standalone release-prep commits (88e70ea, cb270a4) removed the internal references upstream. Verified: `rg Gitlawb|instructkr|ultraworkers` → 0 hits.
+
+**Ops image rebuilt + verified:** `docker compose build darkai-ops` → `up -d --force-recreate` → `praxis project doctor` **all checks passed, 28 agents loaded**. `scan ci --sarif /workspace/artifacts/sarif/p0-baseline-20260818.sarif` → SARIF landed (541 KB). New capabilities in the lab container: `praxis redteam` (dynamic AI red teaming), AST/CST taint engine (`--deep`), benchmark/accuracy tooling.
+
+**Side effect:** the previously uncommitted DarkAgent telemetry changes (`agent-telemetry-agent.js`, modified `agents/index.js`/`policy-engine.js`/`agents.test.js`) were superseded by the sync — they were landed upstream in the standalone first, so nothing was lost (as predicted by the sync runbook warning).
+
 ### 2026-08-16 — P1.9 closed: ops rebuild + compose cache fix + Praxis sync runbook
 
 **P1.9 closed:** `darkai-ops` rebuilt (`darkai-v1-darkai-ops:latest`) with the in-tree Praxis (212/212 tests green on host before baking). `praxis project doctor` → **all checks passed** (26 agents loaded, cache writable, OSV reachable, v1.0.0 up-to-date). `praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline-20260816.sarif` → 613 findings, score 13/100 (F, expected — lab is intentionally vulnerable; threshold gate fails as designed).

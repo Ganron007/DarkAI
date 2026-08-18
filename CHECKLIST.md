@@ -151,7 +151,7 @@ Each session:
 | P1.6 | `praxis agents audit` on MCP / agent configs | [x] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
 | P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | — | `tools/praxis/` | future — local script or GitHub Action |
 | P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
-| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-08-16 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (standalone was 25 commits ahead as of 2026-08-16) |
+| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-08-18 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed, 28 agents) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (2026-08-18: re-synced from standalone `8f4244c`) |
 
 ---
 

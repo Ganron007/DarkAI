@@ -486,7 +486,7 @@ export class AgentConfigScanner extends BaseAgent {
   /**
    * Scan .openclaude-profile.json for security issues.
    *
-  * openclaude is a CLI tool, not a server.
+   * openclaude is a CLI tool, not a server.
    * There is no config file, no host/port binding, no auth mechanism.
    * All configuration is via environment variables:
    *   CLAUDE_CODE_USE_OPENAI=1, OPENAI_BASE_URL, OPENAI_MODEL, OPENAI_API_KEY
@@ -536,7 +536,7 @@ export class AgentConfigScanner extends BaseAgent {
    * Scan claw-code config files (.claw.json, .claw/settings.json, .claw/settings.local.json)
    * for insecure settings.
    *
-  * claw-code is a Rust + Python clean-room rewrite of Claude Code.
+   * claw-code is a Rust + Python clean-room rewrite of Claude Code.
    * It is a CLI tool — no server port binding. Config lives in JSON settings files.
    *
    * Checked settings:

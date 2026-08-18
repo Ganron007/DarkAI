@@ -37,6 +37,7 @@
 import fs from 'fs';
 import path from 'path';
 import { createProvider, autoDetectProvider } from '../providers/llm-provider.js';
+import { ASTParser, ScopeTree, TaintTracker, GuardrailDetector } from '../core/ast/index.js';
 
 // Lazy-import ScanPlaybook to avoid circular dep; only used when rootPath is known
 let _ScanPlaybook = null;
@@ -558,7 +559,7 @@ export class DeepAnalyzer {
     const response = await this.provider.complete(
       SINGLE_TIER_SYSTEM,
       prompt,
-      { maxTokens: 1500, ...(model ? { model } : {}) }
+      { maxTokens: 4000, ...(model ? { model } : {}) }
     );
 
     this._trackCost(prompt.length, response.length);
@@ -618,7 +619,7 @@ export class DeepAnalyzer {
   }
 
   /**
-   * Get file content around the finding for LLM context.
+   * Get file content around the finding for LLM context, enriched with AST scope context.
    * @param {object} finding
    * @param {number} windowLines — Lines before/after (default: 20 = 40 line window)
    */
@@ -629,6 +630,32 @@ export class DeepAnalyzer {
       const content = fs.readFileSync(finding.file, 'utf-8');
       const lines = content.split('\n');
       const lineNum = finding.line || 1;
+
+      // Extract AST & Scope structural context
+      let astHeader = '';
+      try {
+        const parsed = ASTParser.parse(content, finding.file);
+        const scopeTree = ScopeTree.build(parsed.ast, content);
+        const encFn = scopeTree.getEnclosingFunction(lineNum);
+        const taint = TaintTracker.evaluateFinding({
+          file: finding.file,
+          line: lineNum,
+          matched: finding.matched || '',
+          code: content,
+          scopeTree,
+        });
+        const guard = GuardrailDetector.checkProtection(finding, content);
+
+        const details = [];
+        if (encFn) details.push(`Enclosing Function: ${encFn.name}(${encFn.params ? encFn.params.join(', ') : ''}) [lines ${encFn.range.startLine}-${encFn.range.endLine}]`);
+        if (taint.sanitizer) details.push(`Detected Sanitizer: ${taint.sanitizer}`);
+        if (taint.isStatic) details.push(`Static Evaluation: Value is a hardcoded constant`);
+        if (guard.isProtected) details.push(`AI Defense Guardrail: ${guard.guardrail}`);
+
+        if (details.length > 0) {
+          astHeader = `[AST Structural Context]\n${details.map(d => `* ${d}`).join('\n')}\n\n`;
+        }
+      } catch { /* AST fallback */ }
 
       let context;
       if (this.largeContext) {
@@ -641,11 +668,12 @@ export class DeepAnalyzer {
           .join('\n');
       }
 
-      if (context.length > this.maxFileChars) {
-        context = context.slice(0, this.maxFileChars) + '\n... (truncated)';
+      const fullContext = astHeader + context;
+      if (fullContext.length > this.maxFileChars) {
+        return fullContext.slice(0, this.maxFileChars) + '\n... (truncated)';
       }
 
-      return context;
+      return fullContext;
     } catch {
       return '';
     }
@@ -669,18 +697,59 @@ export class DeepAnalyzer {
       .replace(/\s*```\s*$/i, '')
       .trim();
 
+    let parsed = null;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(item =>
-        item.findingId &&
-        typeof item.tainted === 'boolean' &&
-        typeof item.sanitized === 'boolean' &&
-        ['confirmed', 'likely', 'unlikely', 'false_positive'].includes(item.exploitability)
-      );
+      parsed = JSON.parse(cleaned);
     } catch {
-      return [];
+      parsed = null;
     }
+
+    // Reasoning models often emit prose before/after the JSON despite
+    // instructions — fall back to extracting the first valid JSON array.
+    if (!Array.isArray(parsed)) {
+      parsed = this._extractJsonArray(text);
+    }
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter(item =>
+      item.findingId &&
+      typeof item.tainted === 'boolean' &&
+      typeof item.sanitized === 'boolean' &&
+      ['confirmed', 'likely', 'unlikely', 'false_positive'].includes(item.exploitability)
+    );
+  }
+
+  /**
+   * Scan free text for the first balanced, parseable JSON array.
+   * Handles models that wrap JSON in prose or markdown.
+   */
+  _extractJsonArray(text) {
+    for (let start = 0; start < text.length; start++) {
+      if (text[start] !== '[') continue;
+      let depth = 0, inStr = false, esc = false;
+      for (let i = start; i < text.length; i++) {
+        const ch = text[i];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+          continue;
+        }
+        if (ch === '"') inStr = true;
+        else if (ch === '[') depth++;
+        else if (ch === ']') {
+          depth--;
+          if (depth === 0) {
+            try {
+              const candidate = JSON.parse(text.slice(start, i + 1));
+              if (Array.isArray(candidate) && candidate.length > 0) return candidate;
+            } catch { /* not valid JSON — keep scanning */ }
+            break;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   _estimateCost(count) {

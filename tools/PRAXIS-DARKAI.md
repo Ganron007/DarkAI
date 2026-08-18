@@ -8,7 +8,7 @@
 > `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`
 > (tracked as CHECKLIST **P1.9**; verify with `docker exec darkai-ops praxis project doctor`).
 >
-> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). Known drift at last check (2026-08-16): in-tree was **25 commits behind** standalone HEAD (`b8e127f`, 27 agents vs in-tree 26). The ops image baked on 2026-08-16 carries the in-tree state, not standalone HEAD.
+> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-08-18** from standalone HEAD `8f4244c` — **28 agents** (new: EndpointAgentAbuse, AiInfraInventory, AgentTelemetry), 276/276 tests, AST/CST taint engine + dynamic red-team + Pro report included. Redaction layer re-applied (4 files: `legal-risk-agent.js`, `agent-config-scanner.js`, `gitleaks.js`, `package-lock.json`; `agents.test.js` no longer needs redaction — standalone release-prep removed the internal references upstream). Ops image rebuilt same day and verified (`praxis project doctor` all passed, 28 agents loaded).
 >
 > **Deprecated path:** `C:\STUDY\Github\praxis` — deleted (was redirect stub).
 
@@ -175,7 +175,7 @@ copy** — `git show HEAD:tools/praxis/<file>`:
 - `cli/agents/legal-risk-agent.js`
 - `cli/agents/agent-config-scanner.js`
 - `cli/utils/intel/sources/gitleaks.js`
-- `cli/__tests__/agents.test.js` (redacted comment blocks)
+- `cli/__tests__/agents.test.js` (redacted comment blocks — **not currently needed**; standalone release-prep commits removed the references upstream. Re-check each sync)
 - `package-lock.json` (sponsor URLs)
 
 Diff each redacted file against the freshly copied one and restore the

@@ -787,6 +787,7 @@ export const SKIP_DIRS = new Set([
   '.docusaurus',
   '.storybook',
   '.praxis',
+  '.praxis-backup',
 ]);
 
 export const SKIP_EXTENSIONS = new Set([
@@ -807,7 +808,9 @@ export const SKIP_EXTENSIONS = new Set([
   // Binaries
   '.exe', '.dll', '.so', '.dylib', '.bin', '.o', '.a',
   // Maps
-  '.map'
+  '.map',
+  // Scan report artifacts (machine-generated; re-scanning re-flags old findings)
+  '.sarif'
 ]);
 
 // Auto-generated lockfiles — large, no real secrets, cause false positives
@@ -829,6 +832,11 @@ export const SKIP_FILENAMES = new Set([
 
 // Maximum file size to scan (1MB)
 export const MAX_FILE_SIZE = 1_000_000;
+
+// Scanner hardening: cap files materialized per scan so a pathological
+// repo (or a hostile one) can't exhaust memory. Generous by design —
+// 200k files exceeds any realistic repo; hostile trees are truncated.
+export const MAX_SCAN_FILES = 200_000;
 
 // =============================================================================
 // .GITIGNORE LOADING

@@ -86,7 +86,8 @@ export async function auditCommand(targetPath = '.', options = {}) {
 
   if (!fs.existsSync(absolutePath)) {
     console.error(chalk.red(`  Path does not exist: ${absolutePath}`));
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   if (!machineOutput) {
@@ -94,7 +95,9 @@ export async function auditCommand(targetPath = '.', options = {}) {
   }
 
   // ── Cache Layer ──────────────────────────────────────────────────────────
-  const useCache = options.cache !== false;
+  // --deep forces a fresh scan so taint analysis covers every finding,
+  // not just the ones from files changed since the last cached run.
+  const useCache = options.cache !== false && !options.deep;
   const cache = new CacheManager(absolutePath);
   let cacheData = useCache ? cache.load() : null;
   let cacheDiff = null;
@@ -435,7 +438,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
   }
 
   // ── Output ────────────────────────────────────────────────────────────────
-  console.log();
+  if (!machineOutput) console.log();
 
   if (options.csv) {
     outputCSV(filteredFindings, depVulns, scoreResult, absolutePath);
@@ -449,27 +452,39 @@ export async function auditCommand(targetPath = '.', options = {}) {
     printReport(scoreResult, filteredFindings, depVulns, recon, remediationPlan, absolutePath, filesScanned);
   }
 
-  // ── HTML Report (always generate unless machine output) ───────────────────
-  if (!options.json && !options.sarif && !options.csv && !options.md) {
+  // ── HTML Report — always on for human output, or when --html is explicit ──
+  const explicitHtml = typeof options.html === 'string' || options.html === true;
+  if (explicitHtml || (!options.json && !options.sarif && !options.csv && !options.md)) {
     const htmlPath = typeof options.html === 'string' ? options.html : 'praxis-report.html';
     const reporter = new HTMLReporter();
-    reporter.generateFullReport(scoreResult, filteredFindings, depVulns, recon, remediationPlan, absolutePath, htmlPath);
-    console.log();
-    console.log(chalk.cyan(`  Full report: ${chalk.white.bold(htmlPath)}`));
-    console.log(chalk.gray(`  Dashboard:   `) + chalk.cyan(''));
+    reporter.generateToFile(scoreResult, filteredFindings, recon, absolutePath, htmlPath);
+
+    // If --html-dir or --suite specified, also generate granular multi-page report suite
+    if (options.htmlDir || options['html-dir'] || options.suite) {
+      const suiteDir = typeof (options.htmlDir || options['html-dir'] || options.suite) === 'string'
+        ? (options.htmlDir || options['html-dir'] || options.suite)
+        : 'report';
+      reporter.generateReportSuite(scoreResult, filteredFindings, depVulns, recon, remediationPlan, absolutePath, suiteDir);
+    }
+
+    // Keep stdout pure JSON/SARIF when combined with machine output
+    const note = machineOutput ? console.error : console.log;
+    note();
+    note(chalk.cyan(`  Full report: ${chalk.white.bold(htmlPath)}`));
+    note(chalk.gray(`  Dashboard:   `) + chalk.cyan(''));
 
     // PDF export
     if (options.pdf) {
       const pdfPath = typeof options.pdf === 'string' ? options.pdf : 'praxis-report.pdf';
       const result = generatePDF(path.resolve(htmlPath), path.resolve(pdfPath));
       if (result) {
-        console.log(chalk.cyan(`  PDF report:  ${chalk.white.bold(pdfPath)}`));
+        note(chalk.cyan(`  PDF report:  ${chalk.white.bold(pdfPath)}`));
       } else {
         // Fallback: print-optimized HTML
         const fallbackPath = pdfPath.replace(/\.pdf$/, '.print.html');
         generatePrintHTML(path.resolve(htmlPath), path.resolve(fallbackPath));
-        console.log(chalk.yellow(`  Chrome not found — saved print-optimized HTML: ${fallbackPath}`));
-        console.log(chalk.gray('  Open in a browser and Print → Save as PDF'));
+        note(chalk.yellow(`  Chrome not found — saved print-optimized HTML: ${fallbackPath}`));
+        note(chalk.gray('  Open in a browser and Print → Save as PDF'));
       }
     }
   }
@@ -580,8 +595,12 @@ export async function auditCommand(targetPath = '.', options = {}) {
   }
 
   // ── Exit code logic ─────────────────────────────────────────────────────
-  let threshold = 75;
+  // Only gate the exit code when --fail-below is explicitly requested;
+  // a plain scan reports findings and exits 0 (CI gating belongs to `scan ci`).
+  // Use process.exitCode (natural event-loop drain) instead of process.exit()
+  // so in-flight libuv handles (plugin dynamic imports, etc.) close cleanly.
   if (options.failBelow !== undefined) {
+    let threshold = 75;
     if (options.failBelow === 'baseline') {
       // Read baseline score from .praxis/hermes-baseline.json
       const baselinePath = path.join(absolutePath, '.praxis', 'hermes-baseline.json');
@@ -598,11 +617,11 @@ export async function auditCommand(targetPath = '.', options = {}) {
         threshold = 0;
       }
     } else {
-      threshold = parseInt(options.failBelow, 10) || 75;
+      const parsed = parseInt(options.failBelow, 10);
+      threshold = Number.isNaN(parsed) ? 75 : parsed;
     }
+    process.exitCode = scoreResult.score >= threshold ? 0 : 1;
   }
-
-  process.exit(scoreResult.score >= threshold ? 0 : 1);
 }
 
 /**
@@ -826,12 +845,27 @@ function outputJSON(scoreResult, findings, depVulns, recon, agentResults, remedi
         counts: v.counts,
       }])
     ),
-    findings: findings.map(f => ({
-      file: f.file, line: f.line, severity: f.severity, category: f.category,
-      rule: f.rule, title: f.title, description: f.description, fix: f.fix,
-      cwe: f.cwe, owasp: f.owasp,
-      ...(f.standards ? { standards: f.standards } : {}),
-    })),
+    findings: findings.map(f => {
+      const normFile = String(f.file || '')
+        .replace(/\\/g, '/')
+        .replace(/^[a-zA-Z]:\/+/, '')
+        .replace(/^.*\/Praxis\/showcase-target\//, 'showcase-target/')
+        .replace(/^.*\/Praxis\//, '');
+      return {
+        file: normFile, line: f.line, severity: f.severity, category: f.category,
+        rule: f.rule, title: f.title, description: f.description, fix: f.fix,
+        cwe: f.cwe, owasp: f.owasp,
+        ...(f.eaa ? { eaa: f.eaa } : {}),
+        ...(f.confidence ? { confidence: f.confidence } : {}),
+        ...(f.standards ? { standards: f.standards } : {}),
+        ...(f.deepAnalysis ? { deepAnalysis: f.deepAnalysis } : {}),
+        ...(f.aiClassification ? {
+          aiClassification: f.aiClassification,
+          ...(f.aiReason ? { aiReason: f.aiReason } : {}),
+          ...(f.aiFix ? { aiFix: f.aiFix } : {}),
+        } : {}),
+      };
+    }),
     depVulns: depVulns.map(d => ({
       severity: d.severity, package: d.package || d.id, description: d.description,
     })),
@@ -894,7 +928,7 @@ function outputSARIF(findings, rootPath) {
         driver: {
           name: 'praxis',
           version: '4.0.0',
-          informationUri: 'https://github.com//praxis',
+          informationUri: 'https://github.com/Ganron007/Praxis',
           rules: Object.values(rules),
         }
       },
