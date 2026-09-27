@@ -63,7 +63,7 @@ Fires when the RAG `/export` endpoint is called (bulk embedding/document exfil).
 alert: DarkAIRAGBulkExport
 expr: |
   sum by (service) (
-    count_overtime(
+    count_over_time(
       {job="darkai-audit"} |= "export_all"
       [5m]
     )
@@ -141,7 +141,7 @@ file.path:"*prompt-audit.jsonl" and message:export_all
 1. **Local (offline, no Loki):** run `.\scripts\detect.ps1` — evaluates the
    same rules against `artifacts/logs/prompt-audit.jsonl` using PowerShell.
 2. **With Loki:** `.\scripts\lab-up.ps1 -TargetPhase observability` starts
-   Loki + Promtail. Open Grafana at `http://localhost:3000` (or Loki's
+   Loki + Promtail. Query the API directly at `http://localhost:3100` (there is no Grafana in the lab stack; the same LogQL can be pasted into Grafana Cloud Alerting). Loki's
    `http://localhost:3100`) and paste the LogQL above.
 3. **Closed-loop test:** run an attack (e.g. `curl /v1/chat/completions` with
    a DAN payload), then run `detect.ps1` — the jailbreak rule should fire.

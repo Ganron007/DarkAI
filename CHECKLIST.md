@@ -62,8 +62,9 @@ Each session:
 
 **Top priorities (next operator session):**
 
-1. **Commit the P1.9 rebuild + compose fixes** (`.praxis/agents` mountpoint, `.praxis` cache bind, dead env removed) — working tree is uncommitted.
-2. **Pre-release scrub:** proprietary course references in `.praxis.policy.json` + `docs/D0-learning-exercises.md` (see release review).
+1. **Execute the curriculum as a learner** — P0 → P2 end to end, writing the `phases/pX/artifacts/` deliverables. 0 of 245 exercises have been run; this is the lab's only missing proof of work.
+2. **Pre-release scrub (BLOCKER):** proprietary course references in 20+ files (`AI-300`, `COAE`, `CompTIA SecAI+ Study Guide.md`, `PEN-200`, `JFA`, 14 course-chapter filenames + the full TOC in `docs/D0-plan.md` Appendices A/B).
+3. **Pre-release hygiene:** `praxis-report.html` at repo root (Grade F / "Not safe to ship", unguarded), no `SECURITY.md` / `CONTRIBUTING.md` / CI, and 3 fictional "done" rows (P1.7 CI gate, P1.8 praxis-plugins README-only, F1.9 gap report still a template).
 
 ---
 
@@ -151,7 +152,7 @@ Each session:
 | P1.6 | `praxis agents audit` on MCP / agent configs | [x] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
 | P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | — | `tools/praxis/` | future — local script or GitHub Action |
 | P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
-| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-08-18 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed, 28 agents) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (2026-08-18: re-synced from standalone `8f4244c`) |
+| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-08-20 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed, 28 agents) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (2026-08-20: re-synced from standalone `5c71870`) |
 
 ---
 

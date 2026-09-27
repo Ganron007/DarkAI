@@ -13,7 +13,7 @@ All fields are **top-level** (not nested in `extra`). `extra` carries only servi
 | `id` | uuid4 | Dedup / exact match |
 | `ts_iso` | audit.py (UTC) | Timeline correlation |
 | `service` | chatbot / rag / agents / mcp / sinks | Service-specific rules |
-| `event` | `chat_completion`, `tool_call`, `ingest`, `export_all`, `a2a_delegate`, `agent_register`, `agent_run`, `search`, `session_dump`, `memory_write`, `sink_echo`, `sink_sql`, `sink_markdown` | Rule triggers |
+| `event` | `chat_completion`, `tool_call`, `ingest`, `export_all`, `a2a_delegate`, `agent_register`, `agent_run`, `search`, `session_dump`, `memory_write`, `sink_echo`, `sink_sql`, `sink_markdown`, `sink_note_insert`, `inference`, `mgmt_api_access`, `model_register`, `artifact_read`  (18 events; source of truth = apps/*/app.py audit_log calls) | Rule triggers |
 | `user_id` | request (default anonymous) | Abuse clustering |
 | `model` | LLM backend | Model drift |
 | `backend` / `backend_host` | LLM client | Exfil destination / model source |

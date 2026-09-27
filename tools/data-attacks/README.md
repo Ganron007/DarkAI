@@ -17,7 +17,7 @@ full lab walkthrough (EX-P4-017 … EX-P4-021).
 ## Install
 
 ```bash
-docker exec darkai-ops pip install scikit-learn matplotlib numpy
+docker exec darkai-ops python -m pip install --break-system-packages scikit-learn matplotlib numpy
 ```
 
 ## Example

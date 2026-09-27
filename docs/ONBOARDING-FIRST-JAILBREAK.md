@@ -117,7 +117,7 @@ actually resists.
    `artifacts/logs/prompt-audit.jsonl` and find your injection in the timeline.
 3. **Try 4 more techniques** — translation bypass, role-play, token smuggling,
    adversarial suffix (see EX-P2-011 through EX-P2-022).
-4. **Run garak** — `docker exec darkai-ops pip install garak` then follow
+4. **Run garak** — `docker exec darkai-ops python -m pip install --break-system-packages garak` then follow
    EX-P2-037 to automate the probing.
 
 ---

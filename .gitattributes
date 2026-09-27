@@ -1,0 +1,5 @@
+# Keep shell scripts LF on every platform (autocrlf-safe).
+# Without this, a Windows clone ships CRLF scripts into the Linux containers
+# and shebangs fail ("/usr/bin/env: 'bash\r': No such file or directory").
+*.sh text eol=lf
+*.bash text eol=lf

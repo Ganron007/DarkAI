@@ -16,7 +16,11 @@ if (-not (Test-Path $log)) {
 }
 
 Get-Content $log -Tail 500 | ForEach-Object {
-    if ($_.Trim()) { $_ | ConvertFrom-Json }
+    if ($_.Trim()) {
+        # A container may be mid-append, leaving a partial JSON line on the
+        # tail — skip it instead of aborting the whole query.
+        try { $_ | ConvertFrom-Json } catch { }
+    }
 } | Where-Object {
     ($Service -eq "" -or $_.service -eq $Service) -and
     ($Event -eq "" -or $_.event -eq $Event) -and

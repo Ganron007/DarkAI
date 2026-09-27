@@ -35,7 +35,9 @@ RUN chmod 0755 /usr/local/bin/praxis
 RUN if ! getent group 1000 >/dev/null; then groupadd -g 1000 darkai; fi \
     && if ! getent passwd 1000 >/dev/null; then useradd -m -u 1000 -g 1000 -s /bin/bash darkai; fi \
     && mkdir -p /workspace /var/lib/darkai /workspace/phases/p0/notebooks \
-    && chown -R 1000:1000 /opt/praxis /var/lib/darkai /workspace
+    && chown -R 1000:1000 /opt/praxis /var/lib/darkai /workspace \
+    # Debian ships python3 only; the lab docs invoke `python` inside darkai-ops
+    && ln -sf /usr/bin/python3 /usr/local/bin/python
 
 WORKDIR /workspace
 USER 1000:1000

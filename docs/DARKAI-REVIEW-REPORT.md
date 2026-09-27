@@ -96,7 +96,7 @@ The core learning path is structured into **14 distinct phases (P0 to P13)**. Th
 
 ### P7 — AI Supply Chain
 * **Offensive Focus:** Stealing or poisoning model weights, exploiting deserialization bugs in models (such as unsafe Pickle files), LoRA adapter poisoning, tensor steganography (`tools/data-attacks/tensor_stego.py`), and git history secret leaks.
-* **Praxis Defensive Validation:** Scanning artifact directories for dangerous weights serialization using `ModelFileScanner`, verifying repository commits using `SupplyChainAudit`, and scanning git history for leaked secrets using `praxis scan . --agent git-history-scanner` (EX-P7-016) — classifies each finding as active or historical.
+* **Praxis Defensive Validation:** Scanning artifact directories for dangerous weights serialization using `ModelFileScanner`, verifying repository commits using `SupplyChainAudit`, and scanning git history for leaked secrets using `praxis scan env .` (EX-P7-016) — classifies each finding as active or historical.
 * **Investigation (P13 Track):** Investigating file hashes, repository commits, and registry downloads to map weight modifications back to the delivery pipeline.
 
 ### P8 — AI Infrastructure & Evasion

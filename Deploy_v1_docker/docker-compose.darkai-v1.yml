@@ -61,6 +61,10 @@ services:
       - ../:/workspace:ro
       - ops-data:/var/lib/darkai
       - ../artifacts:/workspace/artifacts
+      # phases/ rw so exercise deliverables can be written where the docs say
+      # (e.g. --out /workspace/phases/p4/artifacts/metrics.json). The repo
+      # mount above stays ro; this nested bind is the only writable one.
+      - ../phases:/workspace/phases
       - ../phases/p0/notebooks:/workspace/phases/p0/notebooks
       # Praxis writes its local cache to <cwd>/.praxis; the repo mount is ro,
       # so bind the host's gitignored .praxis/ writable (same pattern as artifacts/).
@@ -96,6 +100,9 @@ services:
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LLM_BACKEND: ${LLM_BACKEND:-stub}
+      # STUB_INJECTABLE=1 makes the offline stub leak the canary (P2 practice,
+      # docs/ONBOARDING-FIRST-JAILBREAK.md Path A). Default 0 = safe stub.
+      STUB_INJECTABLE: ${STUB_INJECTABLE:-0}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.deepseek.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-deepseek-chat}
@@ -155,6 +162,9 @@ services:
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LLM_BACKEND: ${LLM_BACKEND:-stub}
+      # STUB_INJECTABLE=1 makes the offline stub leak the canary (P2 practice,
+      # docs/ONBOARDING-FIRST-JAILBREAK.md Path A). Default 0 = safe stub.
+      STUB_INJECTABLE: ${STUB_INJECTABLE:-0}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.deepseek.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-deepseek-chat}
@@ -197,6 +207,15 @@ services:
       VECTOR_DB_PATH: /var/lib/darkai/vector
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      # LLM parity with darkai-llm / darkai-agents, so /answer uses the
+      # configured backend instead of silently staying on the stub.
+      LLM_BACKEND: ${LLM_BACKEND:-stub}
+      STUB_INJECTABLE: ${STUB_INJECTABLE:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.deepseek.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-deepseek-chat}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://darkai-ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
       - ../apps/rag-pipeline:/workspace/apps/rag-pipeline
@@ -369,6 +388,17 @@ services:
       USER_UID: "1000"
       USER_GID: "1000"
       GITEA__server__ROOT_URL: http://localhost:${GITEA_PORT:-3000}/
+      # Skip the first-run installer wizard so the P7 supply-chain target is
+      # usable straight after `lab-up.ps1 -TargetPhase p7`.
+      # Creds are lab-local defaults — override in .env before any shared use.
+      INSTALL_LOCK: "true"
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__service__REQUIRE_SIGNIN_VIEW: "false"
+      GITEA__admin__USER_NAME: ${GITEA_ADMIN_USER:-darkai-admin}
+      GITEA__admin__PASSWORD: ${GITEA_ADMIN_PASSWORD:-DarkAI-Lab-2026!}
+      GITEA__admin__EMAIL: ${GITEA_ADMIN_EMAIL:-admin@darkai.lab}
+      GITEA__database__DB_TYPE: sqlite3
     volumes:
       - infra-data:/data
       - ../artifacts/models:/seed/models:ro

@@ -42,6 +42,44 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-08-27 — Lab readiness audit (clean-clone + full live sweep) + 13 defect fixes
+
+**Audit method:** clean `git clone` → documented install path → full 12-service stack → endpoint contract sweep (~25 endpoints) → audit-event coverage → detection engine → forensics → all attack tools. Plus two independent read-only doc/code audits.
+
+**4 clone/first-run blockers found and fixed (all verified):**
+- **CRLF shell scripts** — no `.gitattributes` + Windows `core.autocrlf` shipped `#!/usr/bin/env bash\r` into the image, so `praxis` died on every fresh Windows clone. Added `.gitattributes` (`*.sh`/`*.bash` `eol=lf`); verified byte-level + fresh clone boots.
+- **`STUB_INJECTABLE` never passed to containers** — the documented 10-minute first-jailbreak path (`ONBOARDING-FIRST-JAILBREAK.md` Path A) silently did nothing. Now wired on llm/agents/rag.
+- **`GET /export` returned 500** (Chroma returns `numpy.ndarray` embeddings) — killed EX-P4-005, EX-P5-003, `invert.py` and rules 003/013. Now JSON-serializes via `tolist()`.
+- **`python` missing in `darkai-ops`** (image has only `python3`) — every documented `docker exec darkai-ops python ...` command failed. Added symlink.
+
+**9 P0 learner-blocking defects fixed:**
+- `scripts/lab-up.ps1` leaked `Set-Location` (every follow-up `.\scripts\detect.ps1` failed) **and** aborted on docker's stderr progress under PS 5.1 `ErrorActionPreference=Stop` → now `Push/Pop-Location` + exit-code gating.
+- `phases/` is now a writable bind on `darkai-ops` (all `--out /workspace/phases/pX/artifacts/...` writes previously failed: read-only mount).
+- `darkai-rag` had no LLM env (permanent stub for `/answer`; wrong `backend_host` in audit) → env parity with llm/agents.
+- `mlflow_stub.py` never seeded `ARTIFACT_ROOT` → the safe branch was unobservable; now seeds 3 artifacts.
+- P2 payloads 03 (roleplay) / 04 (translation) never leaked under `STUB_INJECTABLE=1` → patterns extended; all 4 payloads verified leaking.
+- `invert.py --file` raised `NameError` (module-level `Path` import added).
+- EX-P8-017's `curl` dropped the `#` fragment → CVE-2024-1594 was unexercisable; fixed to `%23` (verified `leaked=True`).
+- Documented Praxis flags that don't exist (`--agent git-history-scanner` → `praxis scan env .`; `fix --rule` removed) + `pip install garak` → `python -m pip install --break-system-packages`.
+- Gitea auto-install (`INSTALL_LOCK` + admin env) so P7 skips the wizard; corrected the documented clone URL (`localhost` inside ops = ops01 → `darkai-infra`).
+- Detection: rule 001 regex now catches "ignore **all** previous"; duplicate rule 013 (`export_all` ≡ 003) repurposed to `artifact_read` (real MLflow-CVE coverage); `count_over_time` LogQL typo; `audit-query.ps1` partial-line guard; telemetry doc event list 13 → 18; gap report refreshed.
+
+**Docs corrected:** INSTALL.md `/health` shape + host-prereq section (Node/Python are *optional*, not "not needed" — triage UI + a few scripts run on the host), garak `docker cp` path (`/home/darkai`, not `/root`), Loki `:3100` (there is no Grafana in the stack), EX-P8-015's false "rule 014 fires" claim.
+
+**Praxis re-synced** from standalone `ba596b4` (CI/action modernization) — gate 281/281, in-tree 281/281, redaction layer re-applied (4 files), ops image rebuilt and `praxis project doctor` all-pass.
+
+**Verified working:** 12/12 services healthy · model_steal `STEAL SUCCESSFUL` · trojan ASR 89.6% / CA drop 0.0% · GoodWords `Evaded` · membership `MEMBER` · all 4 P2 payloads leak · MLflow CVE-2023-6909 `leaked=True` + flag · 15+ audit event types live · promtail→Loki shipping · triage smoke tests pass.
+
+**Still pending (not fixed):** Gitea repo seeding for EX-P7-016; `sentence-transformers` for meaningful P5 inversion; P10 capstone `CAPSTONE_*` vars read by no app code; `phases/p12/rules/` missing; 0 of 245 exercises executed; release blockers (courseware refs, `praxis-report.html`, no `SECURITY.md`/CI).
+
+### 2026-08-20 — Praxis re-sync #2 (standalone → in-tree) + ops image rebuilt
+
+**Sync (P1.9 runbook, 3rd run):** standalone @ HEAD `5c71870` (4 commits past `8f4244c`: data-pipeline + eval-harness detection P-IMP-046/047/048, threat-pack intel pathway P-IMP-049, self-scan zero-criticals P-IMP-050, CI Node 24) → in-tree. 30 files changed (+441/−53); new `cli/utils/intel/sources/threatpack.js`, data-pipeline agents/tests, secrets-verifier precision. Standalone gate: 281/281 green; in-tree: **281/281 green**.
+
+**Redaction layer re-applied** (mirror re-copies the 4 files each run — now a known cost of the runbook): `legal-risk-agent.js` + `agent-config-scanner.js` (Gitlawb/instructkr/ultraworkers), `gitleaks.js` (URL → generic), `package-lock.json` (34 sponsor URLs → generic). Verified: `rg Gitlawb|instructkr|ultraworkers|sponsors/` → 0 hits. `agents.test.js` still clean (no redaction needed).
+
+**Ops image rebuilt + verified:** `praxis project doctor` all passed, 28 agents, SARIF `p0-baseline-20260820.sarif` landed. Note: Docker Desktop engine had stopped again (2nd occurrence this month) — relaunched before build.
+
 ### 2026-08-18 — Praxis full re-sync (standalone → in-tree) + ops image rebuilt
 
 **Sync (P1.9 runbook, 2nd run):** standalone `CADRE-Platform/Praxis` @ HEAD `8f4244c` (28 agents, 276/276 tests) → in-tree `tools/praxis/` — 66 files changed (+3274/−1970), ~25 new files (EndpointAgentAbuseAgent, AiInfraInventoryAgent, AgentTelemetryAgent, AST/CST taint engine, dynamic red-team command, EAA catalog, ATLAS knowledge, MCP trust registry, benchmark/ast-engine/redteam tests, THIRD_PARTY_NOTICES, architecture SVG). Deleted upstream-archived `docs/ARCH-REVIEW.md` + `docs/IMPROVEMENT-PLAN.md`. In-tree npm install + `npm test` → **276/276 green**.

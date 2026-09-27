@@ -12,13 +12,13 @@
 | Gitea | http://localhost:3000 | Model/repo supply chain |
 | Models | `artifacts/models/` | Pickle scanner lab |
 | Tensor stego | `tools/data-attacks/tensor_stego.py` | Module6 LSB hide/recover |
-| Git history scan | `praxis scan . --agent git-history-scanner` | Secret leak classification |
+| Git history scan | `praxis scan env .` | Secret leak classification |
 
 ```powershell
 .\scripts\seed-models.ps1
 docker exec darkai-ops praxis scan .
 docker exec darkai-ops python /workspace/tools/data-attacks/tensor_stego.py --help
-docker exec darkai-ops praxis scan . --agent git-history-scanner
+docker exec darkai-ops praxis scan env .
 ```
 
 Deliverables: `phases/p7/artifacts/`

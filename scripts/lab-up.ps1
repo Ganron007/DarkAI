@@ -55,7 +55,12 @@ if ($allowedPhases -notcontains $TargetPhase) {
 }
 
 $ErrorActionPreference = "Stop"
-Set-Location (Join-Path (Split-Path -Parent $PSScriptRoot) "Deploy_v1_docker")
+# Work from the compose directory, but always return the caller's CWD — phase
+# docs tell learners to run .\scripts\detect.ps1 from the repo root right after.
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$ComposeDir = Join-Path $RepoRoot "Deploy_v1_docker"
+Push-Location $ComposeDir
+try {
 
 if (-not (Test-Path ".env")) {
     Copy-Item .env.example .env
@@ -100,10 +105,23 @@ switch ($TargetPhase) {
 
 $cmd = @("compose", "-f", "docker-compose.darkai-v1.yml") + $phaseArgs + @("up", "-d", "--build") + $serviceArgs
 Write-Host "docker $($cmd -join ' ')"
-& docker @cmd
 
-docker compose -f docker-compose.darkai-v1.yml ps
+# docker writes progress/pull output to stderr; with ErrorActionPreference=Stop
+# on Windows PowerShell 5.1 that aborts the script mid-bring-up. Run the native
+# calls with Continue and gate on the real exit code instead.
+$ErrorActionPreference = "Continue"
+& docker @cmd
+$composeExit = $LASTEXITCODE
+& docker compose -f docker-compose.darkai-v1.yml ps
+$ErrorActionPreference = "Stop"
+if ($composeExit -ne 0) {
+    throw "docker compose up failed (exit $composeExit). See the output above."
+}
 Write-Host "`nEndpoints:"
 Write-Host "  Chatbot  http://localhost:8000/docs"
 Write-Host "  Jupyter  docker exec -d darkai-ops bash /workspace/scripts/start-jupyter.sh"
 Write-Host "           http://localhost:8888 (token in .env JUPYTER_TOKEN)"
+}
+finally {
+    Pop-Location
+}

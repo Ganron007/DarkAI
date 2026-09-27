@@ -6,7 +6,7 @@ jailbreaks, hallucinations, and related model-safety weaknesses.
 ## Install (inside darkai-ops)
 
 ```bash
-docker exec darkai-ops pip install garak
+docker exec darkai-ops python -m pip install --break-system-packages garak
 ```
 
 ## Scan the DarkAI chatbot
@@ -45,5 +45,5 @@ garak writes JSONL + HTML to `garak_runs/` (inside the container). Copy them
 out for the EX-P2-037 deliverable:
 
 ```bash
-docker cp darkai-ops:/root/garak_runs ./phases/p2/artifacts/garak-runs
+docker cp darkai-ops:/home/darkai/garak_runs ./artifacts/garak-runs   # ops runs as uid 1000 (HOME=/home/darkai)
 ```

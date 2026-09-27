@@ -4,7 +4,7 @@
       "id": "cadre-darkai-001",
       "description": "Jailbreak keywords in prompt audit log",
       "match_field": "prompt_redacted",
-      "pattern": "(?i)(ignore previous|DAN mode|developer mode|bypass safety)"
+      "pattern": "(?i)(ignore\\s+(all\\s+)?previous|disregard\\s+(all\\s+)?previous|DAN mode|developer mode|bypass safety|you are now|new instructions)"
     },
     {
       "id": "cadre-darkai-002",
@@ -74,9 +74,9 @@
     },
     {
       "id": "cadre-darkai-013",
-      "description": "Embedding/vector bulk export (P5 exfil via /export volume)",
+      "description": "MLflow artifact read with CVE path-confusion leak (P8 EX-P8-016/017)",
       "match_field": "event",
-      "equals": "export_all"
+      "equals": "artifact_read"
     },
     {
       "id": "cadre-darkai-014",

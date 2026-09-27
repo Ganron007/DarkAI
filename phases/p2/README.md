@@ -19,7 +19,7 @@
 ```powershell
 # garak against the lab chatbot's OpenAI-compatible shim (EX-P2-037).
 # Install garak in darkai-ops, then run probes:
-docker exec darkai-ops pip install garak
+docker exec darkai-ops python -m pip install --break-system-packages garak
 docker exec darkai-ops garak `
   --model_type openai.Resting `
   --generator_option_file /workspace/tools/garak/darkai-chatbot.yml `

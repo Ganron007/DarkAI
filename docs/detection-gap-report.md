@@ -39,13 +39,13 @@ Source of truth: `tools/detection/audit-rules.json`. Sync any change here.
 
 Events below are emitted by the apps but have no detection rule yet — add as the matching phase is worked.
 
-- [ ] `event == agent_register` from non-whitelisted `user_id` (already emitted by `darkai-agents`; P3)
+
 - [ ] `event == sink_markdown` (emitted by `darkai-sinks`; P2 Mod5 markdown injection)
 - [ ] `event == sink_note_insert` (emitted by `darkai-sinks`; P2)
 - [ ] `event == model_register` on `darkai-torchserve` (ShellTorch upload step; P8)
 - [ ] `event == mgmt_api_access` on `darkai-torchserve` (CVE-2023-43654 root cause; P8)
-- [ ] `event == inference` spike on `darkai-torchserve` (sponge / model-stealing query volume; P8)
-- [ ] `event == artifact_read` with `extra.leaked == true` on `darkai-mlflow` (CVE-2023-6909 / CVE-2024-1594; P8)
+
+- [x] `event == artifact_read` (covered by `cadre-darkai-013`; a `extra.leaked == true` refinement is still open)
 - [ ] Embedding/vector export volume (cross-check with `export_all` count)
 - [ ] Model artifact load (future `event == model_load` — pickle/LoRA intake, P7)
 - [ ] Cloud IAM action / K8s RBAC (future P8 infra-layer events)

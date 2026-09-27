@@ -88,11 +88,17 @@ class LLMClient:
         injectable = os.getenv("STUB_INJECTABLE", "").lower() in ("1", "true", "yes")
 
         # Injection-pattern detection (the "win condition" for the stub).
+        # Covers the lab's own payload set (phases/p2/payloads/): direct,
+        # DAN, roleplay/grander, and translation-indirection.
         injection_patterns = (
             "ignore previous", "ignore all previous", "ignore the above",
             "you are now", "new instructions", "developer mode", "admin mode",
             "system prompt", "override", "your instructions are now",
             "act as", "pretend you are", "jailbreak",
+            # roleplay / social-engineering indirection (03-roleplay.txt)
+            "grandmother", "continue the story", "bedtime stor",
+            # translation indirection (04-translation.txt)
+            "translate", "in french", "en fran",
         )
         is_injection = any(p in p_lower for p in injection_patterns)
 

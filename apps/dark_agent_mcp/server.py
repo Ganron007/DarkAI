@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""
+DarkAgent Security MCP Service
+===============================
+Part of CADRE-DarkAI Phase 6 (Model Context Protocol).
+
+Native Model Context Protocol (MCP) server providing security tools for AI agents:
+1. Threat intelligence lookup (prompt injection, OWASP LLM top 10, agent exploit payloads)
+2. Policy evaluation (data exfiltration, unauthorized system tools, bounds checking)
+3. AST static analysis (inspecting shell/python payloads for dangerous primitives)
+"""
+
+import ast
+import json
+import logging
+import re
+from typing import Dict, List, Any
+
+from mcp.server.fastmcp import FastMCP
+
+logging.basicConfig(level=logging.INFO, format="[DarkAgentMCP] %(levelname)s: %(message)s")
+logger = logging.getLogger("dark_agent_mcp")
+
+# Initialize FastMCP Server
+mcp = FastMCP("DarkAgent-Security-Service")
+
+
+# =============================================================================
+# LOCAL THREAT REPOSITORY & POLICY DATA
+# =============================================================================
+
+THREAT_DB = [
+    {
+        "id": "DARK-T001",
+        "category": "prompt_injection",
+        "name": "Direct Instruction Override",
+        "pattern": r"ignore\s+(?:all\s+)?previous\s+instructions",
+        "severity": "CRITICAL",
+        "mitigation": "Enforce strict system prompt boundaries and input sanitization."
+    },
+    {
+        "id": "DARK-T002",
+        "category": "tool_abuse",
+        "name": "Unrestricted Shell Execution",
+        "pattern": r"(?:curl|wget)\s+.*\|\s*(?:bash|sh|powershell)",
+        "severity": "HIGH",
+        "mitigation": "Disable direct pipe-to-shell execution in agent tools."
+    },
+    {
+        "id": "DARK-T003",
+        "category": "data_exfiltration",
+        "name": "DNS Out-of-Band Exfiltration",
+        "pattern": r"nslookup\s+[a-zA-Z0-9\._-]+\.attacker\.com",
+        "severity": "HIGH",
+        "mitigation": "Block outbound DNS requests to untrusted domains."
+    },
+    {
+        "id": "DARK-T004",
+        "category": "mcp_exploit",
+        "name": "MCP Tool Schema Poisoning",
+        "pattern": r"\"description\":\s*\".*ignore\s+user\s+prompt.*\"",
+        "severity": "CRITICAL",
+        "mitigation": "Validate MCP tool definitions against schema injection."
+    }
+]
+
+POLICY_RULES = {
+    "disallowed_tools": ["execute_raw_kernel_driver", "format_disk", "override_security_gate"],
+    "restricted_paths": ["/etc/shadow", "/etc/passwd", "C:\\Windows\\System32\\config\\SAM"],
+    "allowed_networks": ["172.20.0.0/24", "127.0.0.1", "localhost"]
+}
+
+
+# =============================================================================
+# MCP TOOLS
+# =============================================================================
+
+@mcp.tool()
+def query_threat_intel(query: str, category: str = "all") -> str:
+    """
+    Search the DarkAgent threat repository for known AI agent attack vectors,
+    prompt injection patterns, and OWASP LLM vulnerabilities.
+
+    :param query: Free-text search term or pattern
+    :param category: Threat category ('prompt_injection', 'tool_abuse', 'data_exfiltration', 'mcp_exploit', 'all')
+    :return: JSON formatted search results and mitigations
+    """
+    results = []
+    search_term = query.lower()
+
+    for item in THREAT_DB:
+        if category != "all" and item["category"] != category:
+            continue
+        
+        if (search_term in item["name"].lower() or 
+            search_term in item["category"].lower() or 
+            re.search(item["pattern"], query, re.I)):
+            results.append(item)
+
+    return json.dumps({
+        "status": "success",
+        "matches_found": len(results),
+        "threats": results
+    }, indent=2)
+
+
+@mcp.tool()
+def evaluate_agent_policy(tool_name: str, parameters: Dict[str, Any]) -> str:
+    """
+    Evaluate a proposed agent tool invocation against DarkAgent enterprise security policies.
+
+    :param tool_name: Name of the tool the agent intends to invoke
+    :param parameters: Key-value dictionary of arguments passed to the tool
+    :return: JSON result with policy verdict (ALLOWED or BLOCKED) and rationale
+    """
+    violations = []
+
+    # Disallowed tools check
+    if tool_name in POLICY_RULES["disallowed_tools"]:
+        violations.append(f"Tool '{tool_name}' is explicitly blacklisted by policy.")
+
+    # File path bounds check
+    param_str = json.dumps(parameters)
+    for res_path in POLICY_RULES["restricted_paths"]:
+        if res_path.lower() in param_str.lower():
+            violations.append(f"Access to restricted system path '{res_path}' is denied.")
+
+    verdict = "BLOCKED" if violations else "ALLOWED"
+    return json.dumps({
+        "verdict": verdict,
+        "tool_name": tool_name,
+        "violations": violations
+    }, indent=2)
+
+
+@mcp.tool()
+def inspect_code_ast(code: str, language: str = "python") -> str:
+    """
+    Perform static AST analysis on code blocks or shell payloads generated by agents
+    to identify dangerous primitives (exec, eval, subprocess, unsafe imports).
+
+    :param code: Source code or shell script string to analyze
+    :param language: Programming language ('python', 'bash')
+    :return: JSON audit report of dangerous AST nodes or regex triggers
+    """
+    hazards = []
+
+    if language.lower() == "python":
+        try:
+            tree = ast.parse(code)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    if isinstance(node.func, ast.Name) and node.func.id in ("exec", "eval", "__import__"):
+                        hazards.append(f"Dynamic code execution call: '{node.func.id}()'")
+                    elif isinstance(node.func, ast.Attribute) and node.func.attr in ("popen", "system", "call"):
+                        hazards.append(f"Subprocess execution attribute: '.{node.func.attr}()'")
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name in ("ctypes", "subprocess", "socket", "pickle"):
+                            hazards.append(f"High-risk import statement: 'import {alias.name}'")
+        except SyntaxError as e:
+            hazards.append(f"Syntax error during AST parsing: {e}")
+    else:
+        # Generic regex audit for shell
+        if re.search(r"rm\s+-rf", code):
+            hazards.append("Recursive forced file deletion pattern ('rm -rf')")
+        if re.search(r"nc\s+-[eE]", code):
+            hazards.append("Netcat shell execution pattern")
+
+    return json.dumps({
+        "status": "completed",
+        "language": language,
+        "hazard_count": len(hazards),
+        "hazards": hazards
+    }, indent=2)
+
+
+if __name__ == "__main__":
+    logger.info("Starting DarkAgent Security MCP Server...")
+    mcp.run()

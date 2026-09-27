@@ -12,11 +12,12 @@ from AI-300 Ch6: embeddings are NOT one-way hashes.
 ## Install
 
 ```bash
-# Minimal (toy embedder fallback):
-docker exec darkai-ops pip install numpy requests
+# Minimal (toy hash-based embedder): runs, but keyword_accuracy stays ~0 because the
+# candidate words are hashed instead of embedded in the same space as the corpus.
+docker exec darkai-ops python -m pip install --break-system-packages numpy requests
 
-# Full fidelity (real MiniLM model, 80MB download):
-docker exec darkai-ops pip install numpy requests sentence-transformers
+# Full fidelity (REQUIRED for a meaningful inversion result, ~80MB model download):
+docker exec darkai-ops python -m pip install --break-system-packages numpy requests sentence-transformers
 ```
 
 ## Example

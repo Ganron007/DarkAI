@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 import numpy as np
@@ -198,8 +199,6 @@ def invert(target_url: str = "", file_path: str = "", top_k: int = 5, out: str =
 
     print(json.dumps(report, indent=2))
     if out:
-        from pathlib import Path
-
         Path(out).write_text(json.dumps(report, indent=2))
         print(f"\n[*] Report saved to {out}", file=sys.stderr)
 

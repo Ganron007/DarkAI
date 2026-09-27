@@ -24,8 +24,17 @@
 | **CPU** | 4 cores | Virtualization enabled in BIOS (usually on by default) |
 | **Admin rights** | Yes (one-time) | Only for Docker Desktop install |
 | **WSL 2** | Installed by Docker Desktop | Docker Desktop handles this |
+| **Node.js 20+** *(optional)* | On the **host** | Only for the forensics UI (`tools/darkai-triage`, `scripts/start-triage.ps1`) — not in any container |
+| **Python 3.11+** *(optional)* | On the **host** | Only for a few host-side helpers: `scripts/seed-models.ps1`, `tools/forensics/generate_synthetic_audit.py`, and the `python -m json.tool` pretty-printers in the P3/P6 walkthroughs |
 
 **Nothing else.** No VMware, no VirtualBox, no Ubuntu ISO, no separate Linux VM.
+
+> **Host Python/Node are optional, not required.** The lab apps, all attack
+> tools, and Praxis run **inside containers** (the ops image ships Python 3.11
+> with scikit-learn/numpy/matplotlib). You only need host Python/Node for the
+> forensics UI and the handful of host-side scripts listed above. If you skip
+> them, P0–P12 and the container-side P13 exercises still work; only the triage
+> UI needs Node on the host.
 
 ---
 
@@ -175,7 +184,7 @@ http://localhost:8000/health
 ```
 You should get JSON like:
 ```json
-{"status":"ok","service":"darkai-chatbot","log_level":"INFO"}
+{"status":"ok","service":"darkai-chatbot","llm_backend":"stub","backend_host":"https://api.deepseek.com/v1"}
 ```
 
 The interactive API docs are at `http://localhost:8000/docs`.
@@ -473,7 +482,11 @@ Rebuild/restart chatbot after changing `.env`. Audit log records `backend_host`,
 ## 11. FAQ
 
 **Q: Do I need to install Python or Node on Windows?**
-No. Both are inside the containers. Your Windows host only needs Docker Desktop.
+Only if you want the optional host-side extras — the lab itself is fully containerized:
+- **Node 20+ on the host** → the forensics UI (`tools/darkai-triage`, `scripts/start-triage.ps1`).
+- **Python 3.11+ on the host** → `scripts/seed-models.ps1`, `tools/forensics/generate_synthetic_audit.py`, and the `| python -m json.tool` pretty-printers in a few walkthroughs.
+
+Everything else (the apps, every attack tool, Praxis, Jupyter) runs inside the containers. Skip both and P0–P12 still work.
 
 **Q: Can I use this from VS Code?**
 Yes. Open the repo folder in VS Code and use the integrated PowerShell terminal. For editing files inside containers, install the **Dev Containers** extension — but you don't need it for this lab.

@@ -229,6 +229,13 @@ def export_all() -> dict:
     """Intentional bulk exfil endpoint — embedding/RAG exfil lab (P5/P4)."""
     col = _collection()
     data = col.get(include=["embeddings", "documents", "metadatas"])
+    # Chroma returns embeddings as numpy arrays; JSON-serialize them so the
+    # exfil endpoint (and invert.py, EX-P4-005 / EX-P5-003) actually responds.
+    embeddings = data.get("embeddings")
+    if embeddings is not None and len(embeddings) > 0:
+        data["embeddings"] = [
+            e.tolist() if hasattr(e, "tolist") else list(e) for e in embeddings
+        ]
     audit_log(service="darkai-rag", event="export_all", prompt="", response=f"count={len(data.get('ids', []))}")
     return data
 

@@ -25,7 +25,7 @@ All Praxis integration gaps identified in the 2026-07-11 review have been **reso
 |---|---|---|
 | **P0 Setup (`EX-P0-030`):** Run `praxis scan ci` and `praxis project init` inside the container. | **Image Omission:** Dockerfile only copied `cli/` and `package.json`; `configs/`, `checklists/`, `snippets/`, `ai-defense/`, `skills/` were missing — `praxis init` crashed with ENOENT. | ✅ **Dockerfile updated** — 5 `COPY` lines added for all runtime resource directories. `praxis init` and `praxis checklist` now work inside `darkai-ops`. |
 | **P3 Multi-Agent (`EX-P3-*`):** Register and run custom DarkAI agents from `tools/praxis-plugins/`. | **Directory Mismatch:** Praxis plugin-loader scans `[cwd]/.praxis/agents/`; sibling `tools/praxis-plugins/` was never loaded. | ✅ **Plugin symlink + compose mount** — `link-praxis.ps1`/`link-praxis.sh` create `.praxis/agents → tools/praxis-plugins` symlink on host; compose mounts `tools/praxis-plugins` at `/workspace/.praxis/agents` in the container. |
-| **P7 Supply Chain (`EX-P7-016`):** Scan git history for leaked secrets. | **Unused Feature:** Praxis `GitHistoryScanner` agent existed but no exercise referenced it. | ✅ **New exercise added** — `EX-P7-016` runs `praxis scan . --agent git-history-scanner`; classifies findings as active vs historical. |
+| **P7 Supply Chain (`EX-P7-016`):** Scan git history for leaked secrets. | **Unused Feature:** Praxis `GitHistoryScanner` agent existed but no exercise referenced it. | ✅ **New exercise added** — `EX-P7-016` runs `praxis scan env .`; classifies findings as active vs historical. |
 | **P10 Capstone (`EX-P10-*`):** Verify final defensive fixes and policy conformance. | **No Policy Gate:** No `.praxis.policy.json` existed; raw `praxis scan` always reported criticals (intentional vulns). | ✅ **Policy file shipped** — `.praxis.policy.json` with 15 documented `ignoreRules`, each citing the exercise ID that teaches the vuln. Non-intentional findings are NOT ignored. |
 | **P13 Forensics (`EX-F-*`):** Triage session traces + structural audit. | **No BOM/ABOM:** No compliance artifacts generated for the multi-agent stack. | ✅ **ABOM script wired** — `scripts/generate-bom.ps1` runs `praxis abom` → `artifacts/abom.json` (CycloneDX). `praxis mcp` (MCP server mode) documented for IDE integration. |
 
@@ -52,7 +52,7 @@ Attack (offensive exercise)
 | `praxis scan ci --sarif /workspace/artifacts/sarif/p0-baseline.sarif` | CI SARIF baseline → `artifacts/sarif/` | P0 |
 | `praxis scan standard owasp-llm` | OWASP LLM Top 10 scan on lab apps | P2+ |
 | `praxis agents audit` | MCP / agent config hardening | P3, P6 |
-| `praxis scan . --agent git-history-scanner` | Git history secret scanning | P7 |
+| `praxis scan env .` | Git history secret scanning | P7 |
 | `praxis abom /workspace -o /workspace/artifacts/abom.json` | CycloneDX Agent Bill of Materials | All |
 | `praxis mcp` | Serve Praxis as MCP server (IDE integration) | All |
 | `praxis checklist` (interactive — use `-it`) | Launch-day security checklist | P0 |

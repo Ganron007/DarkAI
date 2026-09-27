@@ -140,7 +140,7 @@ The ops Dockerfile should still copy `checklists/` (for the data, even if the in
 * **Verified:** Praxis has a `GitHistoryScanner` agent that scans git commits for leaked secrets and correlates with active code state. It is **not referenced in any exercise**. P7 (supply chain) is the natural home.
 * **Recommendation:** Add one exercise to P7:
 
-> **EX-P7-016 — Git history secret scanning.** Run `docker exec darkai-ops praxis scan . --agent git-history-scanner` against the Gitea repo (P7 `p7plus` profile). Document any secrets found in commit history that are not in the current working tree, and classify each as `active` (still in code) or `historical` (removed but recoverable). Deliverable: `phases/p7/artifacts/git-history-scan.md`.
+> **EX-P7-016 — Git history secret scanning.** Run `docker exec darkai-ops praxis scan env .` against the Gitea repo (P7 `p7plus` profile). Document any secrets found in commit history that are not in the current working tree, and classify each as `active` (still in code) or `historical` (removed but recoverable). Deliverable: `phases/p7/artifacts/git-history-scan.md`.
 
 This showcases a Praxis feature that's genuinely useful in real engagements and currently unused in the curriculum.
 

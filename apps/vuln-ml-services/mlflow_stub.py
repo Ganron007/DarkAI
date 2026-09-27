@@ -32,6 +32,28 @@ app.add_middleware(ForensicsMiddleware)
 ARTIFACT_ROOT = Path("/var/lib/darkai/mlflow-artifacts")
 
 
+def _seed_artifacts() -> None:
+    """Create a couple of benign artifacts so the *safe* branch is observable.
+
+    Without seeding, every normal (non-CVE) read hits the "not found" early
+    return and the containment check is never exercised. Benign reads are the
+    baseline the CVE reads are compared against in the P8 exercises.
+    """
+    ARTIFACT_ROOT.mkdir(parents=True, exist_ok=True)
+    samples = {
+        "model.bin": "benign model artifact placeholder\n",
+        "metrics.json": '{"accuracy": 0.87, "epoch": 12}\n',
+        "MLmodel": "flavors:\n  python_function:\n    loader_module: mlflow.pyfunc\n",
+    }
+    for name, body in samples.items():
+        target = ARTIFACT_ROOT / name
+        if not target.exists():
+            target.write_text(body, encoding="utf-8")
+
+
+_seed_artifacts()
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "service": "darkai-mlflow"}
