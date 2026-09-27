@@ -8,7 +8,7 @@
 > `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`
 > (tracked as CHECKLIST **P1.9**; verify with `docker exec darkai-ops praxis project doctor`).
 >
-> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-08-18** from standalone HEAD `8f4244c` — **28 agents** (new: EndpointAgentAbuse, AiInfraInventory, AgentTelemetry), 276/276 tests, AST/CST taint engine + dynamic red-team + Pro report included. Redaction layer re-applied (4 files: `legal-risk-agent.js`, `agent-config-scanner.js`, `gitleaks.js`, `package-lock.json`; `agents.test.js` no longer needs redaction — standalone release-prep removed the internal references upstream). Ops image rebuilt same day and verified (`praxis project doctor` all passed, 28 agents loaded).
+> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-08-20** from standalone HEAD `5c71870` — **28 agents, 281/281 tests** (data-pipeline/eval-harness detection, threat-pack intel pathway, self-scan zero-criticals hardening, CI Node 24). Redaction layer re-applied (4 files: `legal-risk-agent.js`, `agent-config-scanner.js`, `gitleaks.js`, `package-lock.json`; `agents.test.js` no longer needs redaction — standalone release-prep removed the internal references upstream). Ops image rebuilt same day and verified (`praxis project doctor` all passed, 28 agents loaded).
 >
 > **Deprecated path:** `C:\STUDY\Github\praxis` — deleted (was redirect stub).
 
