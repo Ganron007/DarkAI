@@ -8,7 +8,7 @@
 > `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`
 > (tracked as CHECKLIST **P1.9**; verify with `docker exec darkai-ops praxis project doctor`).
 >
-> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-08-20** from standalone HEAD `5c71870` — **28 agents, 281/281 tests** (data-pipeline/eval-harness detection, threat-pack intel pathway, self-scan zero-criticals hardening, CI Node 24). Redaction layer re-applied (4 files: `legal-risk-agent.js`, `agent-config-scanner.js`, `gitleaks.js`, `package-lock.json`; `agents.test.js` no longer needs redaction — standalone release-prep removed the internal references upstream). Ops image rebuilt same day and verified (`praxis project doctor` all passed, 28 agents loaded).
+> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-10-08** from standalone HEAD `0ac5adc` — **v1.2.4 (`praxis-sec`), 28 agents, 563/563 tests** (17 test files; new since 2026-08-20: `praxis web` Security Studio UI, remote git-URL scanning, scan fingerprint + determinism gate, Remediation Ledger, score-trend panel, npm rename `praxis` → `praxis-sec` with `tinyglobby` + `write-file-atomic@5` dep changes). Redaction layer re-applied (4 files: `legal-risk-agent.js`, `agent-config-scanner.js`, `gitleaks.js`, `package-lock.json`; `agents.test.js` no longer needs redaction). Ops image rebuilt same day and verified (`praxis project doctor` all passed, 28 agents loaded).
 >
 > **Deprecated path:** `C:\STUDY\Github\praxis` — deleted (was redirect stub).
 
@@ -54,6 +54,7 @@ Docker lab users can skip host install — Praxis is baked into `darkai-ops`.
 | `praxis mcp` | Serve Praxis as an MCP server (IDE integration — see below) |
 | `praxis checklist` | Interactive launch-day security checklist (use `-it`) |
 | `praxis project doctor` | Environment diagnostics (note: `doctor` is a **subcommand of `project`**) |
+| `praxis web` | Local web UI for scans (opt-in — see § Praxis web UI below) |
 
 Full CLI reference: [tools/praxis/docs/USAGE.md](praxis/docs/USAGE.md).
 
@@ -128,6 +129,34 @@ docker exec darkai-ops praxis project doctor
 SARIF output lands in `/workspace/artifacts/sarif` (bind-mounted writable).
 ABOM output lands in `/workspace/artifacts/abom.json` (gitignored — generated artifact).
 Custom agents from `tools/praxis-plugins/` are mounted at `/workspace/.praxis/agents/`.
+
+## Praxis web UI (opt-in, off by default)
+
+`praxis web` serves the Security Studio UI — run scans from the browser with
+live per-agent progress, a scan-projects registry, score trends, and the
+Remediation Ledger. **Read-only by design:** it cannot apply fixes (use
+`praxis fix` in the CLI). Complements `tools/darkai-triage` (attack
+telemetry) with the defensive side (scan results).
+
+```powershell
+# 1. Token is already in Deploy_v1_docker\.env (PRAXIS_WEB_TOKEN, gitignored).
+#    Generate a fresh one per machine if needed:
+#    python -c "import secrets; print(secrets.token_hex(16))"
+# 2. Start the server inside ops (port 7317 is published by compose):
+docker exec -d darkai-ops bash -lc 'praxis web --host 0.0.0.0 --port 7317 --allow-remote --token "$PRAXIS_WEB_TOKEN"'
+# 3. Open http://localhost:7317 — sign in with the Bearer token
+#    (Authorization: Bearer <token>). Unauthenticated requests get 401.
+```
+
+Posture notes (upstream threat model: `tools/praxis/docs/design/WEB-UI.md`):
+
+- Loopback-only unless `--allow-remote` **and** a ≥16-char token are both
+  given — the server refuses to start otherwise. Our compose publishes the
+  port but the bind policy still holds.
+- Mutating API calls additionally need the `x-praxis-client: praxis-web`
+  anti-CSRF header. Same posture as Jupyter (`JUPYTER_TOKEN` in `.env`).
+- Verified 2026-10-08: project register → UI-driven scan 25/25 agents →
+  report (score 28, 564 findings) — all from the host browser/API.
 
 ## Sync procedure (standalone → in-tree) — the P1.9 runbook
 

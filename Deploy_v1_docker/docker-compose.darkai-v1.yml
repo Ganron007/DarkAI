@@ -57,6 +57,9 @@ services:
     environment:
       PRAXIS_OUTPUT_DIR: /workspace/artifacts/sarif
       JUPYTER_TOKEN: ${JUPYTER_TOKEN:-darkai-lab}
+      # Token for `praxis web --allow-remote` (opt-in UI). Empty = server
+      # refuses remote bind; loopback-only mode needs no token.
+      PRAXIS_WEB_TOKEN: ${PRAXIS_WEB_TOKEN:-}
     volumes:
       - ../:/workspace:ro
       - ops-data:/var/lib/darkai
@@ -74,6 +77,9 @@ services:
       - ../tools/praxis-plugins:/workspace/.praxis/agents
     ports:
       - "${JUPYTER_PORT:-8888}:8888"
+      # Praxis web UI (opt-in, off by default — see tools/PRAXIS-DARKAI.md).
+      # The server binds loopback-only unless started with --allow-remote + token.
+      - "${PRAXIS_WEB_PORT:-7317}:7317"
     healthcheck:
       test: ["CMD", "bash", "-lc", "pgrep -f sleep >/dev/null && command -v praxis >/dev/null"]
       interval: 30s

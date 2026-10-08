@@ -289,6 +289,19 @@ docker exec -d darkai-ops bash /workspace/scripts/start-jupyter.sh
 
 Open `http://localhost:8888` — token from `.env` `JUPYTER_TOKEN` (default `darkai-lab`).
 
+### 6.9b Praxis web UI (opt-in — Security Studio)
+
+After core ops is up, optionally start the read-only scan UI (scan orchestration,
+live progress, score trends — the defensive counterpart to the triage forensics UI):
+
+```powershell
+docker exec -d darkai-ops bash -lc 'praxis web --host 0.0.0.0 --port 7317 --allow-remote --token "$PRAXIS_WEB_TOKEN"'
+```
+
+Open `http://localhost:7317` — authenticate with the Bearer token from `.env`
+`PRAXIS_WEB_TOKEN`. Loopback-only unless `--allow-remote` **and** a ≥16-char token
+are both given. Full posture notes: `tools/PRAXIS-DARKAI.md` § "Praxis web UI".
+
 ### 6.10 Capstone AD bridge (P10 only — much later)
 
 Skip this until you reach P10. It requires network reachability from the Docker bridge to your CADRE AD (`192.168.77.10`). See `deployv1_plan.md` → "Capstone Reuse Model".
@@ -495,7 +508,7 @@ Yes. Open the repo folder in VS Code and use the integrated PowerShell terminal.
 In Docker named volumes (`ops-data`, `llm-data`, etc.) managed by Docker Desktop. They survive `down` but are wiped by `down -v`.
 
 **Q: Is this isolated from my host network?**
-Yes. The `darkai-net` bridge (`172.20.0.0/24`) is a private Docker network. The only exposure to your host is the published ports of the services you start — by profile: 8000 (chatbot), 8100 (agents), 8200 (rag), 8300 (mcp), 8400 (sinks), 8081 (torchserve), 8080 (mlflow), 3000 + 2222 (gitea web + ssh), 8888 (jupyter), 3100 (loki), 11434 (ollama default; 11435 if remapped in `.env`). See `.env` for the canonical list; nothing is exposed unless you bring that profile up.
+Yes. The `darkai-net` bridge (`172.20.0.0/24`) is a private Docker network. The only exposure to your host is the published ports of the services you start — by profile: 8000 (chatbot), 8100 (agents), 8200 (rag), 8300 (mcp), 8400 (sinks), 8081 (torchserve), 8080 (mlflow), 3000 + 2222 (gitea web + ssh), 8888 (jupyter), 7317 (praxis web UI, opt-in), 3100 (loki), 11434 (ollama default; 11435 if remapped in `.env`). See `.env` for the canonical list; nothing is exposed unless you bring that profile up. If a port is already allocated on your host, remap it in `.env` (e.g. `CHATBOT_PORT=8001`) and recreate the service.
 
 **Q: How is this different from the original VM plan?**
 No VMware, no per-role VMs, no 32 GB RAM budget, no GPU passthrough decisions. The same four roles (ops/llm/agents/infra) run as containers on one Docker host (your Windows machine). Decision D0-10 in `docs/N0-decisions-log.md` records this pivot.

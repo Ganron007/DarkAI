@@ -42,6 +42,18 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-10-08 — Praxis re-sync (v1.2.4, 563 tests) + `praxis web` UI wired opt-in
+
+**Sync (P1.9 runbook):** standalone @ `0ac5adc` (41 commits past `ba596b4`; v1.2.4 as `praxis-sec`, 17 test files) → in-tree. Standalone gate 563/563; in-tree `npm install` (dep churn: `tinyglobby`, `write-file-atomic@5`) + **563/563 green**. Redaction layer re-applied (4 files); `rg` verified clean.
+
+**Upstream bug found by wiring the UI:** `cli/commands/web.js:41` called `output.warn()` (does not exist — the export is `warning`), so `praxis web --allow-remote` crashed *after* listen. Fixed upstream in standalone (`0ac5adc`), flowed down in this sync. Lesson: the web-ui tests pin `resolveBind` guards but never the `webCommand` remote path.
+
+**Ops image rebuilt + verified:** `praxis project doctor` all passed, 28 agents. `scan ci --sarif p0-baseline-20261008.sarif` landed (898 KB).
+
+**`praxis web` wired as opt-in (new):** compose publishes `7317` + `PRAXIS_WEB_TOKEN` passthrough (token generated into local gitignored `.env`; `.env.example` carries a `CHANGE_ME` placeholder + generator one-liner). Verified host-side: Bearer-auth 200 + Security Studio page, project register, UI-driven scan **25/25 agents → report (score 28, 564 findings)**. Docs: `tools/PRAXIS-DARKAI.md` usage table + new § "Praxis web UI", `INSTALL.md` §6.9b + port list. Server left **stopped** — start per docs when needed.
+
+**Port note (local only, not committed):** this host's C2 stack holds port 8000, so local `.env` keeps `CHATBOT_PORT=8001`. INSTALL.md now documents the generic remap recipe.
+
 ### 2026-08-27 — Lab readiness audit (clean-clone + full live sweep) + 13 defect fixes
 
 **Audit method:** clean `git clone` → documented install path → full 12-service stack → endpoint contract sweep (~25 endpoints) → audit-event coverage → detection engine → forensics → all attack tools. Plus two independent read-only doc/code audits.
