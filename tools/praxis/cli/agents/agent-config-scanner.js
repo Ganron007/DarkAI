@@ -22,7 +22,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import fg from 'fast-glob';
+import fg from '../core/glob.js';
 import { BaseAgent, createFinding } from './base-agent.js';
 
 // =============================================================================
@@ -105,7 +105,7 @@ const MEMORY_GLOBS = [
 // PATTERNS — Prompt Injection & Malicious Instructions in Agent Config Files
 // =============================================================================
 
-const PATTERNS = [
+export const PATTERNS = [
   // ── Prompt Override Injection (ASI01) ────────────────────────────────────
   {
     rule: 'AGENT_CFG_PROMPT_OVERRIDE',

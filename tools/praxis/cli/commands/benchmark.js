@@ -7,8 +7,8 @@
  * typical vulnerability rates in web applications and open source projects.
  *
  * USAGE:
- *   npx praxis benchmark [path]       Compare against industry averages
- *   npx praxis benchmark . --json     Output as JSON
+ *   npx praxis-sec benchmark [path]       Compare against industry averages
+ *   npx praxis-sec benchmark . --json     Output as JSON
  *
  * DATA SOURCES:
  *   - OWASP Web Application Security Statistics (2024)
@@ -32,9 +32,9 @@ import {
   MAX_FILE_SIZE,
   loadGitignorePatterns
 } from '../utils/patterns.js';
-import { isHighEntropyMatch, getConfidence } from '../utils/entropy.js';
+import { isHighEntropyMatch, getConfidence, isDocumentedSecretExample } from '../utils/entropy.js';
 import * as output from '../utils/output.js';
-import fg from 'fast-glob';
+import fg from '../core/glob.js';
 
 // =============================================================================
 // INDUSTRY BENCHMARKS (aggregated from public research)
@@ -150,6 +150,7 @@ export async function benchmarkCommand(targetPath = '.', options = {}) {
           pattern.pattern.lastIndex = 0;
           let match;
           while ((match = pattern.pattern.exec(line)) !== null) {
+            if (isDocumentedSecretExample(pattern.name, match[0])) continue;
             if (pattern.requiresEntropyCheck && !isHighEntropyMatch(match[0])) continue;
             secretFindings.push({
               file, line: lineNum + 1, column: match.index + 1,

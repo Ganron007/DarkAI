@@ -6,17 +6,19 @@
  * This is the main entry point for the multi-agent security audit.
  *
  * USAGE:
- *   npx praxis red-team [path]           Full multi-agent audit
- *   npx praxis red-team . --agents injection,auth  Run specific agents
- *   npx praxis red-team . --json         JSON output
- *   npx praxis red-team . --html report.html  Generate HTML report
- *   npx praxis red-team . --sarif        SARIF output
+ *   npx praxis-sec red-team [path]           Full multi-agent audit
+ *   npx praxis-sec red-team . --agents injection,auth  Run specific agents
+ *   npx praxis-sec red-team . --json         JSON output
+ *   npx praxis-sec red-team . --html report.html  Generate HTML report
+ *   npx praxis-sec red-team . --sarif        SARIF output
  */
 
 import fs from 'fs';
 import path from 'path';
+import { renderFindingsSARIF } from '../core/output/sarif.js';
 import chalk from 'chalk';
 import ora from 'ora';
+import { displayPath } from '../core/paths.js';
 import { buildOrchestratorAsync } from '../agents/index.js';
 import { SwarmOrchestrator } from '../agents/swarm-orchestrator.js';
 import { ReconAgent } from '../agents/recon-agent.js';
@@ -31,6 +33,9 @@ import { printBanner } from '../utils/output.js';
 
 export async function redTeamCommand(targetPath = '.', options = {}) {
   const absolutePath = path.resolve(targetPath);
+
+  // Any of these formats owns stdout; decorative output must not follow it.
+  const machineOutput = !!(options.json || options.sarif || options.html || options.sbom);
 
   if (!fs.existsSync(absolutePath)) {
     output.error(`Path does not exist: ${absolutePath}`);
@@ -168,7 +173,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
   } else if (options.html) {
     const reporter = new HTMLReporter();
     const htmlPath = typeof options.html === 'string' ? options.html : 'praxis-report.html';
-    reporter.generateToFile(scoreResult, filteredFindings, recon, absolutePath, htmlPath);
+    reporter.generateToFile(scoreResult, filteredFindings, recon, absolutePath, htmlPath, agentResults);
     output.success(`HTML report saved to ${htmlPath}`);
   } else {
     printResults(scoreResult, filteredFindings, recon, agentResults, depVulns, absolutePath);
@@ -201,14 +206,19 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
   }
 
   // ── 9. Trend ────────────────────────────────────────────────────────────────
-  const trend = scoringEngine.getTrend(absolutePath, scoreResult.score);
-  if (trend) {
-    const arrow = trend.diff > 0 ? chalk.green('↑') : trend.diff < 0 ? chalk.red('↓') : chalk.gray('→');
-    console.log();
-    console.log(chalk.gray(`  Trend: ${trend.previousScore} → ${trend.currentScore} ${arrow} (${trend.diff > 0 ? '+' : ''}${trend.diff})`));
-  }
+  // Suppressed for machine output. `scan redteam . --sarif > results.sarif` must
+  // produce a parseable file; printing a trend line after the SARIF document
+  // corrupts it, and `audit.js` already guards the same way via `machineOutput`.
+  if (!machineOutput) {
+    const trend = scoringEngine.getTrend(absolutePath, scoreResult.score);
+    if (trend) {
+      const arrow = trend.diff > 0 ? chalk.green('↑') : trend.diff < 0 ? chalk.red('↓') : chalk.gray('→');
+      console.log();
+      console.log(chalk.gray(`  Trend: ${trend.previousScore} → ${trend.currentScore} ${arrow} (${trend.diff > 0 ? '+' : ''}${trend.diff})`));
+    }
 
-  console.log();
+    console.log();
+  }
 
   // Exit code
   process.exit(scoreResult.score >= 75 ? 0 : 1);
@@ -258,7 +268,7 @@ function printResults(scoreResult, findings, recon, agentResults, depVulns, root
     console.log(chalk.yellow('  ' + '─'.repeat(58)));
 
     for (const f of findings.slice(0, 20)) {
-      const relFile = path.relative(rootPath, f.file).replace(/\\/g, '/');
+      const relFile = displayPath(f.file, rootPath);
       const sevColor = SEV_COLOR[f.severity] || chalk.white;
       const aiTag = f.aiClassification === 'FALSE_POSITIVE'
         ? chalk.gray(' [FP]')
@@ -287,9 +297,9 @@ function printResults(scoreResult, findings, recon, agentResults, depVulns, root
     console.log();
     console.log(chalk.yellow.bold('  Next steps:'));
     console.log(chalk.gray('    1. Review and fix findings above'));
-    console.log(chalk.gray('    2. Run again: ') + chalk.cyan('npx praxis red-team .'));
-    console.log(chalk.gray('    3. Generate report: ') + chalk.cyan('npx praxis red-team . --html report.html'));
-    console.log(chalk.gray('    4. Set policy: ') + chalk.cyan('npx praxis policy init'));
+    console.log(chalk.gray('    2. Run again: ') + chalk.cyan('npx praxis-sec red-team .'));
+    console.log(chalk.gray('    3. Generate report: ') + chalk.cyan('npx praxis-sec red-team . --html report.html'));
+    console.log(chalk.gray('    4. Set policy: ') + chalk.cyan('npx praxis-sec policy init'));
   } else {
     console.log();
     output.success('All agents report clean — safe to ship!');
@@ -329,51 +339,13 @@ function outputJSON(scoreResult, findings, recon, agentResults) {
   }, null, 2));
 }
 
+/**
+ * SARIF for GitHub Code Scanning.
+ *
+ * Delegates to the shared serializer in `cli/core/output/sarif.js`; this was
+ * a private copy hardcoding a driver version of `4.0.0` and carrying no
+ * `security-severity`.
+ */
 function outputSARIF(findings, rootPath) {
-  const rules = {};
-  for (const f of findings) {
-    if (!rules[f.rule]) {
-      rules[f.rule] = {
-        id: f.rule,
-        name: f.title || f.rule,
-        shortDescription: { text: f.title || f.rule },
-        fullDescription: { text: f.description || '' },
-        defaultConfiguration: {
-          level: ['critical', 'high'].includes(f.severity) ? 'error' : 'warning',
-        },
-        helpUri: 'https://github.com/Ganron007/Praxis',
-      };
-    }
-  }
-
-  const sarif = {
-    version: '2.1.0',
-    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
-    runs: [{
-      tool: {
-        driver: {
-          name: 'praxis',
-          version: '4.0.0',
-          informationUri: 'https://github.com/Ganron007/Praxis',
-          rules: Object.values(rules),
-        }
-      },
-      results: findings.map(f => ({
-        ruleId: f.rule,
-        level: ['critical', 'high'].includes(f.severity) ? 'error' : 'warning',
-        message: { text: `${f.title}: ${f.description}` },
-        locations: [{
-          physicalLocation: {
-            artifactLocation: {
-              uri: path.relative(rootPath, f.file).replace(/\\/g, '/'),
-              uriBaseId: '%SRCROOT%',
-            },
-            region: { startLine: f.line, startColumn: f.column || 1 },
-          }
-        }],
-      })),
-    }],
-  };
-
-  console.log(JSON.stringify(sarif, null, 2));
+  console.log(renderFindingsSARIF(findings, { rootPath }));
 }

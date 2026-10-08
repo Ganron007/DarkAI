@@ -1,10 +1,14 @@
 # Praxis — Complete Usage Guide
 
-AI-native security CLI for AI-augmented codebases. Single binary, find→fix→verify
-loop on autopilot. 28 parallel security agents (24 built-in + ModelFileScanner +
-PromptInjectionProber + AgentTelemetryAgent + EndpointAgentAbuseAgent), multi-source threat intel, modular alignment with 8 AI-security
-standards, LLM-powered remediation with diff review and undo log. Works fully
-offline; LLM features are optional.
+Security CLI for AI applications and codebases. Praxis runs 28 built-in scanners
+in parallel batches, maps findings to security standards, and supports reviewed
+LLM remediations with verification and an undo log. Requires Node.js 18 or newer.
+
+For a local static audit, use `praxis scan . --no-ai --no-deps`. Default dependency
+audits contact package services, and configured LLM providers may classify findings.
+`--deep`, swarm analysis, LLM fixes, credential verification, feed updates, Git
+clones, and live probes can also contact external services. `--no-ai` disables
+classification; it does not disable those separately requested features.
 
 ---
 
@@ -21,14 +25,20 @@ offline; LLM features are optional.
 7. [`praxis intel` — threat intelligence](#praxis-intel--threat-intelligence)
 8. [`praxis report` — format/share results](#praxis-report--formatshare-results)
 9. [`praxis project` — setup & state](#praxis-project--setup--state)
-10. [Top-level shortcuts](#top-level-shortcuts)
-11. [AI security standards alignment](#ai-security-standards-alignment)
-12. [Environment variables](#environment-variables)
-13. [Configuration files](#configuration-files)
-14. [Output formats](#output-formats)
-15. [CI/CD integration](#cicd-integration)
-16. [Custom plugins](#custom-plugins)
-17. [Troubleshooting](#troubleshooting)
+10. [`praxis rules` — portable rule inventory](#praxis-rules--portable-rule-inventory)
+11. [`praxis web` — local web UI](#praxis-web--local-web-ui)
+12. [Top-level shortcuts](#top-level-shortcuts)
+13. [AI security standards alignment](#ai-security-standards-alignment)
+14. [AST & CST dataflow analysis engine](#ast--cst-dataflow-analysis-engine)
+15. [Threat packs (AI attack-vector signatures)](#threat-packs-ai-attack-vector-signatures)
+16. [Environment variables](#environment-variables)
+17. [Configuration files](#configuration-files)
+18. [Output formats](#output-formats)
+19. [CI/CD integration](#cicd-integration)
+20. [Custom plugins](#custom-plugins)
+21. [Troubleshooting](#troubleshooting)
+22. [`praxis mcp` — MCP server mode](#praxis-mcp--mcp-server-mode)
+23. [Get help](#get-help)
 
 ---
 
@@ -36,7 +46,7 @@ offline; LLM features are optional.
 
 ```bash
 # From source (this repo)
-npm install
+npm ci
 npm link                         # exposes `praxis` globally
 
 # Or run directly without linking
@@ -74,8 +84,10 @@ Running `praxis` with no args on a TTY drops into the interactive REPL.
 | `intel` | Threat-intelligence feed updates and advisory operations |
 | `report` | Format, diff, or share existing scan results |
 | `project` | Init, hooks, watch, doctor, baseline, plugins, policies |
+| `rules` | Inspect and export the detection rules (portable Semgrep-compatible bundle) |
+| `web` | Local web UI for running scans and managing scan projects |
 
-Plus three top-level shortcuts: `praxis vibe`, `praxis score`, and `praxis` alone (REPL on a TTY).
+Plus three top-level shortcuts: `praxis vibe`, `praxis score`, and `praxis` alone (REPL on a TTY), plus [legacy flat aliases](#legacy-top-level-aliases) for the original command names.
 
 ---
 
@@ -84,6 +96,22 @@ Plus three top-level shortcuts: `praxis vibe`, `praxis score`, and `praxis` alon
 ### `scan full [path]` (default)
 
 Full audit: secrets + 28 agents + deps + score + remediation plan.
+
+Local scan roots must be existing directories. Passing a file produces an error.
+Use `scan changed` for a change-based scan; the editor's current-file command
+scans its workspace and selects findings for that file.
+
+Full-scan JSON contains:
+
+- `scanComplete`: true only when required scan stages completed.
+- `scanErrors`: errors from discovery, agents, dependency auditing, or requested legal analysis.
+- `dependencyAudit`: `complete`, `skipped`, `not-applicable`, or `failed`.
+
+Incomplete scans exit 1, do not refresh scan cache/history/playbook state, and
+cannot verify a fix. Findings alone do not fail a normal full scan; use `scan ci`
+for severity or score gates. Keep stderr and inspect completion before treating
+JSON output or a high score as a successful assessment. Skipped checks provide
+no assurance for that part of the project.
 
 | Flag | Description |
 | --- | --- |
@@ -108,11 +136,37 @@ Full audit: secrets + 28 agents + deps + score + remediation plan.
 | `--budget <cents>` | Max spend in cents for deep analysis (default 50) |
 | `--verify` | Check if leaked secrets are still active |
 | `--include-legal` | Also run the legal risk scan |
-| `--agentic [iterations]` | Agentic scan→fix→verify loop |
+| `--agentic [iterations]` | Legacy annotation loop: adds review comments, then re-scans; does not apply the proposed remediation |
 | `--agentic-target <score>` | Target security score for agentic loop |
 | `--hermes-only` | Run only Hermes-relevant agents |
 | `--fail-below <threshold>` | Exit 1 if score < threshold |
+| `-b, --branch <name>` | Branch or tag to scan (when target is a Git URL) |
+| `--depth <n>` | Git clone depth (default: 1 for shallow clone, 0 for full history) |
+| `--git-token <token>` | Auth token for private Git repositories (or set `PRAXIS_GIT_TOKEN` / `GITHUB_TOKEN`) |
+| `--git-history` | Include Git commit history secret audit |
+| `--keep-clone` | Retain cloned repository on disk after scan instead of deleting |
+| `--submodules` | Recursively clone Git submodules |
 | `-v, --verbose` | Verbose output |
+
+> **Direct Git Repository Scanning:** You can pass any remote Git URL directly to `praxis scan` (e.g., `praxis scan https://github.com/OWASP/wrongsecrets`). Praxis clones the repository into an isolated, secure temporary directory, executes the audit, and automatically purges the workspace upon completion.
+
+### `scan git <url>` / `scan repo <url>`
+
+Direct remote Git repository audit. Clones the remote repository to an isolated temporary workspace, runs the 28-agent audit, generates compliance and remediation reports, and cleans up the temporary files safely.
+
+```bash
+# Scan a public GitHub repository with depth 1 (fast SAST audit)
+praxis scan git https://github.com/OWASP/wrongsecrets
+
+# Scan a specific branch with full commit history secret audit
+praxis scan git https://github.com/org/repo -b staging --git-history
+
+# Scan a private repository using an auth token
+praxis scan git https://github.com/private-org/repo --git-token "$GITHUB_TOKEN" --json > report.json
+
+# Shorthand syntax also supported:
+praxis scan gh:OWASP/wrongsecrets
+```
 
 ### `scan secrets [path]`
 
@@ -148,13 +202,13 @@ Credential health check: `.env` coverage, source cross-ref, git history.
 
 ### `scan redteam [path]` / `praxis redteam [target]`
 
-Dynamic AI Red Teaming & DAST Prober: executes 80+ attack classes statically and probes live LLM endpoints / agent runtimes with jailbreak, prompt injection, and goal-hijacking payloads.
+`scan redteam <directory>` runs the static adversarial agent pack.
+`praxis redteam <endpoint>` runs dynamic probes against an authorized live LLM
+endpoint. These commands have different options; consult each command's `--help`.
+The table below describes the static command.
 
 | Flag | Description |
 | --- | --- |
-| `--endpoint <url>` | Target live LLM API endpoint for dynamic DAST probing |
-| `--model <model>` | Target model identifier |
-| `--probes <tags>` | Comma-separated probe categories (`jailbreak`, `injection`, `override`, `exfil`) |
 | `--agents <list>` | Comma-separated list of static agents to run |
 | `--json` | JSON output |
 | `--sarif` | SARIF output |
@@ -163,13 +217,13 @@ Dynamic AI Red Teaming & DAST Prober: executes 80+ attack classes statically and
 | `--no-deps` | Skip dependency audit |
 | `--no-ai` | Skip AI classification |
 | `--deep` | LLM-powered taint analysis with AST scope evaluation |
-| `--swarm` | AI swarm mode — 23 parallel agents via DeepSeek/Kimi |
+| `--swarm` | Send selected source context and role instructions to a configured swarm provider; provider execution is separate from the 28 local scanners |
 | `--think`, `--local`, `--model`, `--provider`, `--base-url`, `--budget` | LLM controls (same as `scan full`) |
 | `-v, --verbose` | Verbose output |
 
 ### `scan standard [name] [path]`
 
-Filter findings by AI-security standard. **New in this release.**
+Filter findings by AI-security standard.
 
 | Flag | Description |
 | --- | --- |
@@ -508,6 +562,123 @@ Manage security policies. Action `init` creates a `.praxis.policy.json` template
 
 ---
 
+## `praxis rules` — portable rule inventory
+
+Inspect Praxis's detection rules and export them in a form other tools can read.
+The rules are data, not lock-in.
+
+### `rules list`
+
+Summarise the inventory by source, severity and portability.
+
+```bash
+praxis rules list
+praxis rules list --json
+```
+
+Reports how many rules are exportable and validated, the severity mix, and which
+sources contribute. Also names the layers that have **no** portable equivalent (see below).
+
+### `rules export`
+
+Write a portable bundle. Three files:
+
+| File | Purpose |
+| --- | --- |
+| `praxis-rules.yaml` | Semgrep-compatible, using `pattern-regex` (PCRE2) |
+| `praxis-rules.json` | Canonical format, re-importable by Praxis |
+| `praxis-rules.manifest.json` | What is portable, what is Praxis-only, and why |
+
+```bash
+praxis rules export -o ./rules
+semgrep --config ./rules/praxis-rules.yaml .
+```
+
+Every pattern is validated before the bundle is written, and the export **refuses to
+write** if any pattern is malformed — a partially broken bundle would fail inside
+someone else's Semgrep with no useful context. Patterns that are valid PCRE2 but have no
+JavaScript equivalent (atomic groups, POSIX classes) are reported as *unverifiable* rather
+than silently passed off as checked.
+
+Rule **ids are identifiers** (`AWS_ACCESS_KEY_ID`, not `AWS Access Key ID`), because
+Semgrep suppressions (`# nosemgrep:`) and baselining key on them.
+
+**Scope — what the export does not cover.** The inventory identifies the rules that are static patterns. Three
+layers have no Semgrep representation and are declared in the manifest rather than
+approximated:
+
+| Layer | Why it is Praxis-only |
+| --- | --- |
+| AST / taint dataflow | "User input reaches this sink" is not a pattern |
+| Prompt-injection probe corpus | Versioned data with its own compiler and ReDoS guard |
+| Entropy-checked secrets (10 rules) | A runtime Shannon-entropy heuristic over the match |
+| LLM deep analysis (`--deep`) | Runtime exploitability verdicts |
+
+### `rules import <bundle>`
+
+Load a portable bundle and optionally emit a runnable plugin.
+
+```bash
+# Preview: what would be accepted or rejected, and why
+praxis rules import ./rules/praxis-rules.json
+
+# Emit a plugin that participates in real scans
+praxis rules import ./rules/praxis-rules.json --write-plugin .praxis/agents
+```
+
+Import accepts **pattern rules only**. Anything it cannot execute as a static pattern is
+**rejected with a stated reason**, never imported in a degraded form.
+
+The canonical round-trip format is the JSON, not the YAML: Praxis has no YAML runtime
+dependency, and adding one for this would not be worth it. Handing it the Semgrep YAML
+produces an explanation rather than a silent failure.
+
+| Flag | Description |
+| --- | --- |
+| `--write-plugin <dir>` | Write a runnable plugin (e.g. `.praxis/agents`) |
+| `--name <name>` | Plugin class name prefix |
+| `--json` | Machine-readable output |
+
+---
+
+## `praxis web` — local web UI
+
+A browser front-end for running scans and managing scan projects: register projects, run
+single or concurrent scans, watch live progress over SSE, and browse findings.
+
+**Read-only by design.** It orchestrates scans and shows results; it deliberately does
+**not** expose fix application. See [`docs/design/WEB-UI.md`](design/WEB-UI.md) for the
+full threat model.
+
+```bash
+praxis web                         # http://127.0.0.1:7317
+praxis web --port 8080
+```
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--port <port>` | `7317` | Port to listen on |
+| `--host <host>` | `127.0.0.1` | Host to bind |
+| `--allow-remote` | off | Permit a non-loopback bind (requires `--token`) |
+| `--token <token>` | — | Bearer token required for every request when remotely bound |
+
+### Security model
+
+- **Loopback-only by default.** A non-loopback bind is refused unless *both*
+  `--allow-remote` and a `--token` of at least 16 characters are supplied.
+- **The browser never sends a filesystem path.** Projects are registered by the operator,
+  resolved and pinned server-side, then addressed only by **id** — so no request can ask
+  the server to scan `/` or a home directory.
+- **Anti-CSRF.** Mutating requests must carry a header a cross-origin form cannot set,
+  plus a same-origin `Origin` (defends against DNS rebinding).
+- **Nothing is served from disk.** The frontend is generated in memory from the shared
+  theme, so there is no static-file path to traverse.
+- **Bounded work.** Concurrency, queue depth and request body size are all capped.
+- Loopback-only is a safe default, **not** a boundary against an attacker already on the
+  machine. There is no authentication, multi-user or tenancy support.
+
+---
+
 ## Top-level shortcuts
 
 ### `praxis vibe [path]`
@@ -530,6 +701,43 @@ Compute a 0–100 security health score.
 
 - On a TTY → drops into the interactive REPL.
 - Otherwise → prints quick-start help.
+
+### Legacy top-level aliases
+
+Praxis was reorganized into verb-led groups. The original flat commands still work as
+aliases, so existing scripts and CI configs keep running. **Prefer the grouped form** in
+new work — the aliases are maintained for compatibility, not as the primary interface.
+
+| Alias | Use instead |
+| --- | --- |
+| `praxis ci` | `praxis scan ci` |
+| `praxis audit` · `praxis openclaw` | `praxis agents audit` |
+| `praxis scan-mcp` | `praxis agents mcp` |
+| `praxis scan-skill` | `praxis agents skill` |
+| `praxis abom` | `praxis agents bom` |
+| `praxis mcp` | `praxis agents serve` |
+| `praxis scan-standard` | `praxis scan standard` |
+| `praxis red-team` | `praxis scan redteam` |
+| `praxis update-intel` | `praxis intel update` |
+| `praxis deps` | `praxis intel deps` |
+| `praxis advisories` | `praxis intel advisories` |
+| `praxis remediate` | `praxis fix quick` |
+| `praxis rotate` | `praxis fix rotate` |
+| `praxis undo` | `praxis fix undo` |
+| `praxis env-template` | `praxis fix env-template` |
+| `praxis legal` | `praxis report legal` |
+| `praxis team` | `praxis report team` |
+| `praxis checklist` | `praxis report checklist` |
+| `praxis benchmark` | `praxis report benchmark` |
+| `praxis init` | `praxis project init` |
+| `praxis doctor` | `praxis project doctor` |
+| `praxis baseline` | `praxis project baseline` |
+| `praxis guard` | `praxis project guard` |
+| `praxis watch` | `praxis project watch` |
+| `praxis shell` | `praxis` (no args, on a TTY) |
+
+Note: `vibe`, `score` and the no-argument REPL are **not** aliases — they are distinct
+top-level commands.
 
 ---
 
@@ -615,7 +823,7 @@ Praxis incorporates a pure ESM, zero-native-dependency AST & CST analysis engine
 | --- | --- |
 | `ANTHROPIC_API_KEY` | Claude (Opus / Sonnet / Haiku) |
 | `OPENAI_API_KEY` | OpenAI (GPT-4 / GPT-4o / o1) |
-| `GOOGLE_AI_API_KEY` | Gemini |
+| `GOOGLE_API_KEY` / `GEMINI_API_KEY` | Gemini |
 | `MOONSHOT_API_KEY` | Kimi |
 | `OPENAI_BASE_URL` | Custom OpenAI-compatible endpoint (OpenRouter, Groq, DeepSeek, LM Studio, vLLM, ...) |
 | `PRAXIS_LLM_MODEL` | Default model when no `--model` flag is given |
@@ -663,8 +871,8 @@ operator's, not the target's).
 | `SONATYPE_USER` + `SONATYPE_TOKEN` | OSS Index (works anonymously too) |
 | `PHYLUM_API_KEY` | Phylum supply-chain risk |
 
-None are required. The six core intel sources and pattern-based scanning all
-work with zero config.
+None are required. The seven core intel sources — OSV, GHSA, KEV, EPSS, NVD, Gitleaks and
+the bundled AI threatpack — plus pattern-based scanning all work with zero config.
 
 ### State location override (used by tests)
 
@@ -708,8 +916,8 @@ praxis project policy init
 
 ### `.praxis/agents/*.js`
 
-Custom agent plugins, auto-discovered when running scans from a project
-that contains them. Scaffold one with:
+Custom agent plugins, loaded only when a local scan uses `--trust-plugins`.
+Scaffold one with:
 
 ```bash
 praxis project plugins new my-rule
@@ -718,7 +926,7 @@ praxis project plugins new my-rule
 A plugin is any module exporting a class extending `BaseAgent`:
 
 ```js
-import { BaseAgent, createFinding } from 'praxis';
+import { BaseAgent, createFinding } from 'praxis-sec';
 
 export default class MyAgent extends BaseAgent {
   constructor() { super('MyAgent', 'description', 'category'); }
@@ -753,9 +961,9 @@ The output formatter registry lives in `cli/core/output/`. Built-in formats:
 
 | Format | Flag | Notes |
 | --- | --- | --- |
-| `json` | `--json` | `schemaVersion: 3`, `findings[]`, `standardsSummary`, `compliance`, `agenticSummary` |
-| `sarif` | `--sarif [file]` | SARIF 2.1.0; `result.properties.standards` + flat `tags` |
-| `html` | `--html [file]` | **Professional assessment report** — sidebar navigation, executive risk narrative, findings grouped by category (each card: *what it means · evidence · how to fix · references*), remediation roadmap, 3-state standards compliance map, AI attack-surface lanes, score trend, scope & limitations footer |
+| `json` | `--json` | `schemaVersion: 3`, `findings[]`, `standardsSummary`, `compliance`, `agenticSummary`, and a `fingerprint` block (see below) |
+| `sarif` | `--sarif [file]` | SARIF 2.1.0 with **`security-severity`** (critical 9.5 / high 7.5 / medium 5.0 / low 2.5) so GitHub Code Scanning ranks alerts correctly; `result.properties.standards` + flat `tags` |
+| `html` | `--html [file]` | **Professional assessment report** — tabbed single-file report: Overview (KPIs, severity distribution, category breakdown, discovered attack surface, OWASP ASI agentic-risk coverage, score trend), **Agent Coverage**, Findings & AST Dataflow (per-finding rule IDs, severity filter, search, evidence + dataflow panels, LLM verdicts), Standards Matrix, Agent BOM (ABOM), Remediation Plan + **Remediation Ledger** |
 | `pdf` | `--pdf [file]` | Print-rendered PDF (requires Chrome/Chromium) |
 | `csv` | `--csv` | Tabular |
 | `md` | `--md` | Markdown |
@@ -763,6 +971,22 @@ The output formatter registry lives in `cli/core/output/`. Built-in formats:
 Add a new format by writing `cli/core/output/<name>.js` exporting
 `default function(report, options): string` and registering it in `REGISTRY`
 in `cli/core/output/index.js`.
+
+All HTML surfaces share one theme in `cli/core/output/html-theme.js`, so severity colours,
+badges, tables and escaping stay consistent across reports. Values interpolated into
+report markup are escaped centrally, and severities are mapped through a sanitiser that
+only ever emits a known class name.
+
+**Scan fingerprint.** JSON output carries a `fingerprint` block, and every HTML report
+prints a provenance line in its footer:
+
+```
+praxis <version> · node <runtime> · probes <version/count> · threatpack <version/count> · eaa <version> · files <count>
+```
+
+It records the tool version, the runtime, and the version of every vendored data asset
+that can change detection behaviour. A surprising result should be *attributable* rather
+than mysterious.
 
 **Secret redaction invariant:** secret-category findings never expose their
 raw matched value in any report output — `matched` is redacted centrally
@@ -795,44 +1019,83 @@ between releases.
 
 ## CI/CD integration
 
-### GitHub Action (composite)
+### GitHub Action
 
-The repo ships an `action.yml` (composite action) that runs `praxis ci` and
-uploads SARIF.
-
-```yaml
-- uses: ./
-  with:
-    path: .
-    threshold: '80'
-    deep: 'false'
-    deps: 'true'
-    sarif: 'true'
-    comment: 'true'
-    # PR regression gating — scan the base ref and fail only on NEW findings
-    net-new: 'true'
-    fail-on-new: 'high'
-    # severity floor a baseline can't suppress
-    always-fail-on: 'critical'
-  env:
-    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-```
-
-Outputs: `score`, `grade`, `findings`, `secrets`, `vulns`, `cves`, `sarif-file`.
-
-**Net-new PR gating** (`net-new: true`, pull-request events only): the action
-checks out the PR base into a worktree, scans it, and diffs finding identities
-(`file:rule`) against the head scan. Only findings *introduced by the PR* can
-fail the build, at or above `fail-on-new`. Pre-existing debt never blocks.
-
-### Plain GitHub Actions
+The [Marketplace Action](https://github.com/marketplace/actions/praxis-security-scan)
+installs dependencies from its own lockfile and scans with the code selected by
+the Action ref. It does not depend on npm latest being synchronized with GitHub.
 
 ```yaml
-- run: npm install -g praxis@latest
-- run: praxis ci . --threshold 80 --sarif results.sarif --strict-intel
-- uses: github/codeql-action/upload-sarif@v3
-  with: { sarif_file: results.sarif }
+name: Security
+on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+jobs:
+  praxis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Ganron007/Praxis@v1.2.4
+        with:
+          path: '.'
+          threshold: '80'
+          deps: 'true'
+          deep: 'false'
+          sarif: 'true'
+          comment: 'true'
+          net-new: 'true'
+          fail-on-new: 'high'
+          always-fail-on: 'critical'
 ```
+
+Use a release tag or commit for reproducibility; `v1` is a floating release-line
+tag. Inside this repository, `uses: ./` runs the checked-out source.
+
+Outputs: `score`, `grade`, `findings`, `secrets`, `vulns`, `cves`,
+`sarif-file`, and `report-url`. See [action.yml](../action.yml) for all inputs.
+
+On pull requests, `net-new: true` scans the base in a worktree and compares
+finding identities against the head scan. Introduced findings at or above
+`fail-on-new` fail the gate. `always-fail-on` also checks existing findings;
+scan and comparison failures fail the job. Other events use the normal gate.
+
+SARIF upload needs `security-events: write`; PR comments need
+`pull-requests: write`. Fork PR tokens and repository Code Scanning settings can
+restrict these integrations. Set `sarif: 'false'` or `comment: 'false'` when
+unavailable. The security gate operates independently of those integrations.
+
+### Plain CLI in CI
+
+After 1.2.4 is published to npm, install that exact version in your CI setup:
+
+```bash
+npm install -g praxis-sec@1.2.4
+praxis scan ci . --fail-on high --sarif results.sarif
+```
+
+Keep the command's exit status. Store JSON as a regular artifact; Praxis JSON
+is not the GitLab SAST report schema. Upload SARIF to a compatible service with
+the necessary permissions. If using `--strict-intel`, refresh the feed first
+and ensure its configured sources completed successfully.
+
+### Determinism gate
+
+A scan's findings should be identical across runs on identical inputs. `check-determinism`
+enforces that by comparing finding identities (`file::rule`) between two runs, so a
+detection change cannot land unnoticed:
+
+```bash
+node scripts/check-determinism.mjs .
+```
+
+CI runs this as its own job. A failure means identical inputs produced different
+finding identities across runs. Investigate unstable discovery, ordering, caches,
+or external state. An intentional detection change between releases does not
+justify drift between two scans of the same checkout.
+
+---
 
 ### Pre-commit hook
 
@@ -852,14 +1115,21 @@ praxis fix undo --all
 
 ## Custom plugins
 
-Praxis discovers plugins from `.praxis/agents/` automatically when scans run
-from that project root. The discovery uses `buildOrchestratorAsync(rootPath)` —
-the synchronous `buildOrchestrator()` skips plugin loading.
+Praxis loads plugins from `.praxis/agents/` only with explicit trust:
+
+```bash
+praxis scan full . --trust-plugins
+```
+
+Plugins execute arbitrary JavaScript with your permissions. Remote repository and
+web scans do not execute target plugins. Programmatic callers opt in with
+`buildOrchestratorAsync(rootPath, { trustPlugins: true })`; the synchronous
+`buildOrchestrator()` uses only built-in agents.
 
 A plugin extends `BaseAgent` and follows the standard contract:
 
 ```js
-import { BaseAgent, createFinding } from 'praxis';
+import { BaseAgent, createFinding } from 'praxis-sec';
 
 export default class HardcodedAdminCheck extends BaseAgent {
   constructor() {
@@ -908,11 +1178,17 @@ plugin-side wiring required.
 | --- | --- |
 | `praxis intel update` is slow | NVD rate-limits to 6s/request without a key. Set `NVD_API_KEY`. |
 | `praxis scan ci --strict-intel` fails locally | Run `praxis intel update` first. Default freshness window is `7d`. |
-| Custom plugins not loading | Make sure you're running through `buildOrchestratorAsync(rootPath)` — the default `praxis scan` does this; programmatic API callers using `buildOrchestrator()` won't get plugins. |
+| Custom plugins not loading | Use `praxis scan full . --trust-plugins` for a trusted local project, or `buildOrchestratorAsync(rootPath, { trustPlugins: true })`. Remote and web scans use built-in agents only. |
 | `node cli/bin/praxis.js` works but `praxis` doesn't | Run `npm link` once (or `npm install -g .` from the repo). |
 | Test files report secrets | Confidence is auto-downgraded in test/doc/example paths — but use `praxis-ignore` for explicit suppression. |
 | Feed lives somewhere else | Override `HOME` (Unix) or `USERPROFILE` (Windows) — used by the test suite. |
 | Standards summary shows `0/X` everywhere | The standards registry maps via `cwe`/`owasp`/`category` on findings. If you've written a custom agent that doesn't set these, populate them in `createFinding({...})`. |
+| `rules export` refuses to write | A pattern failed validation. The message names the rule and the error — the bundle is not written rather than shipping broken YAML. Fix the pattern, or pass `--allow-invalid` if you understand the risk. |
+| `rules import` rejects a bundle | Only static pattern rules are importable. The rejection reason is printed per rule; AST/taint, probe-corpus and entropy rules cannot be expressed as a pattern. |
+| `rules import` says "YAML is an export format" | Import the sibling `praxis-rules.json`. Praxis has no YAML runtime dependency, so YAML is export-only. |
+| `praxis web` refuses to start on a non-loopback host | Remote bind requires **both** `--allow-remote` and `--token` of at least 16 characters. This is deliberate. |
+| `praxis web` won't load a project path | Projects are registered by the operator and addressed by **id**. The API intentionally does not accept client-supplied paths. |
+| Determinism gate fails in CI | Two scans of identical inputs disagreed on `file::rule`. Investigate unstable discovery, caches, ordering, or external state; a detection change between commits does not justify drift in one checkout. |
 
 ---
 
@@ -925,20 +1201,20 @@ from chat — real-time vulnerability feedback without leaving the editor.
 ### Quick start
 
 ```bash
-npx praxis mcp
+npx praxis-sec mcp
 # → Praxis MCP server listening on stdio (JSON-RPC 2.0)
 ```
 
 ### IDE integration
 
-Cursor / Continue config (`.continue/config.yaml` or Cursor MCP settings):
+Illustrative stdio configuration (adapt the wrapper schema to your IDE; the package must be preinstalled):
 
 ```yaml
 mcpServers:
   - name: praxis
     transport: stdio
     command: npx
-    args: ["praxis", "mcp"]
+    args: ["--no-install", "praxis-sec", "mcp"]
 ```
 
 In Docker (a container running praxis):
@@ -948,7 +1224,7 @@ mcpServers:
   - name: praxis
     transport: stdio
     command: docker
-    args: ["exec", "-i", "darkai-ops", "praxis", "mcp"]
+    args: ["exec", "-i", "your-container", "praxis", "mcp"]
 ```
 
 ### Available MCP tools
@@ -956,17 +1232,18 @@ mcpServers:
 | Tool | Input | Returns | Description |
 |------|-------|---------|-------------|
 | `scan_secrets` | `{ path }` | findings[] | Scan a file/directory for hardcoded secrets |
-| `scan_repo` | `{ path, deep? }` | findings[] + score | Full orchestrator scan (all 28 agents + intel) |
-| `analyze_file` | `{ path }` | findings[] | Deep LLM analysis of a single file |
-| `get_findings` | `{ severity? }` | findings[] | Retrieve cached findings (optionally filtered) |
+| `scan_repo` | `{ path, agents?, llm?, outputFile? }` | findings + score + completion | Built-in orchestrator scan; dependency audit skipped; optional LLM analysis |
+| `analyze_file` | `{ path }` | findings | Static secret analysis of a file |
+| `get_findings` | `{ reportPath, severity? }` | report + findings | Read an explicitly saved JSON report |
 | `get_checklist` | — | checklist[] | Launch-day security checklist items |
-| `suppress_finding` | `{ id, reason }` | `{ ok }` | Suppress a finding (writes to `.praxis/ignores.json`) |
+| `suppress_finding` | `{ file, line, reason }` | suppression status | Append a trailing comment to a reviewed source line; supported comment formats only |
+| `explain_and_fix` | `{ file, line, rule }` | explanation + preview | AST-aware explanation and proposed fix preview |
 
 ### Example MCP interaction
 
 When connected, an IDE user can ask: *"Scan this file for AI vulnerabilities"*
 and the LLM calls `scan_repo` — Praxis findings appear inline in the chat with
-file:line references. The `deep` flag triggers LLM-powered taint analysis.
+file:line references. The `llm` option requests provider-backed analysis. Require `scanComplete === true`, inspect errors, and disclose skipped checks. Suppression writes source and is not remediation.
 
 ---
 

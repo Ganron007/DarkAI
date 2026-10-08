@@ -6,16 +6,17 @@
  * and incrementally scans modified files.
  *
  * USAGE:
- *   npx praxis watch [path]     Start watching for changes
- *   npx praxis watch . --poll   Use polling (for network drives)
+ *   npx praxis-sec watch [path]     Start watching for changes
+ *   npx praxis-sec watch . --poll   Use polling (for network drives)
  */
 
 import fs from 'fs';
 import path from 'path';
 import chalk from 'chalk';
+import { displayPath } from '../core/paths.js';
 import { execFileSync } from 'child_process';
 import { SKIP_DIRS, SKIP_EXTENSIONS, SKIP_FILENAMES, SECRET_PATTERNS, SECURITY_PATTERNS } from '../utils/patterns.js';
-import { isHighEntropyMatch, getConfidence } from '../utils/entropy.js';
+import { isHighEntropyMatch, getConfidence, isDocumentedSecretExample } from '../utils/entropy.js';
 import * as output from '../utils/output.js';
 import { ScoringEngine } from '../agents/scoring-engine.js';
 
@@ -116,7 +117,7 @@ export async function watchCommand(targetPath = '.', options = {}) {
 
   } catch (err) {
     output.error(`Watch failed: ${err.message}`);
-    console.log(chalk.gray('  Try: npx praxis watch . --poll'));
+    console.log(chalk.gray('  Try: npx praxis-sec watch . --poll'));
     process.exit(1);
   }
 }
@@ -174,6 +175,7 @@ function scanFile(filePath, patterns) {
         pattern.pattern.lastIndex = 0;
         let match;
         while ((match = pattern.pattern.exec(line)) !== null) {
+          if (isDocumentedSecretExample(pattern.name, match[0])) continue;
           if (pattern.requiresEntropyCheck && !isHighEntropyMatch(match[0])) continue;
           findings.push({
             line: i + 1,
@@ -358,7 +360,7 @@ async function watchStateful(absolutePath, options = {}) {
         const scoreColor = scoreResult.score >= 75 ? chalk.cyan : scoreResult.score >= 50 ? chalk.yellow : chalk.red;
         console.log(`  [${timestamp}] ${chalk.white(`${newFindings.length} new finding(s)`)}: Score ${scoreColor(`${scoreResult.score}/100`)}`);
         for (const f of newFindings.filter(f => f.severity === 'critical' || f.severity === 'high')) {
-          const relFile = path.relative(absolutePath, f.file || '');
+          const relFile = displayPath(f.file || '', absolutePath);
           const sev = f.severity === 'critical' ? chalk.red.bold('!!') : chalk.yellow(' !');
           console.log(`    ${sev} ${f.title} — ${relFile}:${f.line}`);
         }
@@ -375,7 +377,7 @@ async function watchStateful(absolutePath, options = {}) {
             provider: stats.provider,
             model: stats.model,
             findings: allFindings.map(f => ({
-              file: path.relative(absolutePath, f.file || ''),
+              file: displayPath(f.file || '', absolutePath),
               line: f.line,
               severity: f.severity,
               rule: f.rule,
@@ -498,7 +500,7 @@ async function watchDeep(absolutePath, options = {}) {
             ? { flagged: scoreResult.agenticSummary.flagged, total: scoreResult.agenticSummary.total }
             : null,
           findings: findings.map(f => ({
-            file: path.relative(absolutePath, f.file || ''),
+            file: displayPath(f.file || '', absolutePath),
             line: f.line,
             severity: f.severity,
             rule: f.rule,
@@ -519,7 +521,7 @@ async function watchDeep(absolutePath, options = {}) {
         console.log(`  [${timestamp}] ${chalk.white(`${findings.length} finding(s)`)}: ${criticals ? chalk.red.bold(`${criticals} critical`) : ''}${criticals && highs ? ', ' : ''}${highs ? chalk.yellow(`${highs} high`) : ''}. Score: ${scoreColor(`${scoreResult.score}/100 ${scoreResult.grade?.letter}`)}`);
 
         for (const f of findings.filter(f => f.severity === 'critical' || f.severity === 'high')) {
-          const relFile = path.relative(absolutePath, f.file || '');
+          const relFile = displayPath(f.file || '', absolutePath);
           const sev = f.severity === 'critical' ? chalk.red.bold('!!') : chalk.yellow(' !');
           const agentic = f.agenticRisk ? chalk.gray(` [${f.agenticRisk.id}]`) : '';
           console.log(`    ${sev} ${f.title} — ${relFile}:${f.line}${agentic}`);
@@ -671,7 +673,7 @@ async function postPRComments(findings, rootPath) {
   ).slice(0, 10); // Max 10 comments per scan
 
   for (const f of criticalOrHigh) {
-    const relFile = path.relative(rootPath, f.file).replace(/\\/g, '/');
+    const relFile = displayPath(f.file, rootPath);
     const body = [
       `**Praxis — ${f.severity.toUpperCase()} finding**`,
       '',

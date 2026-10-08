@@ -6,8 +6,8 @@
  * Same security scan as `audit`, but with personality.
  *
  * USAGE:
- *   npx praxis vibe-check [path]     Run a vibe check
- *   npx praxis vibe-check . --badge  Generate a markdown badge
+ *   npx praxis-sec vibe-check [path]     Run a vibe check
+ *   npx praxis-sec vibe-check . --badge  Generate a markdown badge
  *
  * OUTPUT:
  *   Big ASCII art grade, emoji severity indicators,
@@ -18,6 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import chalk from 'chalk';
 import ora from 'ora';
+import { displayPath } from '../core/paths.js';
 import { buildOrchestrator } from '../agents/index.js';
 import { ScoringEngine } from '../agents/scoring-engine.js';
 import { runDepsAudit } from './deps.js';
@@ -29,8 +30,8 @@ import {
   MAX_FILE_SIZE,
   loadGitignorePatterns
 } from '../utils/patterns.js';
-import { isHighEntropyMatch, getConfidence } from '../utils/entropy.js';
-import fg from 'fast-glob';
+import { isHighEntropyMatch, getConfidence, isDocumentedSecretExample } from '../utils/entropy.js';
+import fg from '../core/glob.js';
 
 // =============================================================================
 // VIBES DATA
@@ -134,6 +135,7 @@ export async function vibeCheckCommand(targetPath = '.', options = {}) {
           pattern.pattern.lastIndex = 0;
           let match;
           while ((match = pattern.pattern.exec(line)) !== null) {
+            if (isDocumentedSecretExample(pattern.name, match[0])) continue;
             if (pattern.requiresEntropyCheck && !isHighEntropyMatch(match[0])) continue;
             secretFindings.push({
               file, line: lineNum + 1, column: match.index + 1,
@@ -215,7 +217,7 @@ export async function vibeCheckCommand(targetPath = '.', options = {}) {
       })
       .slice(0, 3);
     for (const f of top) {
-      const rel = path.relative(absolutePath, f.file).replace(/\\/g, '/');
+      const rel = displayPath(f.file, absolutePath);
       console.log(`    ${SEV_EMOJI[f.severity] || '⚪'} ${f.title || f.rule} ${chalk.gray(`(${rel}:${f.line})`)}`);
     }
     console.log();

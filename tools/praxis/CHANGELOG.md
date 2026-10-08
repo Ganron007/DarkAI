@@ -2,6 +2,129 @@
 
 All notable changes are documented here.
 
+> **Release status.** The latest version published to npm is **0.1.22**. The `1.0.0` and
+> `1.1.0` sections below describe work that is complete on `master` but **not yet published**,
+> and no git tags have been pushed. `package.json` currently declares `1.0.0`. Everything below
+> "Unreleased" is on `master` and awaiting a release.
+
+## Unreleased
+
+Reporting, product surfaces and portability work since 1.1.0.
+
+### Bugs found by dogfooding the 1.0.0 publish artifact
+
+Installed the packed tarball into a clean environment and used it. That surfaced four
+defects that source-level testing had missed:
+
+- **SARIF `security-severity` reached almost nobody.** Four commands (`scan`, `audit`,
+  `red-team`, `ci`) each carried a private SARIF serializer; only `scan standard` used the
+  shared one. So `scan ci --sarif results.sarif` — the exact call the GitHub Action makes —
+  emitted SARIF with **0 of 12** rules carrying a severity. All four now delegate to
+  `cli/core/output/sarif.js`, which also removes their disagreement with each other (one
+  gave a `low` finding rule-level `note` but result-level `warning`) and a hardcoded
+  driver version of `4.0.0`.
+- **SARIF leaked local filesystem paths.** Artifact URIs were normalized with a hardcoded
+  `/Praxis/` prefix strip written for this repo's own dogfooding. For a real user
+  `C:\Users\alice\projects\myapp\src\db.js` surfaced as `Users/alice/projects/myapp/src/db.js`
+  and POSIX paths passed through untouched — publishing the local username and directory
+  layout into the target repository's Security tab. URIs are now relativized against the
+  scan root.
+- **`scan redteam --sarif > results.sarif` wrote a corrupt file.** A score-trend line was
+  printed to stdout after the SARIF document, so the redirect captured invalid JSON.
+- **A stale intel feed resurrected a fixed false positive.** `PROBE_TP-003` was tightened in
+  the bundled threat-pack, but `loadCorpus()` also overlays probes from the cached
+  `~/.praxis/threat-intel.json`, which on this machine still held threatpack `1.0.0` — and
+  the append-only overlay let it shadow the shipped `1.1` signatures, so ordinary English
+  ("when combined with caching" in a code comment) was reported as prompt injection again.
+  The bundled seed is now a detection floor and the feed overlay is version-gated: an older
+  feed can no longer replace a probe the release already ships, while a newer one still
+  applies so `praxis intel update` keeps working.
+
+Two structural tests now forbid a command from hand-building SARIF or hardcoding a driver
+version, and the probe tests pin both directions of the version gate.
+
+### Dogfooding
+
+- Praxis now scans itself in CI. **641 → 307 findings, zero criticals.**
+- Three real ReDoS vulnerabilities fixed in `scan-skill.js`, `mcp-security-agent.js` (×2) and
+  `config-auditor.js`.
+- A duplicate `PRAXIS_DEBUG` condition and a severity-precision fix in the
+  `REDOS_NESTED_QUANTIFIER` detector (it no longer fires on anchored `^…$` patterns).
+- `.praxisignore` plus inline `praxis-ignore` annotations. Note: the annotation must be a
+  **trailing comment on the matched line** — on the preceding line it does nothing.
+
+### HTML report
+
+- Rebuilt as a tabbed single-file report: Overview, Agent Coverage, Findings & AST Dataflow,
+  Standards Matrix, Agent BOM, Remediation Plan.
+- New: OWASP ASI agentic-risk coverage panel, severity distribution bar, per-finding rule IDs,
+  extended recon rows, per-agent result threads.
+- **Remediation Ledger** — what was applied, and what was declined and why.
+- **Score trend** with baseline / too-few-data / real-trend states.
+- Tabs are real `href="#tab"` anchors with hash sync, so links and keyboard navigation work.
+- Shared theme (`cli/core/output/html-theme.js`) so severity colours, badges and escaping are
+  consistent across all HTML surfaces; values interpolated into markup are escaped centrally.
+- Fixed a case-sensitivity bug where `CRITICAL` never matched the severity filter, an
+  unescaped grade letter, and a severity bar that under-summed when `info` findings were present.
+
+### Web UI — `praxis web`
+
+- Local browser front-end: register projects, run single or concurrent scans, watch live
+  progress over SSE, browse findings.
+- **Read-only by design** — it does not expose fix application.
+- Loopback-only by default; a remote bind requires `--allow-remote` *and* a ≥16-character
+  token. Projects are addressed by id, never by a client-supplied path.
+- Full threat model in `docs/design/WEB-UI.md`.
+
+### SARIF `security-severity`
+
+- GitHub Code Scanning ranks on the numeric `security-severity` property. Praxis previously
+  emitted only SARIF `level`, and its mapping collapsed **critical and high into the same
+  value**, so every Code Scanning consumer saw compressed severity.
+- Both fields now derive from one table, so they cannot drift:
+  critical `9.5` / high `7.5` / medium `5.0` / low `2.5` / info `0.0`.
+- Unknown or missing severity deliberately defaults to `5.0`/`warning` rather than reading
+  as low-risk.
+
+### Portable rules — `praxis rules`
+
+- `praxis rules list | export | import`.
+- Exports **411 pattern rules** as Semgrep-compatible YAML (`pattern-regex`, PCRE2), plus a
+  canonical JSON for round-trip and a **portability manifest** that names the Praxis-only
+  layers rather than implying full coverage.
+- Import is deliberately scoped to pattern rules. Anything it cannot execute as a static
+  pattern is **rejected with a stated reason**, never imported in a degraded form. It emits a
+  runnable plugin that participates in real scans.
+- No YAML runtime dependency was added: YAML is export-only, JSON is the round-trip format.
+- Validation is tri-state — valid / unverifiable (valid PCRE2 with no JavaScript equivalent to
+  check against) / invalid — and the export refuses to write a bundle containing a malformed
+  pattern.
+
+### Determinism
+
+- `cli/utils/scan-fingerprint.js` records the tool version, runtime, and the version of every
+  vendored data asset that can change detection behaviour.
+- The fingerprint appears in JSON output and in both HTML report footers, so a surprising
+  result is attributable rather than mysterious.
+- `scripts/check-determinism.mjs` runs in CI as its own job, comparing finding identities
+  (`file::rule`) between two runs so a detection change cannot land unnoticed.
+
+### Detection precision
+
+- `PROBE_TP-003` now requires both a chaining referent **and** an instruction noun. Finding
+  count on the dogfood target: 1 → 0. Probe corpus 1.0.0 → 1.1.
+
+### CI / packaging
+
+- `actions/checkout` v7, `actions/setup-node` v7, `codeql-action` v4 — Node 24 runtime.
+- Test matrix: Node 18, 20, 22, 24.
+- New `Determinism gate` job.
+- `action.yml` modernised; a dead `fail=` write removed; the README documents the
+  `security-events: write` permission SARIF upload requires.
+- `docs/internal/` is now excluded from the published package. `.gitignore` already marked it
+  as not for public release, but `package.json` `files` shipped all of `docs/`, so npm was
+  publishing ~93 KB of internal material on every release.
+
 ## 1.1.0 (AST Engine, Dynamic AI Red Teaming & Pro Reporting)
 
 - **Pure ESM AST & CST Parser Engine** (`cli/core/ast/`)

@@ -26,11 +26,11 @@
 
 import { program } from 'commander';
 import chalk from 'chalk';
-import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { dirname, join, resolve } from 'path';
+import { dirname, resolve } from 'path';
 
 import { printBanner, TAGLINE, SUBTITLE } from '../core/branding.js';
+import { toolVersion } from '../core/version.js';
 import { loadDotEnv } from '../core/env.js';
 
 // Load .env from the working directory early so API keys and LLM settings
@@ -61,6 +61,8 @@ import { baselineCommand } from '../commands/baseline.js';
 import { ciCommand } from '../commands/ci.js';
 import { diffCommand } from '../commands/diff.js';
 import { vibeCheckCommand } from '../commands/vibe-check.js';
+import { webCommand } from '../commands/web.js';
+import { rulesListCommand, rulesExportCommand, rulesImportCommand } from '../commands/rules.js';
 import { benchmarkCommand } from '../commands/benchmark.js';
 import { openclawCommand } from '../commands/openclaw.js';
 import { scanSkillCommand } from '../commands/scan-skill.js';
@@ -87,8 +89,7 @@ import { PolicyEngine } from '../agents/policy-engine.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const packageJson = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8'));
-const VERSION = packageJson.version;
+const VERSION = toolVersion();
 
 program
   .name('praxis')
@@ -123,6 +124,7 @@ const scan = program
 scan
   .command('full [path]', { isDefault: true })
   .description('Full audit: secrets + 28 agents + deps + score + remediation plan')
+  .option('--trust-plugins', 'Execute trusted local .praxis/agents plugins with your permissions')
   .option('--json', 'Output results as JSON')
   .option('--sarif', 'Output results in SARIF format')
   .option('--csv', 'Output results as CSV')
@@ -149,8 +151,49 @@ scan
   .option('--agentic-target <score>', 'Target security score for agentic loop', parseInt)
   .option('--hermes-only', 'Run only Hermes-relevant agents')
   .option('--fail-below <threshold>', 'Exit 1 if score is below threshold')
+  .option('-b, --branch <name>', 'Git branch or tag to scan (when target is a Git URL)')
+  .option('--depth <n>', 'Git clone depth (default: 1 for shallow clone, 0 for full history)', parseInt)
+  .option('--git-token <token>', 'Auth token for private Git repositories (or set PRAXIS_GIT_TOKEN / GITHUB_TOKEN)')
+  .option('--git-history', 'Include Git commit history secret scanning')
+  .option('--keep-clone', 'Keep cloned repository on disk after scan instead of deleting')
+  .option('--submodules', 'Recursively clone Git submodules')
   .option('-v, --verbose', 'Verbose output')
   .action(auditCommand);
+
+scan
+  .command('git <url>')
+  .description('Direct remote Git repository audit: clone to secure temp workspace and scan')
+  .option('-b, --branch <name>', 'Git branch or tag to clone and scan')
+  .option('--depth <n>', 'Git clone depth (default: 1 for shallow clone)', parseInt)
+  .option('--git-token <token>', 'Auth token for private repositories (or set PRAXIS_GIT_TOKEN / GITHUB_TOKEN)')
+  .option('--git-history', 'Include Git commit history secret scanning')
+  .option('--keep-clone', 'Keep cloned repository on disk after scan')
+  .option('--submodules', 'Recursively clone Git submodules')
+  .option('--json', 'Output results as JSON')
+  .option('--sarif', 'Output results in SARIF format')
+  .option('--csv', 'Output results as CSV')
+  .option('--md', 'Output results as Markdown')
+  .option('--html [file]', 'HTML report path (default: praxis-report.html)')
+  .option('--no-deps', 'Skip dependency audit')
+  .option('--no-ai', 'Skip AI classification')
+  .option('--deep', 'LLM-powered taint analysis for critical/high findings')
+  .option('-v, --verbose', 'Verbose output')
+  .action((url, opts) => auditCommand(url, opts));
+
+scan
+  .command('repo <url>')
+  .description('Alias for "praxis scan git <url>"')
+  .option('-b, --branch <name>', 'Git branch or tag to clone and scan')
+  .option('--depth <n>', 'Git clone depth (default: 1)', parseInt)
+  .option('--git-token <token>', 'Auth token for private repositories')
+  .option('--git-history', 'Include Git commit history secret scanning')
+  .option('--keep-clone', 'Keep cloned repository on disk after scan')
+  .option('--json', 'Output results as JSON')
+  .option('--sarif', 'Output results in SARIF format')
+  .option('--html [file]', 'HTML report path (default: praxis-report.html)')
+  .option('--no-deps', 'Skip dependency audit')
+  .option('-v, --verbose', 'Verbose output')
+  .action((url, opts) => auditCommand(url, opts));
 
 scan
   .command('secrets [path]')
@@ -161,6 +204,10 @@ scan
   .option('--sarif', 'Output results in SARIF format')
   .option('--include-tests', 'Also scan test files')
   .option('--no-cache', 'Force full rescan')
+  .option('-b, --branch <name>', 'Git branch or tag to scan (when target is a Git URL)')
+  .option('--depth <n>', 'Git clone depth (default: 1)', parseInt)
+  .option('--git-token <token>', 'Auth token for private Git repositories')
+  .option('--keep-clone', 'Keep cloned repository on disk after scan')
   .action(scanCommand);
 
 scan
@@ -216,6 +263,7 @@ scan
   .option('--fail-on <severity>', 'Fail on findings at this severity or above')
   .option('--always-fail-on <severity>', 'Severity floor that even an accepted baseline cannot suppress')
   .option('--include-findings', 'Include the finding list (file/rule/severity) in JSON output for diffing')
+  .option('--deep', 'Enable LLM deep analysis (requires an API key)')
   .option('--sarif <file>', 'Write SARIF output for GitHub Code Scanning')
   .option('--json', 'JSON output')
   .option('--no-deps', 'Skip dependency audit')
@@ -571,6 +619,38 @@ project
 // Top-level shortcuts (preserve indie voice)
 // =============================================================================
 
+const rules = program.command('rules').description('Inspect and export Praxis detection rules');
+
+rules
+  .command('list')
+  .description('Summarise the rule inventory by source, severity and portability')
+  .option('--json', 'Output results as JSON')
+  .action(rulesListCommand);
+
+rules
+  .command('export')
+  .description('Write a Semgrep-compatible rule bundle plus a portability manifest')
+  .option('-o, --out <dir>', 'Output directory', 'praxis-rules')
+  .option('--allow-invalid', 'Export even if some patterns fail validation', false)
+  .action(rulesExportCommand);
+
+rules
+  .command('import <bundle>')
+  .description('Load a Praxis portable rule bundle (JSON) and optionally emit a runnable plugin')
+  .option('--write-plugin <dir>', 'Write a runnable plugin to this directory (e.g. .praxis/agents)')
+  .option('--name <name>', 'Plugin class name prefix', 'PortableRules')
+  .option('--json', 'Output results as JSON')
+  .action(rulesImportCommand);
+
+program
+  .command('web')
+  .description('Local web UI for scans and scan projects (read-only; loopback by default)')
+  .option('--port <port>', 'Port to listen on', '7317')
+  .option('--host <host>', 'Host to bind (non-loopback requires --allow-remote and --token)', '127.0.0.1')
+  .option('--allow-remote', 'Permit a non-loopback bind (requires --token)', false)
+  .option('--token <token>', 'Bearer token required for every request when remotely bound')
+  .action(webCommand);
+
 program
   .command('vibe [path]')
   .description('Vibe-graded security score with emoji and shareable badge')
@@ -608,6 +688,7 @@ legacy('ci [path]', 'CI/CD mode: scan, score, exit 1 on failure (alias of `scan 
   ['--fail-on <severity>', 'Fail on findings at this severity or above'],
   ['--always-fail-on <severity>', 'Severity floor that even an accepted baseline cannot suppress'],
   ['--include-findings', 'Include the finding list (file/rule/severity) in JSON output for diffing'],
+  ['--deep', 'Enable LLM deep analysis (requires an API key)'],
   ['--sarif <file>', 'Write SARIF output for GitHub Code Scanning'],
   ['--json', 'JSON output'],
   ['--no-deps', 'Skip dependency audit'],
@@ -618,6 +699,7 @@ legacy('ci [path]', 'CI/CD mode: scan, score, exit 1 on failure (alias of `scan 
 ]).action(ciCommand);
 
 legacy('audit [path]', 'Audit agent configs (CLAUDE.md, .cursorrules, MCP, skills) — alias of `agents audit`', [
+  ['--trust-plugins', 'Execute trusted local .praxis/agents plugins with your permissions'],
   ['--fix', 'Auto-harden agent configurations'],
   ['--preflight', 'Exit non-zero on critical findings (for CI)'],
   ['--red-team', 'Simulate adversarial attacks against agent configs'],

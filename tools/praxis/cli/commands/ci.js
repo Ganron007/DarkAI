@@ -10,15 +10,18 @@
  *   - --fail-on flag for severity-based gating
  *
  * USAGE:
- *   npx praxis ci .                         Default: fail if score < 75
- *   npx praxis ci . --threshold 60          Custom score threshold
- *   npx praxis ci . --fail-on critical      Only fail on critical findings
- *   npx praxis ci . --sarif results.sarif   SARIF for GitHub Code Scanning
- *   npx praxis ci . --baseline              Only check new findings
+ *   npx praxis-sec ci .                         Default: fail if score < 75
+ *   npx praxis-sec ci . --threshold 60          Custom score threshold
+ *   npx praxis-sec ci . --fail-on critical      Only fail on critical findings
+ *   npx praxis-sec ci . --sarif results.sarif   SARIF for GitHub Code Scanning
+ *   npx praxis-sec ci . --baseline              Only check new findings
  */
 
 import fs from 'fs';
 import path from 'path';
+import { displayPath } from '../core/paths.js';
+import { renderFindingsSARIF } from '../core/output/sarif.js';
+import { validateDir } from '../core/fs.js';
 import { execFileSync } from 'child_process';
 import { buildOrchestrator } from '../agents/index.js';
 import { ScoringEngine } from '../agents/scoring-engine.js';
@@ -33,24 +36,30 @@ import {
   MAX_FILE_SIZE,
   loadGitignorePatterns
 } from '../utils/patterns.js';
-import { isHighEntropyMatch, getConfidence } from '../utils/entropy.js';
+import { isHighEntropyMatch, getConfidence, isDocumentedSecretExample } from '../utils/entropy.js';
 import { ThreatIntel } from '../utils/threat-intel.js';
 import * as intelOrchestrator from '../utils/intel/index.js';
-import fg from 'fast-glob';
+import fg from '../core/glob.js';
 
 // =============================================================================
 // MAIN COMMAND
 // =============================================================================
 
 export async function ciCommand(targetPath = '.', options = {}) {
-  const absolutePath = path.resolve(targetPath);
+  const absolutePath = validateDir(targetPath, { exitOnMissing: false });
   const threshold = options.threshold ?? 75;
   const failOn = options.failOn || null;
   const alwaysFailOn = options.alwaysFailOn || null;
   const sarifPath = options.sarif || null;
 
-  if (!fs.existsSync(absolutePath)) {
-    console.error(`[praxis] Path does not exist: ${absolutePath}`);
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100 ||
+      [failOn, alwaysFailOn].some(value => value && !['critical', 'high', 'medium', 'low'].includes(value))) {
+    console.error('[praxis] Invalid CI gate: threshold must be 0-100 and severity must be critical, high, medium, or low.');
+    process.exit(2);
+  }
+
+  if (!absolutePath) {
+    console.error('[praxis] CI scans require an existing directory.');
     process.exit(1);
   }
 
@@ -80,6 +89,8 @@ export async function ciCommand(targetPath = '.', options = {}) {
           pattern.pattern.lastIndex = 0;
           let match;
           while ((match = pattern.pattern.exec(line)) !== null) {
+            if (isDocumentedSecretExample(pattern.name, match[0])) continue;
+
             if (pattern.requiresEntropyCheck && !isHighEntropyMatch(match[0])) continue;
             secretFindings.push({
               file, line: lineNum + 1, column: match.index + 1,
@@ -98,16 +109,26 @@ export async function ciCommand(targetPath = '.', options = {}) {
 
   // ── Agent Scan ───────────────────────────────────────────────────────────
   const orchestrator = buildOrchestrator();
-  const results = await orchestrator.runAll(absolutePath, { quiet: true }); // praxis-ignore — orchestrator result, not LLM output triggering actions
+  const results = await orchestrator.runAll(absolutePath, { quiet: true, deep: options.deep }); // praxis-ignore — orchestrator result, not LLM output triggering actions
   const agentFindings = results.findings;
+  let scanComplete = results.agentResults.every(agent => agent.success);
+  if (!scanComplete) console.error('[praxis] Scan incomplete: one or more agents failed.');
 
   // ── Dependency Audit ─────────────────────────────────────────────────────
   let depVulns = [];
+  let dependencyAudit = options.deps === false ? 'skipped' : 'not-applicable';
   if (options.deps !== false) {
     try {
       const depResult = await runDepsAudit(absolutePath);
       depVulns = depResult.vulns || [];
-    } catch { /* skip */ }
+      dependencyAudit = depResult.error ? 'failed' : (depResult.pm ? 'complete' : 'not-applicable');
+    } catch {
+      dependencyAudit = 'failed';
+    }
+    if (dependencyAudit === 'failed') {
+      scanComplete = false;
+      console.error('[praxis] Dependency audit incomplete. Install the package manager audit tool and check registry access, or explicitly use --no-deps.');
+    }
   }
 
   // ── Merge & Deduplicate ──────────────────────────────────────────────────
@@ -139,11 +160,12 @@ export async function ciCommand(targetPath = '.', options = {}) {
   scoringEngine.saveToHistory(absolutePath, scoreResult);
 
   const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+  const gateFindings = [...allFindings, ...depVulns];
+  const floorFindings = [...preBaselineFindings, ...depVulns];
 
   // ── SARIF Output ─────────────────────────────────────────────────────────
   if (sarifPath) {
-    const sarif = buildSARIF(allFindings, absolutePath);
-    fs.writeFileSync(sarifPath, JSON.stringify(sarif, null, 2));
+    fs.writeFileSync(sarifPath, renderSARIF(allFindings, absolutePath));
   }
 
   // ── JSON Output ──────────────────────────────────────────────────────────
@@ -163,12 +185,15 @@ export async function ciCommand(targetPath = '.', options = {}) {
       }])),
       ...(options.includeFindings ? {
         findings: allFindings.map(f => ({
-          file: path.relative(absolutePath, f.file).replace(/\\/g, '/'),
+          file: displayPath(f.file, absolutePath),
           line: f.line, rule: f.rule, severity: f.severity,
         })),
       } : {}),
       threshold,
-      pass: determinePass(scoreResult, allFindings, threshold, failOn, alwaysFailOn, preBaselineFindings),
+      scanComplete,
+      dependencyAudit,
+      floorPass: determinePass(scoreResult, [], 0, null, alwaysFailOn, floorFindings),
+      pass: scanComplete && determinePass(scoreResult, gateFindings, threshold, failOn, alwaysFailOn, floorFindings),
       duration: `${duration}s`,
     }, null, 2));
   } else {
@@ -182,7 +207,7 @@ export async function ciCommand(targetPath = '.', options = {}) {
     if (critical > 0) {
       console.log(`[praxis] Critical findings:`);
       for (const f of allFindings.filter(f => f.severity === 'critical').slice(0, 5)) {
-        const rel = path.relative(absolutePath, f.file).replace(/\\/g, '/');
+        const rel = displayPath(f.file, absolutePath);
         console.log(`  - ${f.rule} at ${rel}:${f.line}`);
       }
     }
@@ -192,7 +217,7 @@ export async function ciCommand(targetPath = '.', options = {}) {
     }
   }
 
-  // ── GitHub PR Inline Annotations (P-IMP-044) ───────────────────────────
+  // ── GitHub PR Inline Annotations ───────────────────────────
   emitGitHubAnnotations(allFindings, absolutePath);
 
   // ── GitHub PR Comment ──────────────────────────────────────────────────
@@ -200,12 +225,12 @@ export async function ciCommand(targetPath = '.', options = {}) {
     try {
       postPRComment(scoreResult, allFindings, depVulns, absolutePath, duration);
     } catch (err) {
-      console.log(`[praxis] Warning: Could not post PR comment: ${err.message}`);
+      console.error(`[praxis] Warning: Could not post PR comment: ${err.message}`);
     }
   }
 
   // ── Exit Code ────────────────────────────────────────────────────────────
-  const pass = determinePass(scoreResult, allFindings, threshold, failOn, alwaysFailOn, preBaselineFindings);
+  const pass = scanComplete && determinePass(scoreResult, gateFindings, threshold, failOn, alwaysFailOn, floorFindings);
   if (!pass) {
     if (!options.json) {
       if (failOn) {
@@ -229,14 +254,7 @@ export async function ciCommand(targetPath = '.', options = {}) {
 // HELPERS
 // =============================================================================
 
-function determinePass(scoreResult, findings, threshold, failOn, alwaysFailOn, preBaselineFindings = null) {
-  if (failOn) {
-    const sevOrder = ['critical', 'high', 'medium', 'low'];
-    const failIndex = sevOrder.indexOf(failOn);
-    if (failIndex === -1) return scoreResult.score >= threshold;
-    const blockingSevs = sevOrder.slice(0, failIndex + 1);
-    return !findings.some(f => blockingSevs.includes(f.severity));
-  }
+export function determinePass(scoreResult, findings, threshold, failOn, alwaysFailOn, preBaselineFindings = null) {
   if (alwaysFailOn) {
     const sevOrder = ['critical', 'high', 'medium', 'low'];
     const floorIndex = sevOrder.indexOf(alwaysFailOn);
@@ -246,6 +264,13 @@ function determinePass(scoreResult, findings, threshold, failOn, alwaysFailOn, p
     const floorSet = preBaselineFindings || findings;
     if (floorSet.some(f => floorSevs.includes(f.severity))) return false;
   }
+  if (failOn) {
+    const sevOrder = ['critical', 'high', 'medium', 'low'];
+    const failIndex = sevOrder.indexOf(failOn);
+    if (failIndex === -1) return scoreResult.score >= threshold;
+    const blockingSevs = sevOrder.slice(0, failIndex + 1);
+    return !findings.some(f => blockingSevs.includes(f.severity));
+  }
   return scoreResult.score >= threshold;
 }
 
@@ -253,57 +278,31 @@ function emitGitHubAnnotations(findings, rootPath) {
   if (process.env.GITHUB_ACTIONS !== 'true') return;
   for (const f of findings) {
     if (!f.file || !f.line) continue;
-    const rel = path.relative(rootPath, f.file).replace(/\\/g, '/');
+    const rel = displayPath(f.file, rootPath);
     const level = ['critical', 'high'].includes(f.severity) ? 'error' : 'warning';
     const col = f.column || 1;
-    const title = (f.title || f.rule || 'Security Finding').replace(/\r?\n/g, ' ');
-    const msg = (f.description || f.matched || '').replace(/\r?\n/g, ' ').slice(0, 300);
-    console.log(`::${level} file=${rel},line=${f.line},col=${col},title=${title}::${msg}`);
+    const escapeData = value => String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    const escapeProperty = value => escapeData(value).replace(/:/g, '%3A').replace(/,/g, '%2C');
+    const title = escapeProperty(f.title || f.rule || 'Security Finding');
+    // Matched text may be a live credential. Annotations only need the description.
+    const msg = escapeData(String(f.description || 'Security finding detected').slice(0, 300));
+    console.error(`::${level} file=${escapeProperty(rel)},line=${f.line},col=${col},title=${title}::${msg}`);
   }
 }
 
-function buildSARIF(findings, rootPath) {
-  const rules = {};
-  for (const f of findings) {
-    if (!rules[f.rule]) {
-      rules[f.rule] = {
-        id: f.rule, name: f.title || f.rule,
-        shortDescription: { text: f.title || f.rule },
-        fullDescription: { text: f.description || '' },
-        defaultConfiguration: {
-          level: ['critical', 'high'].includes(f.severity) ? 'error' : 'warning',
-        },
-      };
-    }
-  }
-
-  return {
-    version: '2.1.0',
-    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
-    runs: [{
-      tool: {
-        driver: {
-          name: 'praxis', version: '1.0.0',
-          informationUri: 'https://github.com/Ganron007/Praxis',
-          rules: Object.values(rules),
-        },
-      },
-      results: findings.map(f => ({
-        ruleId: f.rule,
-        level: ['critical', 'high'].includes(f.severity) ? 'error' : 'warning',
-        message: { text: `${f.title}: ${f.description}` },
-        locations: [{
-          physicalLocation: {
-            artifactLocation: {
-              uri: path.relative(rootPath, f.file).replace(/\\/g, '/'),
-              uriBaseId: '%SRCROOT%',
-            },
-            region: { startLine: f.line, startColumn: f.column || 1 },
-          },
-        }],
-      })),
-    }],
-  };
+/**
+ * SARIF for GitHub Code Scanning.
+ *
+ * Delegates to the shared serializer in `cli/core/output/sarif.js`. This
+ * used to be a private copy, which is why the GitHub Action's SARIF carried no
+ * `security-severity` at all — the fix landed in the registry and never reached here.
+ *
+ * `rootPath` is mandatory in practice: it is what makes artifact URIs repo-relative.
+ * Without it a scan uploads the local username and directory layout to the target
+ * repository's Security tab.
+ */
+function renderSARIF(findings, rootPath) {
+  return renderFindingsSARIF(findings, { rootPath });
 }
 
 /**
@@ -330,7 +329,7 @@ function postPRComment(scoreResult, findings, depVulns, rootPath, duration) {
       const parsed = JSON.parse(prJson);
       prNumber = String(parsed.number);
     } catch {
-      console.log('[praxis] No PR detected — skipping PR comment');
+      console.error('[praxis] No PR detected — skipping PR comment');
       return;
     }
   }
@@ -355,7 +354,7 @@ function postPRComment(scoreResult, findings, depVulns, rootPath, duration) {
     body += `### Critical & High Findings\n\n`;
     body += `| Severity | File | Issue |\n|----------|------|-------|\n`;
     for (const f of findings.filter(f => f.severity === 'critical' || f.severity === 'high').slice(0, 20)) {
-      const rel = path.relative(rootPath, f.file).replace(/\\/g, '/');
+      const rel = displayPath(f.file, rootPath);
       body += `| ${f.severity.toUpperCase()} | \`${rel}:${f.line}\` | ${(f.title || f.rule).slice(0, 60)} |\n`;
     }
     body += '\n';
@@ -373,7 +372,7 @@ function postPRComment(scoreResult, findings, depVulns, rootPath, duration) {
     stdio: ['pipe', 'pipe', 'pipe'], // praxis-ignore
   });
 
-  console.log(`[praxis] PR comment posted on #${prNumber}`);
+  console.error(`[praxis] PR comment posted on #${prNumber}`);
 }
 
 function checkIntelFreshness(maxAge) {

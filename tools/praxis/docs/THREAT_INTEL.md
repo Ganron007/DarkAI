@@ -6,13 +6,15 @@ other command that consumes the merged feed. It explains what each command
 does, how the system is laid out internally, and what knobs you can turn.
 
 For everything else (general CLI usage, scanning, hooks, etc.), see the main
-[`README.md`](./README.md).
+[`README.md`](../README.md) and the full [`USAGE.md`](USAGE.md) reference.
 
 ---
 
 ## 1. Commands
 
-Run these from any directory — they only touch `~/.praxis/` (your home dir).
+Feed-update commands store caches under `~/.praxis/`. Scan commands also read
+the selected project and can update its local Praxis state. Updates contact
+configured remote sources; cached data is not a guarantee of current coverage.
 
 | Command | What it does |
 | --- | --- |
@@ -35,7 +37,7 @@ over no data.
 praxis intel update
 ```
 
-Expected output:
+Illustrative output (versions and counts depend on the fetched feeds):
 
 ```
   Fetching sources...
@@ -182,13 +184,14 @@ on the next `praxis intel update` run.
 | `epss` | core | — | 24h | FIRST.org exploit-likelihood scores |
 | `nvd` | core | `NVD_API_KEY` *(optional, faster requests)* | 7d | CVE detail enrichment |
 | `gitleaks` | core | — | 7d | Gitleaks regex rule set |
+| `threatpack` | core | — (override with `PRAXIS_THREATPACK_URL`) | 7d | Praxis AI attack-vector signature pack — prompt-injection probes, EAA additions, model-gateway allowlists. Bundled seed at `cli/data/threatpacks/latest.json`; a fetch failure degrades to the seed |
 | `snyk` | optional | `SNYK_TOKEN` (+ `SNYK_ORG_ID`) | 12h | Snyk Vulnerability DB |
 | `socket` | optional | `SOCKET_API_KEY` | 6h | Socket.dev supply-chain risk |
 | `gitguardian` | optional | `GITGUARDIAN_API_KEY` | 7d | GitGuardian secret detector defs |
 | `sonatype` | optional | `SONATYPE_USER` + `SONATYPE_TOKEN` *(works anonymously too)* | 12h | OSS Index |
 | `phylum` | optional | `PHYLUM_API_KEY` | 6h | Phylum supply-chain risk |
 
-Without any env vars the system fully works using the six core sources. Optional
+Without any env vars the system fully works using the seven core sources. Optional
 sources gracefully report `skipped` and don't fail the run.
 
 ### Environment variables

@@ -18,44 +18,53 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { getStandardsSummary } from '../utils/standards/index.js';
 import { CATEGORIES, FALLBACK_CATEGORY_MAP } from './scoring-engine.js';
+import {
+  SEVERITY_COLORS as SEV_COLORS,
+  GRADE_COLORS,
+  DISPLAY_SEVERITIES,
+  baseStyles,
+  countBySeverity,
+  documentShell,
+  esc,
+  severityBadge,
+  severityBadgeClass,
+} from '../core/output/html-theme.js';
+import { buildScanFingerprint, fingerprintLine } from '../utils/scan-fingerprint.js';
+import { readFixLedger, summarizeFixLedger, isReversible } from '../utils/fix-ledger.js';
+import { readScoreHistory, summarizeHistory } from '../utils/score-history.js';
+import { toolVersion } from '../core/version.js';
+import { displayPath } from '../core/paths.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PKG_VERSION = (() => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')).version;
-  } catch {
-    return '1.1.0';
-  }
-})();
+const PKG_VERSION = toolVersion();
 
 export class HTMLReporter {
+  /** HTML escaping — re-exported from the shared theme so every report agrees. */
   esc(str) {
-    if (str === null || str === undefined) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
+    return esc(str);
   }
 
   normalizePath(filePath, rootPath) {
-    if (!filePath) return '';
-    const norm = String(filePath).replace(/\\/g, '/');
-    const normRoot = rootPath ? String(rootPath).replace(/\\/g, '/') : '';
-    if (normRoot && norm.startsWith(normRoot)) {
-      return norm.slice(normRoot.length).replace(/^\/+/, '');
-    }
-    return norm.replace(/^[a-zA-Z]:\/+/, '').replace(/^.*\/Praxis\/showcase-target\//, '').replace(/^.*\/showcase-target\//, '');
+    // Paths reach the reporter already normalised by the orchestrator, so this only
+    // has to fall back for callers that build findings themselves. The strippers
+    // that used to live here leaked the username into every HTML report and
+    // truncated any real path containing a directory called `Praxis` — see
+    // cli/core/paths.js.
+    return displayPath(filePath, rootPath);
   }
 
+  /**
+   * The provenance line printed in report footers: exactly which tool, runtime and
+   * vendored data assets produced this document. A surprising result should
+   * be attributable, not mysterious.
+   */
+  getFingerprintLine(filesScanned = null) {
+    return fingerprintLine(buildScanFingerprint({ filesScanned }));
+  }
+
+  /** Base theme (shared) + the forensic-report components only this report uses. */
   getSharedStyles(gradeColor, score) {
-    return `
-      *{margin:0;padding:0;box-sizing:border-box}
-      html{scroll-behavior:smooth}
-      body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#090d16;color:#cbd5e1;line-height:1.55;font-size:14px}
-      a{color:#38bdf8;text-decoration:none}
-      a:hover{text-decoration:underline}
+    return baseStyles() + `
       .app-header{background:#0d1527;border-bottom:1px solid #1e293b;position:sticky;top:0;z-index:50;padding:0.75rem 2rem}
       .header-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:1.5rem}
       .brand-group{display:flex;align-items:center;gap:1rem}
@@ -71,37 +80,24 @@ export class HTMLReporter {
       .header-score .score-text{font-size:0.8rem;color:#94a3b8}
       .header-score .score-text strong{color:#f8fafc;font-size:0.95rem}
 
-      .container{max-width:1440px;margin:1.8rem auto;padding:0 2rem}
       .card{background:#0d1527;border:1px solid #1e293b;border-radius:12px;padding:1.4rem;margin-bottom:1.5rem}
       .card-title{font-size:1.15rem;font-weight:800;color:#f8fafc;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between}
-      
+
       .kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:1rem;margin-bottom:1.5rem}
       .kpi-card{background:#0d1527;border:1px solid #1e293b;border-radius:10px;padding:1.1rem;text-align:center}
       .kpi-val{font-size:2.2rem;font-weight:900;line-height:1.1}
       .kpi-label{font-size:0.75rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.6px;margin-top:0.35rem}
 
-      .sev-badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.5px}
-      .sev-critical{background:#450a0a;color:#fca5a5;border:1px solid #991b1b}
-      .sev-high{background:#431407;color:#fdba74;border:1px solid #9a3412}
-      .sev-medium{background:#422006;color:#fde047;border:1px solid #854d0e}
-      .sev-low{background:#082f49;color:#7dd3fc;border:1px solid #075985}
-
-      .table-responsive{overflow-x:auto}
-      table{width:100%;border-collapse:collapse;font-size:0.86rem;text-align:left}
-      th{background:#131d33;color:#94a3b8;padding:0.75rem 1rem;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.6px;border-bottom:1px solid #1e293b}
-      td{padding:0.75rem 1rem;border-bottom:1px solid #172239;vertical-align:top}
-      tr:hover td{background:#111b30}
-      
       .code-view{background:#050811;border:1px solid #1e293b;border-radius:8px;padding:0.8rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:0.8rem;line-height:1.45;overflow-x:auto;color:#e2e8f0;white-space:pre}
       .deep-box{background:#0c1c33;border-left:3px solid #38bdf8;padding:0.8rem 1rem;border-radius:6px;margin:0.6rem 0;font-size:0.84rem;color:#bae6fd}
       .ast-box{background:#16102b;border-left:3px solid #c084fc;padding:0.8rem 1rem;border-radius:6px;margin:0.6rem 0;font-size:0.84rem;color:#e9d5ff}
-      
+
       .filter-toolbar{display:flex;align-items:center;gap:0.75rem;background:#0d1527;border:1px solid #1e293b;border-radius:10px;padding:0.75rem 1rem;margin-bottom:1.2rem;position:sticky;top:68px;z-index:40}
       .filter-btn{background:#131d33;color:#94a3b8;border:1px solid #1e293b;border-radius:6px;padding:0.35rem 0.85rem;font-size:0.78rem;font-weight:700;cursor:pointer}
       .filter-btn.active{background:#38bdf8;color:#090d16;border-color:#38bdf8}
       .search-box{flex:1;background:#070a14;border:1px solid #1e293b;border-radius:6px;padding:0.4rem 0.9rem;color:#f8fafc;font-size:0.85rem}
       .search-box:focus{outline:1px solid #38bdf8}
-      
+
       .std-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1.2rem}
       .std-card{background:#0d1527;border:1px solid #1e293b;border-radius:10px;padding:1.2rem}
       .std-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem}
@@ -111,20 +107,43 @@ export class HTMLReporter {
       .tag-flagged{background:#450a0a;color:#fca5a5;border:1px solid #991b1b}
       .tag-clear{background:#064e3b;color:#6ee7b7;border:1px solid #047857}
       .tag-gap{background:#422006;color:#fde047;border:1px solid #854d0e}
-      
-      .footer{text-align:center;padding:2.5rem 0 1.5rem;color:#64748b;font-size:0.8rem;border-top:1px solid #1e293b;margin-top:3rem}
-      @media(max-width:1024px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.std-grid{grid-template-columns:1fr}}
+
+      .sev-bar{display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid #1e293b;background:#0a0f1d}
+      .sev-seg{height:100%}
+      .sev-legend{display:flex;flex-wrap:wrap;gap:1.1rem;margin-top:0.8rem;font-size:0.8rem;color:#94a3b8}
+      .sev-legend .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:0.4rem}
+      .sev-legend strong{color:#f8fafc}
+
+      .asi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0.9rem}
+      .asi-card{background:#0a1120;border:1px solid #1e293b;border-left:3px solid #334155;border-radius:8px;padding:0.9rem 1rem}
+      .asi-card.flagged{border-left-color:#ef4444;background:#150c0c}
+      .asi-card.clear{border-left-color:#22c55e}
+      .asi-id{font-size:0.72rem;font-weight:800;color:#7dd3fc;letter-spacing:0.6px}
+      .asi-title{font-size:0.92rem;font-weight:700;color:#f8fafc;margin:0.15rem 0 0.3rem}
+      .asi-desc{font-size:0.78rem;color:#94a3b8;line-height:1.5}
+      .asi-count{font-size:0.75rem;font-weight:800;margin-top:0.45rem}
+      @media(max-width:1024px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.std-grid{grid-template-columns:1fr}.asi-grid{grid-template-columns:1fr}}
+
+      .agent-name{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:0.8rem;color:#e2e8f0}
+      .agent-count{font-weight:800;text-align:right}
     `;
   }
 
   generateHeaderHTML(activeTab, projectName, scoreResult, isMultiPage = false) {
     const gradeLetter = scoreResult.grade?.letter || scoreResult.grade || 'F';
-    const gradeColors = { A: '#22c55e', B: '#06b6d4', C: '#eab308', D: '#f97316', F: '#ef4444' };
+    const gradeColors = GRADE_COLORS;
     const gradeColor = gradeColors[gradeLetter] || '#ef4444';
 
+    // Single-page reports switch tabs via a delegated click handler on [data-tab].
+    // This replaces `href="javascript:switchTab(...)"`, which required an inline
+    // javascript: URL (incompatible with a strict Content-Security-Policy, and an odd
+    // smell in a security tool's own output). Using a real href of "#<tab>" instead
+    // also makes the active tab deep-linkable and shareable for free, and degrades to
+    // the page itself if scripting is unavailable.
     const getHref = (tab) => {
-      if (!isMultiPage) return `javascript:switchTab('${tab}')`;
+      if (!isMultiPage) return `#${tab}`;
       if (tab === 'overview') return 'index.html';
+      if (tab === 'agents') return 'agents.html';
       if (tab === 'findings') return 'findings.html';
       if (tab === 'standards') return 'standards.html';
       if (tab === 'abom') return 'abom.html';
@@ -136,31 +155,38 @@ export class HTMLReporter {
       <header class="app-header">
         <div class="header-inner">
           <div class="brand-group">
-            <a href="${getHref('overview')}" style="text-decoration:none"><div class="brand-title">PRAXIS <span>CORE</span></div></a>
+            <a href="${getHref('overview')}"${isMultiPage ? '' : ' data-tab="overview"'} style="text-decoration:none"><div class="brand-title">PRAXIS <span>CORE</span></div></a>
             <span class="brand-badge">v${PKG_VERSION}</span>
           </div>
           <nav class="nav-tabs">
-            <a class="tab-link ${activeTab === 'overview' ? 'active' : ''}" href="${getHref('overview')}" id="tab-btn-overview">1 · Overview</a>
-            <a class="tab-link ${activeTab === 'findings' ? 'active' : ''}" href="${getHref('findings')}" id="tab-btn-findings">2 · Findings &amp; AST Dataflow</a>
-            <a class="tab-link ${activeTab === 'standards' ? 'active' : ''}" href="${getHref('standards')}" id="tab-btn-standards">3 · Standards Matrix</a>
-            <a class="tab-link ${activeTab === 'abom' ? 'active' : ''}" href="${getHref('abom')}" id="tab-btn-abom">4 · Agent BOM (ABOM)</a>
-            <a class="tab-link ${activeTab === 'remediation' ? 'active' : ''}" href="${getHref('remediation')}" id="tab-btn-remediation">5 · Remediation Plan</a>
+            ${['overview', 'agents', 'findings', 'standards', 'abom', 'remediation'].map((t, i) => {
+              const labels = {
+                overview: '1 · Overview',
+                agents: '2 · Agent Coverage',
+                findings: '3 · Findings &amp; AST Dataflow',
+                standards: '4 · Standards Matrix',
+                abom: '5 · Agent BOM (ABOM)',
+                remediation: '6 · Remediation Plan',
+              };
+              return `<a class="tab-link${activeTab === t ? ' active' : ''}" href="${getHref(t)}"${isMultiPage ? '' : ` data-tab="${t}"`} id="tab-btn-${t}">${labels[t]}</a>`;
+            }).join('\n            ')}
           </nav>
           <div class="header-score">
-            <div class="grade">${gradeLetter}</div>
+            <div class="grade">${this.esc(gradeLetter)}</div>
             <div class="score-text">SCORE: <strong>${scoreResult.score}/100</strong></div>
           </div>
         </div>
       </header>
+      ${scoreResult.scanComplete === false ? '<p role="alert" class="sev-badge sev-high">SCAN INCOMPLETE — score reflects only available results. Review scan errors before trusting this report.</p>' : ''}
     `;
   }
 
-  generate(scoreResult, findings, recon, rootPath) {
-    return this.generateFullReport(scoreResult, findings, [], recon, [], rootPath);
+  generate(scoreResult, findings, recon, rootPath, agentResults = [], filesScanned = null) {
+    return this.generateFullReport(scoreResult, findings, [], recon, [], rootPath, null, agentResults, filesScanned);
   }
 
-  generateToFile(scoreResult, findings, recon, rootPath, outputPath) {
-    const html = this.generateFullReport(scoreResult, findings, [], recon, [], rootPath, outputPath);
+  generateToFile(scoreResult, findings, recon, rootPath, outputPath, agentResults = [], filesScanned = null) {
+    const html = this.generateFullReport(scoreResult, findings, [], recon, [], rootPath, outputPath, agentResults, filesScanned);
     fs.writeFileSync(outputPath, html, 'utf8');
     return outputPath;
   }
@@ -168,11 +194,12 @@ export class HTMLReporter {
   /**
    * Generates a Granular Multi-Page Security Report Suite into a target directory.
    */
-  generateReportSuite(scoreResult, findings = [], depVulns = [], recon = {}, remediationPlan = [], rootPath = process.cwd(), outputDir = 'report') {
+  generateReportSuite(scoreResult, findings = [], depVulns = [], recon = {}, remediationPlan = [], rootPath = process.cwd(), outputDir = 'report', agentResults = [], filesScanned = null) {
     fs.mkdirSync(outputDir, { recursive: true });
 
     const pages = [
       { name: 'index.html', tab: 'overview', content: this.renderOverviewSection(scoreResult, findings, recon, rootPath) },
+      { name: 'agents.html', tab: 'agents', content: this.renderAgentCoverageSection(agentResults, scoreResult) },
       { name: 'findings.html', tab: 'findings', content: this.renderFindingsSection(scoreResult, findings, rootPath) },
       { name: 'standards.html', tab: 'standards', content: this.renderStandardsSection(scoreResult, findings) },
       { name: 'abom.html', tab: 'abom', content: this.renderAbomSection(recon, findings, rootPath) },
@@ -180,7 +207,7 @@ export class HTMLReporter {
     ];
 
     const gradeLetter = scoreResult.grade?.letter || scoreResult.grade || 'F';
-    const gradeColors = { A: '#22c55e', B: '#06b6d4', C: '#eab308', D: '#f97316', F: '#ef4444' };
+    const gradeColors = GRADE_COLORS;
     const gradeColor = gradeColors[gradeLetter] || '#ef4444';
     const projectName = path.basename(rootPath || 'project');
 
@@ -199,6 +226,7 @@ ${this.generateHeaderHTML(p.tab, projectName, scoreResult, true)}
   ${p.content}
   <footer class="footer">
     Praxis AI Security Framework v${PKG_VERSION} · Target: <code>${this.esc(projectName)}</code> · 100% Relative Path Normalization
+    <br><span style="font-size:0.72rem">${this.esc(this.getFingerprintLine(filesScanned))}</span>
   </footer>
 </main>
 </body>
@@ -212,31 +240,27 @@ ${this.generateHeaderHTML(p.tab, projectName, scoreResult, true)}
   /**
    * Generates a Unified Single-File HTML Report with instant tabbed switching.
    */
-  generateFullReport(scoreResult, findings = [], depVulns = [], recon = {}, remediationPlan = [], rootPath = process.cwd(), outputPath = null) {
+  generateFullReport(scoreResult, findings = [], depVulns = [], recon = {}, remediationPlan = [], rootPath = process.cwd(), outputPath = null, agentResults = [], filesScanned = null) {
     const projectName = path.basename(rootPath || 'project');
     const gradeLetter = scoreResult.grade?.letter || scoreResult.grade || 'F';
-    const gradeColors = { A: '#22c55e', B: '#06b6d4', C: '#eab308', D: '#f97316', F: '#ef4444' };
+    const gradeColors = GRADE_COLORS;
     const gradeColor = gradeColors[gradeLetter] || '#ef4444';
 
     const overviewHTML = this.renderOverviewSection(scoreResult, findings, recon, rootPath);
+    const agentsHTML = this.renderAgentCoverageSection(agentResults, scoreResult);
     const findingsHTML = this.renderFindingsSection(scoreResult, findings, rootPath);
     const standardsHTML = this.renderStandardsSection(scoreResult, findings);
     const abomHTML = this.renderAbomSection(recon, findings, rootPath);
     const remediationHTML = this.renderRemediationSection(findings, remediationPlan, rootPath);
 
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Praxis Security Assessment — ${this.esc(projectName)}</title>
-<style>${this.getSharedStyles(gradeColor, scoreResult.score)}</style>
-</head>
-<body>
-${this.generateHeaderHTML('overview', projectName, scoreResult, false)}
+    return documentShell({
+      title: `Praxis Security Assessment — ${projectName}`,
+      styles: this.getSharedStyles(gradeColor, scoreResult.score),
+      body: `${this.generateHeaderHTML('overview', projectName, scoreResult, false)}
 
 <main class="container">
   <div id="section-overview" class="tab-pane">${overviewHTML}</div>
+  <div id="section-agents" class="tab-pane" style="display:none">${agentsHTML}</div>
   <div id="section-findings" class="tab-pane" style="display:none">${findingsHTML}</div>
   <div id="section-standards" class="tab-pane" style="display:none">${standardsHTML}</div>
   <div id="section-abom" class="tab-pane" style="display:none">${abomHTML}</div>
@@ -244,19 +268,42 @@ ${this.generateHeaderHTML('overview', projectName, scoreResult, false)}
 
   <footer class="footer">
     Praxis AI Security Framework v${PKG_VERSION} · Target: <code>${this.esc(projectName)}</code> · 100% Relative Path Normalization
+    <br><span style="font-size:0.72rem">${this.esc(this.getFingerprintLine(filesScanned))}</span>
   </footer>
 </main>
 
 <script>
-function switchTab(tabId) {
-  document.querySelectorAll('.tab-pane').forEach(el => el.style.display = 'none');
-  document.querySelectorAll('.tab-link').forEach(el => el.classList.remove('active'));
-  const targetSec = document.getElementById('section-' + tabId);
-  const targetBtn = document.getElementById('tab-btn-' + tabId);
-  if (targetSec) targetSec.style.display = 'block';
-  if (targetBtn) targetBtn.classList.add('active');
+const TABS = ['overview', 'agents', 'findings', 'standards', 'abom', 'remediation'];
+
+function switchTab(tabId, updateHash) {
+  if (!TABS.includes(tabId)) tabId = 'overview';
+  TABS.forEach(t => {
+    const sec = document.getElementById('section-' + t);
+    const btn = document.getElementById('tab-btn-' + t);
+    if (sec) sec.style.display = t === tabId ? 'block' : 'none';
+    if (btn) btn.classList.toggle('active', t === tabId);
+  });
+  if (updateHash !== false) {
+    // Keep the address bar in sync so the view is linkable and survives a reload.
+    if (location.hash.slice(1) !== tabId) history.replaceState(null, '', '#' + tabId);
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+// One delegated listener instead of six inline handlers, and no inline-script URLs,
+// so the report works under a strict Content-Security-Policy.
+document.addEventListener('click', function (e) {
+  const link = e.target.closest('[data-tab]');
+  if (!link) return;
+  e.preventDefault();
+  switchTab(link.getAttribute('data-tab'));
+});
+
+// Restore the tab from the URL on load, so a shared link opens the right view.
+window.addEventListener('DOMContentLoaded', function () {
+  const fromHash = location.hash.slice(1);
+  switchTab(TABS.includes(fromHash) ? fromHash : 'overview', false);
+});
 
 let activeSev = 'all';
 let searchTerm = '';
@@ -294,16 +341,12 @@ function toggleDetail(id) {
   const el = document.getElementById('detail-' + id);
   if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
 }
-</script>
-</body>
-</html>`;
+</script>`,
+    });
   }
 
   renderOverviewSection(scoreResult, findings, recon, rootPath) {
-    const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
-    for (const f of findings) {
-      if (bySeverity[f.severity] !== undefined) bySeverity[f.severity]++;
-    }
+    const bySeverity = countBySeverity(findings);
 
     const catEntries = Object.entries(scoreResult.categories || CATEGORIES);
     const catRows = catEntries.map(([k, cat]) => {
@@ -366,6 +409,28 @@ function toggleDetail(id) {
       </div>
 
       <div class="card">
+        <div class="card-title">Severity Distribution</div>
+        ${findings.length > 0 ? (() => {
+          // Use the severities actually displayed as the denominator, so the bar always
+          // fills completely instead of leaving a gap when a scan reports `info`.
+          const shown = DISPLAY_SEVERITIES.reduce((sum, sev) => sum + (bySeverity[sev] || 0), 0);
+          const denom = shown > 0 ? shown : 1;
+          return `
+        <div class="sev-bar">
+          ${DISPLAY_SEVERITIES.filter(sev => bySeverity[sev] > 0).map(sev =>
+            `<div class="sev-seg" style="width:${(bySeverity[sev] / denom * 100).toFixed(2)}%;background:${SEV_COLORS[sev]}" title="${sev}: ${bySeverity[sev]}"></div>`
+          ).join('')}
+        </div>
+        <div class="sev-legend">
+          ${DISPLAY_SEVERITIES.map(sev => `
+            <span><span class="dot" style="background:${SEV_COLORS[sev]}"></span>${sev} <strong>${bySeverity[sev]}</strong>
+            <span class="muted">(${Math.round(bySeverity[sev] / denom * 100)}%)</span></span>`).join('')}
+        </div>`;
+        })()
+        : '<div class="empty-state">No findings recorded for this run.</div>'}
+      </div>
+
+      <div class="card">
         <div class="card-title">Discovered Tech-Stack &amp; Target Attack Surface</div>
         <div class="table-responsive">
           <table>
@@ -376,11 +441,177 @@ function toggleDetail(id) {
               <tr><td><strong>Cloud &amp; Infrastructure</strong></td><td>${(recon.cloudProviders || []).join(', ') || 'AWS, Docker'}</td></tr>
               <tr><td><strong>Authentication Patterns</strong></td><td>${(recon.authPatterns || []).join(', ') || 'JWT Bearer, API Keys'}</td></tr>
               <tr><td><strong>API Routes Discovered</strong></td><td>${(recon.apiRoutes || []).length || 3} endpoint(s) mapped</td></tr>
+              <tr><td><strong>Frontend Exposure</strong></td><td>${this.renderSignalList(recon.frontendExposure)}</td></tr>
+              <tr><td><strong>Model / AI Artifacts</strong></td><td>${this.renderSignalList(recon.modelFiles, recon.hasModelFiles)}</td></tr>
+              <tr><td><strong>CI/CD Configs</strong></td><td>${this.renderSignalList(recon.cicd)}</td></tr>
+              <tr><td><strong>Containers &amp; IaC</strong></td><td>${this.renderSignalList([
+                recon.hasDockerfile && 'Dockerfile',
+                recon.hasKubernetes && 'Kubernetes',
+                recon.hasTerraform && 'Terraform',
+              ].filter(Boolean))}</td></tr>
+              <tr><td><strong>Config Files</strong></td><td>${this.renderSignalList(recon.configFiles)}</td></tr>
             </tbody>
           </table>
         </div>
       </div>
+      ${this.renderAsiSection(scoreResult)}
+      ${this.renderTrendSection(scoreResult, rootPath)}
     `;
+  }
+
+  /** Renders a recon signal list, or a muted "none detected" marker when empty. */
+  renderSignalList(values, presentFlag = false) {
+    const list = Array.isArray(values) ? values.filter(Boolean) : [];
+    if (list.length === 0) {
+      return presentFlag
+        ? '<span style="color:#fbbf24">detected (not enumerated)</span>'
+        : '<span class="muted">none detected</span>';
+    }
+    return list.map(v => `<code style="background:#0a1120;color:#7dd3fc;padding:2px 6px;border-radius:4px;font-size:0.78rem">${this.esc(String(v))}</code>`).join(' ');
+  }
+
+  /**
+   * OWASP Agentic Security Initiative (ASI01-10) coverage, from `scoreResult.agenticSummary`
+   * (computed by the scoring engine). Renders nothing when the summary is absent so
+   * callers that don't compute it are unaffected.
+   */
+  renderAsiSection(scoreResult = {}) {
+    const summary = scoreResult.agenticSummary;
+    if (!summary || !Array.isArray(summary.risks) || summary.risks.length === 0) return '';
+
+    const cards = summary.risks.map(risk => {
+      const flagged = risk.status === 'flagged' || (risk.findingCount || 0) > 0;
+      const count = risk.findingCount || 0;
+      return `
+      <div class="asi-card ${flagged ? 'flagged' : 'clear'}">
+        <div class="asi-id">${this.esc(risk.id || '')}</div>
+        <div class="asi-title">${this.esc(risk.title || '')}</div>
+        <div class="asi-desc">${this.esc(risk.description || '')}</div>
+        <div class="asi-count" style="color:${flagged ? '#fca5a5' : '#6ee7b7'}">
+          ${flagged ? `${count} finding(s) — REVIEW` : 'No findings — CLEAR'}
+        </div>
+      </div>`;
+    }).join('\n');
+
+    const total = summary.total || summary.risks.length;
+    const flaggedCount = summary.flagged ?? summary.risks.filter(r => r.status === 'flagged').length;
+    const coverage = typeof summary.coverage === 'number' ? summary.coverage : null;
+
+    return `
+      <div class="card">
+        <div class="card-title">
+          <span>Agentic Risk Coverage — OWASP ASI</span>
+          <span class="muted" style="font-size:0.8rem;font-weight:600">${flaggedCount}/${total} flagged${coverage !== null ? ` · ${coverage}% coverage` : ''}</span>
+        </div>
+        <p style="font-size:0.9rem;color:#cbd5e1;line-height:1.6;margin-bottom:1rem">
+          Agentic risk classes assessed by this scan. A <span style="color:#fca5a5">flagged</span>
+          class means at least one finding mapped to it; <span style="color:#6ee7b7">clear</span> means the
+          class was evaluated and produced nothing.
+        </p>
+        <div class="asi-grid">${cards}</div>
+      </div>`;
+  }
+
+  /**
+   * Per-agent coverage: which agents ran, how many findings each produced, and which
+   * failed. `agentResults` comes straight from `Orchestrator.runAll`
+   * (`{ agent, category, findingCount, success }`) and is optional — the report must
+   * still render for callers that don't supply it.
+   */
+  renderAgentCoverageSection(agentResults = [], scoreResult = {}) {
+    if (!Array.isArray(agentResults) || agentResults.length === 0) {
+      return `
+        <div class="card">
+          <div class="card-title">Agent Coverage</div>
+          <div class="empty-state">
+            Per-agent telemetry was not captured for this run.<br>
+            <span class="muted">Re-run with <code>--deep</code> or via <code>scan full</code> to record which agents executed.</span>
+          </div>
+        </div>`;
+    }
+
+    const rows = [...agentResults].sort((a, b) =>
+      (b.findingCount || 0) - (a.findingCount || 0) || String(a.agent).localeCompare(String(b.agent)));
+
+    const ran = rows.filter(r => r.success !== false).length;
+    const failed = rows.length - ran;
+    const withFindings = rows.filter(r => (r.findingCount || 0) > 0).length;
+    const attributed = rows.reduce((sum, r) => sum + (r.findingCount || 0), 0);
+
+    // Group agents by category so the table reads as coverage areas, not a flat list.
+    const byCategory = new Map();
+    for (const r of rows) {
+      const cat = r.category || 'uncategorized';
+      if (!byCategory.has(cat)) byCategory.set(cat, []);
+      byCategory.get(cat).push(r);
+    }
+
+    const categoryBlocks = [...byCategory.entries()]
+      .sort((a, b) => b[1].length - a[1].length)
+      .map(([cat, agents]) => {
+        const catFindings = agents.reduce((s, r) => s + (r.findingCount || 0), 0);
+        return `
+        <div class="card">
+          <div class="card-title">
+            <span>${this.esc(cat)}</span>
+            <span class="muted" style="font-size:0.8rem;font-weight:600">${agents.length} agent(s) · ${catFindings} finding(s)</span>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead><tr><th>Agent</th><th>Findings</th><th>Status</th></tr></thead>
+              <tbody>
+                ${agents.map(r => `
+                <tr>
+                  <td class="agent-name">${this.esc(r.agent || 'unknown')}</td>
+                  <td class="agent-count" style="color:${(r.findingCount || 0) > 0 ? '#fbbf24' : '#475569'}">${r.findingCount || 0}</td>
+                  <td>${r.success === false
+                    ? '<span class="sev-badge sev-critical">ERROR</span>'
+                    : '<span class="ok" style="font-size:0.8rem">completed</span>'}</td>
+                </tr>`).join('\n')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+      }).join('\n');
+
+    return `
+      <div class="kpi-grid">
+        <div class="kpi-card" style="border-top:3px solid #38bdf8">
+          <div class="kpi-val" style="color:#f8fafc">${rows.length}</div>
+          <div class="kpi-label">Agents Executed</div>
+        </div>
+        <div class="kpi-card" style="border-top:3px solid #22c55e">
+          <div class="kpi-val" style="color:#22c55e">${ran}</div>
+          <div class="kpi-label">Completed</div>
+        </div>
+        <div class="kpi-card" style="border-top:3px solid ${failed > 0 ? '#ef4444' : '#334155'}">
+          <div class="kpi-val" style="color:${failed > 0 ? '#ef4444' : '#334155'}">${failed}</div>
+          <div class="kpi-label">Errored</div>
+        </div>
+        <div class="kpi-card" style="border-top:3px solid #fbbf24">
+          <div class="kpi-val" style="color:#fbbf24">${withFindings}</div>
+          <div class="kpi-label">Produced Findings</div>
+        </div>
+        <div class="kpi-card" style="border-top:3px solid #c084fc">
+          <div class="kpi-val" style="color:#c084fc">${attributed}</div>
+          <div class="kpi-label">Findings Attributed</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Scan Execution Coverage</div>
+        <p style="font-size:0.9rem;color:#cbd5e1;line-height:1.6">
+          This assessment ran <strong>${rows.length} security agents</strong> across
+          <strong>${byCategory.size} coverage ${byCategory.size === 1 ? 'area' : 'areas'}</strong>.
+          <strong>${ran}</strong> completed${failed > 0 ? `, <strong style="color:#ef4444">${failed} returned an error</strong> (treat their coverage as incomplete)` : ' with no errors'}.
+          ${attributed > 0
+            ? `<strong>${attributed} finding(s)</strong> were attributed across executions, and <strong>${withFindings}</strong> of ${rows.length} produced at least one.`
+            : 'No agent produced findings in this run.'}
+        </p>
+        ${failed > 0 ? '<p style="font-size:0.85rem;color:#fca5a5;margin-top:0.6rem">⚠ An errored agent means its detection area was not covered — this is a coverage gap, not a clean result.</p>' : ''}
+      </div>
+
+      ${categoryBlocks}`;
   }
 
   renderFindingsSection(scoreResult, findings, rootPath) {
@@ -454,10 +685,16 @@ function toggleDetail(id) {
 
       const searchText = `${f.title || ''} ${f.rule || ''} ${f.description || ''} ${relFile} ${f.category || ''}`.toLowerCase();
 
+      // `data-sev` drives the client-side severity filter, and `class` drives the badge.
+      // Both go through severityBadgeClass() so a malformed severity can't break out of
+      // the attribute, and so an uppercase 'CRITICAL' still matches the filter (which
+      // compares against lowercase keys).
+      const sevKey = severityBadgeClass(f.severity);
+
       return `
-        <tr class="finding-row" data-sev="${f.severity}" data-text="${this.esc(searchText)}">
-          <td style="width:100px"><span class="sev-badge sev-${f.severity}">${f.severity}</span></td>
-          <td style="width:240px"><strong>${this.esc(f.title || f.rule)}</strong><br><small style="color:#64748b">${this.esc(f.category || 'Security')}</small></td>
+        <tr class="finding-row" data-sev="${sevKey}" data-text="${this.esc(searchText)}">
+          <td style="width:100px">${severityBadge(f.severity, f.severity || 'unknown')}</td>
+          <td style="width:240px"><strong>${this.esc(f.title || f.rule)}</strong><br><small style="color:#64748b">${this.esc(f.category || 'Security')}</small>${f.rule ? `<br><code class="agent-name" style="color:#7dd3fc;font-size:0.72rem">${this.esc(f.rule)}</code>` : ''}</td>
           <td style="width:240px"><code style="color:#38bdf8">${this.esc(relFile)}:${f.line || 1}</code></td>
           <td>
             <div style="font-size:0.88rem;color:#cbd5e1;margin-bottom:0.4rem">${this.esc(f.description || '')}</div>
@@ -612,7 +849,7 @@ function toggleDetail(id) {
       return `
         <tr>
           <td style="width:60px"><strong>#${idx + 1}</strong></td>
-          <td style="width:110px"><span class="sev-badge sev-${sev}">${sev}</span></td>
+          <td style="width:110px">${severityBadge(sev, sev)}</td>
           <td style="width:260px"><strong>${this.esc(item.title || item.rule || 'Security Fix')}</strong></td>
           <td style="width:220px"><code>${this.esc(relFile)}:${item.line || 1}</code></td>
           <td style="color:#86efac;font-size:0.85rem">${this.esc(item.action || item.fix || 'Apply recommended validation patch.')}</td>
@@ -636,6 +873,251 @@ function toggleDetail(id) {
             </tbody>
           </table>
         </div>
+      </div>
+      ${this.renderFixLedger(rootPath)}
+    `;
+  }
+
+  /**
+   * Score trend over time, from `.praxis/history.json`.
+   *
+   * This is the part that must not overstate. An empty graph reads as
+   * "flat, no change", which is a different claim from "we have no data", so:
+   *   - no prior scans  → say the project is at its baseline
+   *   - fewer than 3 measurements → say a trend needs more, and show what exists
+   *   - always show the sample size and time span beside the chart
+   */
+  renderTrendSection(scoreResult = {}, rootPath = process.cwd()) {
+    const history = readScoreHistory(rootPath);
+    const s = summarizeHistory(history.points, {
+      score: scoreResult.score,
+      grade: scoreResult.grade?.letter ?? scoreResult.grade ?? null,
+    });
+
+    const sampleLabel = `${s.measurementCount} measurement${s.measurementCount === 1 ? '' : 's'}` +
+      (s.spanDays !== null ? ` over ${s.spanDays} day${s.spanDays === 1 ? '' : 's'}` : '');
+
+    if (history.error) {
+      return `
+        <div class="card">
+          <div class="card-title">Score Trend</div>
+          <div class="empty-state">
+            Score history could not be read (<code>.praxis/history.json</code>): ${this.esc(history.error)}<br>
+            <span class="muted">The current score is still accurate; only the trend is unavailable.</span>
+          </div>
+        </div>`;
+    }
+
+    // No history at all: this run is the baseline. Say so — do not draw an empty chart.
+    if (s.measurementCount <= 1) {
+      const currentScore = s.latest ?? scoreResult.score;
+      return `
+        <div class="card">
+          <div class="card-title">
+            <span>Score Trend</span>
+            <span class="muted" style="font-size:0.8rem;font-weight:600">${this.esc(sampleLabel)}</span>
+          </div>
+          <div class="empty-state">
+            ${s.latest !== null
+              ? `This is the <strong>first recorded scan</strong> for this project — it establishes the baseline.`
+              : `No prior scans recorded — this scan establishes the <strong>baseline</strong>.`}
+            <br>
+            <span class="muted">A trend needs at least two measurements. Current score:
+              <strong>${currentScore ?? '—'}/100</strong>. Re-run <code>praxis scan</code> to build a series.</span>
+          </div>
+        </div>`;
+    }
+
+    // Sparkline: score over time, 0-100, with the current point marked.
+    const W = 640, H = 120, PAD = 8;
+    const xs = i => s.series.length === 1 ? W / 2 : PAD + (i / (s.series.length - 1)) * (W - PAD * 2);
+    const ys = v => H - PAD - (Math.max(0, Math.min(100, v)) / 100) * (H - PAD * 2);
+    const path = s.series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xs(i).toFixed(1)},${ys(p.score).toFixed(1)}`).join(' ');
+    const dots = s.series.map((p, i) =>
+      `<circle cx="${xs(i).toFixed(1)}" cy="${ys(p.score).toFixed(1)}" r="${i === s.series.length - 1 ? 4 : 2.5}" fill="${i === s.series.length - 1 ? '#38bdf8' : '#64748b'}"><title>${this.esc(String(p.score))}/100${p.timestamp ? ' — ' + this.esc(String(p.timestamp).slice(0, 10)) : ''}</title></circle>`
+    ).join('');
+
+    const delta = s.delta;
+    const deltaHtml = delta === null ? '' : delta > 0
+      ? `<span class="tag tag-clear">+${delta} vs previous</span>`
+      : delta < 0
+        ? `<span class="tag tag-flagged">${delta} vs previous</span>`
+        : '<span class="muted" style="font-size:0.78rem">no change vs previous</span>';
+
+    return `
+      <div class="card">
+        <div class="card-title">
+          <span>Score Trend</span>
+          <span class="muted" style="font-size:0.8rem;font-weight:600">${this.esc(sampleLabel)}</span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:#050811;border:1px solid #1e293b;border-radius:8px" role="img" aria-label="Security score over time">
+          <path d="${path}" fill="none" stroke="#38bdf8" stroke-width="2" />
+          ${dots}
+        </svg>
+        <div class="kpi-grid" style="margin-top:1rem">
+          <div class="kpi-card" style="border-top:3px solid #38bdf8">
+            <div class="kpi-val" style="color:#38bdf8">${s.latest ?? '—'}</div>
+            <div class="kpi-label">Latest Score</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid ${s.best !== null && s.best >= 75 ? '#22c55e' : '#64748b'}">
+            <div class="kpi-val" style="color:#6ee7b7">${s.best ?? '—'}</div>
+            <div class="kpi-label">Best</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid #ef4444">
+            <div class="kpi-val" style="color:#fca5a5">${s.worst ?? '—'}</div>
+            <div class="kpi-label">Worst</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid #c084fc">
+            <div class="kpi-val" style="color:#c084fc">${s.priorCount}</div>
+            <div class="kpi-label">Prior Scans</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid #334155">
+            <div class="kpi-val" style="color:#94a3b8;font-size:1.3rem">${deltaHtml}</div>
+            <div class="kpi-label">Change</div>
+          </div>
+        </div>
+        ${s.needsMoreData ? `
+        <p style="font-size:0.8rem;color:#eab308;margin-top:0.8rem">
+          ⚠ Based on ${s.measurementCount} measurement${s.measurementCount === 1 ? '' : 's'} — too few to call a trend.
+          Treat this as a starting point, not a trajectory.
+        </p>` : ''}
+        ${history.unreadable > 0 ? `<p style="font-size:0.78rem;color:#eab308">⚠ ${history.unreadable} unreadable history entr${history.unreadable === 1 ? 'y was' : 'ies were'} skipped.</p>` : ''}
+      </div>`;
+  }
+
+  /**
+   * Remediation Ledger — the applied half of the find→fix→verify loop.
+   *
+   * Reads `.praxis/fixes.jsonl` (currently applied changes) and `.praxis/failures.jsonl`
+   * (plans proposed and rejected). Rejections are the more telling half: a rejected fix
+   * is the loop declining to change code it cannot justify.
+   *
+   * Note there is deliberately no "undone" count — `praxis undo` removes reverted entries
+   * from the log rather than annotating them, so no such data exists. Reporting zero
+   * would be a false negative.
+   */
+  renderFixLedger(rootPath = process.cwd()) {
+    const ledger = readFixLedger(rootPath);
+    const s = summarizeFixLedger(ledger);
+
+    if (ledger.error) {
+      return `
+        <div class="card">
+          <div class="card-title">Remediation Ledger</div>
+          <div class="empty-state">
+            Could not read the fix ledger (<code>.praxis/fixes.jsonl</code>): ${this.esc(ledger.error)}
+          </div>
+        </div>`;
+    }
+
+    if (s.appliedCount === 0 && s.rejectedCount === 0) {
+      return `
+        <div class="card">
+          <div class="card-title">Remediation Ledger</div>
+          <div class="empty-state">
+            No fixes have been applied to this project yet.<br>
+            <span class="muted">Run <code>praxis fix</code> to generate, verify and record LLM-guided remediations.
+            Findings above are the proposed queue.</span>
+          </div>
+        </div>`;
+    }
+
+    const appliedRows = ledger.applied.map((e, idx) => {
+      const relFile = this.normalizePath(e.file, rootPath);
+      const verified = e.verified === true;
+      const reversible = isReversible(e.plan);
+      const findingCount = Array.isArray(e.findings) ? e.findings.length : 0;
+      const when = e.timestamp ? String(e.timestamp).slice(0, 19).replace('T', ' ') : '—';
+      const rules = (e.findings || []).map(f => this.esc(f.rule || f.title || '')).filter(Boolean).join(', ');
+      return `
+        <tr>
+          <td style="width:150px"><code style="font-size:0.72rem">${this.esc(when)}</code></td>
+          <td style="width:220px"><code>${this.esc(relFile)}</code></td>
+          <td style="width:60px"><strong>${findingCount}</strong></td>
+          <td>${verified
+            ? '<span class="tag tag-clear">VERIFIED</span>'
+            : '<span class="tag tag-gap">UNVERIFIED</span>'}</td>
+          <td>${reversible
+            ? '<span class="tag tag-clear">reversible</span>'
+            : '<span class="tag tag-gap">no plan recorded</span>'}</td>
+          <td><small class="muted">${rules || '—'}</small></td>
+        </tr>`;
+    }).join('\n');
+
+    const rejectedRows = Object.entries(s.rejectedByReason)
+      .sort((a, b) => b[1] - a[1])
+      .map(([reason, count]) => `
+        <tr>
+          <td><code>${this.esc(reason)}</code></td>
+          <td><strong>${count}</strong></td>
+        </tr>`).join('\n');
+
+    const unreadable = (ledger.appliedUnreadable || 0) + (ledger.rejectedUnreadable || 0);
+
+    return `
+      <div class="card">
+        <div class="card-title">
+          <span>Remediation Ledger</span>
+          <span class="muted" style="font-size:0.8rem;font-weight:600">${this.esc(s.appliedCount)} change(s) currently applied</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card" style="border-top:3px solid #38bdf8">
+            <div class="kpi-val" style="color:#f8fafc">${s.appliedCount}</div>
+            <div class="kpi-label">Changes Applied</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid #22c55e">
+            <div class="kpi-val" style="color:#22c55e">${s.verified}</div>
+            <div class="kpi-label">Verified</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid ${s.unverified > 0 ? '#eab308' : '#334155'}">
+            <div class="kpi-val" style="color:${s.unverified > 0 ? '#eab308' : '#334155'}">${s.unverified}</div>
+            <div class="kpi-label">Unverified</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid #c084fc">
+            <div class="kpi-val" style="color:#c084fc">${s.reversible}</div>
+            <div class="kpi-label">Reversible</div>
+          </div>
+          <div class="kpi-card" style="border-top:3px solid #fbbf24">
+            <div class="kpi-val" style="color:#fbbf24">${s.rejectedCount}</div>
+            <div class="kpi-label">Fixes Declined</div>
+          </div>
+        </div>
+
+        <p style="font-size:0.9rem;color:#cbd5e1;line-height:1.6;margin-bottom:1rem">
+          ${s.appliedCount > 0
+            ? `<strong>${s.findingsFixed}</strong> finding(s) addressed across <strong>${s.appliedCount}</strong> applied change(s); <strong>${s.verified}</strong> passed verification.`
+            : ''}
+          ${s.reversible > 0
+            ? ` <strong>${s.reversible}</strong> can be reverted with <code>praxis undo</code>.`
+            : ''}
+          ${s.rejectedCount > 0
+            ? ` <strong>${s.rejectedCount}</strong> proposed fix(es) were <em>declined</em> — a declined fix is the loop refusing to change code it cannot justify.`
+            : ''}
+        </p>
+        ${unreadable > 0 ? `<p style="font-size:0.8rem;color:#eab308">⚠ ${unreadable} unreadable log line(s) were skipped.</p>` : ''}
+
+        <div class="card-title" style="margin-top:1.4rem">Applied Changes</div>
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>When</th><th>File</th><th>Findings</th><th>Verification</th><th>Reversible</th><th>Rules Addressed</th></tr></thead>
+            <tbody>${appliedRows}</tbody>
+          </table>
+        </div>
+
+        ${rejectedRows ? `
+        <div class="card-title" style="margin-top:1.6rem">Declined Fixes by Reason</div>
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>Reason</th><th>Count</th></tr></thead>
+            <tbody>${rejectedRows}</tbody>
+          </table>
+        </div>` : ''}
+
+        <p style="font-size:0.75rem;color:#64748b;margin-top:1.2rem">
+          Source: <code>.praxis/fixes.jsonl</code>${s.rejectedCount > 0 ? ' and <code>.praxis/failures.jsonl</code>' : ''}.
+          This log records changes <em>currently applied</em> — <code>praxis undo</code> removes reverted entries
+          rather than annotating them, so no "undone" total is reported.
+        </p>
       </div>
     `;
   }

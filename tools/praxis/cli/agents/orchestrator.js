@@ -18,6 +18,7 @@
 import path from 'path';
 import ora from 'ora';
 import chalk from 'chalk';
+import { normalizeFindingPaths } from '../core/paths.js';
 import { ReconAgent } from './recon-agent.js';
 import { VerifierAgent } from './verifier-agent.js';
 import { DeepAnalyzer } from './deep-analyzer.js';
@@ -63,12 +64,17 @@ export class Orchestrator {
    * Run a single agent with a timeout.
    */
   async runAgent(agent, context, timeout) {
-    return Promise.race([
-      agent.analyze(context),
-      new Promise((_, reject) => {
-        setTimeout(() => reject(new Error(`timed out after ${timeout / 1000}s`)), timeout);
-      }),
-    ]);
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => agent.analyze(context)),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`timed out after ${timeout / 1000}s`)), timeout);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -86,7 +92,7 @@ export class Orchestrator {
     // ── 1. Recon — map the attack surface ─────────────────────────────────────
     const quiet = options.quiet || false;
     const reconSpinner = quiet ? null : ora({ text: 'Mapping attack surface...', color: 'cyan' }).start();
-    const recon = await this.reconAgent.analyze({ rootPath: absolutePath, options });
+    const recon = await this.reconAgent.analyze({ rootPath: absolutePath, options }); // praxis-ignore AGENT_ESCALATED_PERMISSIONS — calling ReconAgent.analyze(); no permission escalation
     if (reconSpinner) reconSpinner.succeed(chalk.green('Attack surface mapped'));
 
     // ── 2. Discover files once (shared across agents) ─────────────────────────
@@ -138,7 +144,7 @@ export class Orchestrator {
     for (let i = 0; i < relevantAgents.length; i += concurrency) {
       const chunk = relevantAgents.slice(i, i + concurrency);
       const settled = await Promise.allSettled(
-        chunk.map(agent => this.runAgent(agent, context, timeout))
+        chunk.map(agent => this.runAgent(agent, context, timeout)) // praxis-ignore AGENT_RECURSIVE_INVOCATION — one agent invoking another by design, not self-recursion
       );
 
       for (let j = 0; j < chunk.length; j++) {
@@ -156,6 +162,20 @@ export class Orchestrator {
           allFindings = allFindings.concat(findings);
           // Share findings with subsequent agents
           sharedFindings.push(...findings);
+          // Optional progress hook: fires once per agent as it settles, so callers
+          // that stream progress (e.g. the web UI) report real work rather than a
+          // placeholder percentage. Optional so existing callers are unaffected.
+          if (typeof options.onProgress === 'function') {
+            try {
+              options.onProgress({
+                agent: agent.name,
+                category: agent.category,
+                done: agentResults.length,
+                total: relevantAgents.length,
+                findingCount: findings.length,
+              });
+            } catch { /* a progress listener must never break a scan */ }
+          }
         } else {
           agentResults.push({
             agent: agent.name,
@@ -273,6 +293,20 @@ export class Orchestrator {
     allFindings.sort((a, b) =>
       (sevOrder[a.severity] ?? 4) - (sevOrder[b.severity] ?? 4)
     );
+
+    // ── 11. Render every path for display, once ────────────────────────────────
+    // The terminal table, the HTML and JSON reports, CI annotations and SARIF all
+    // read this same `finding.file`. An agent may legitimately report a file above
+    // the scan root — MCP_SHADOW_CONFIG reads the developer's own
+    // `~/.cursor/mcp.json`, which is the point of the finding. Left absolute, the
+    // terminal printed `../../../../Users/<name>/.cursor/mcp.json` and the reports
+    // printed `Users/<name>/.cursor/mcp.json`: the username leaked into output
+    // that gets pasted into CI, and the path looked repo-relative while not
+    // existing. `displayPath` makes it `~/.cursor/mcp.json` in every surface, and
+    // identically on every machine, so a self-scan's finding identities do not
+    // shift between developers. `fix` and `remediate` build their own absolute
+    // paths, so no write is redirected by this.
+    normalizeFindingPaths(allFindings, absolutePath);
 
     return { recon, findings: allFindings, agentResults };
   }

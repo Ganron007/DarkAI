@@ -6,17 +6,20 @@
  * generate a comprehensive report with a prioritized remediation plan.
  *
  * USAGE:
- *   npx praxis audit [path]                 Full audit with HTML report
- *   npx praxis audit . --json               JSON output
- *   npx praxis audit . --html report.html   Custom report path
- *   npx praxis audit . --no-deps            Skip dependency audit
+ *   npx praxis-sec audit [path]                 Full audit with HTML report
+ *   npx praxis-sec audit . --json               JSON output
+ *   npx praxis-sec audit . --html report.html   Custom report path
+ *   npx praxis-sec audit . --no-deps            Skip dependency audit
  */
 
 import fs from 'fs';
 import path from 'path';
+import { renderFindingsSARIF } from '../core/output/sarif.js';
 import chalk from 'chalk';
 import ora from 'ora';
-import fg from 'fast-glob';
+import { displayPath } from '../core/paths.js';
+import { validateDir } from '../core/fs.js';
+import fg from '../core/glob.js';
 import { buildOrchestrator, buildOrchestratorAsync } from '../agents/index.js';
 import { LegalRiskAgent } from '../agents/legal-risk-agent.js';
 import { ScoringEngine } from '../agents/scoring-engine.js';
@@ -34,7 +37,7 @@ import {
   MAX_FILE_SIZE,
   loadGitignorePatterns
 } from '../utils/patterns.js';
-import { isHighEntropyMatch, getConfidence } from '../utils/entropy.js';
+import { isHighEntropyMatch, getConfidence, isDocumentedSecretExample } from '../utils/entropy.js';
 import { printBanner } from '../utils/output.js';
 import { CacheManager } from '../utils/cache-manager.js';
 import { filterBaseline } from './baseline.js';
@@ -43,6 +46,8 @@ import { ScanPlaybook } from '../utils/scan-playbook.js';
 import { generatePDF, generatePrintHTML, isChromeAvailable } from '../utils/pdf-generator.js';
 import { SecretsVerifier } from '../utils/secrets-verifier.js';
 import { applyInlineAnnotations } from './autofix.js';
+import { buildScanFingerprint } from '../utils/scan-fingerprint.js';
+import { isGitUrl, cloneGitRepo, redactGitUrl } from '../core/git-clone.js';
 
 // =============================================================================
 // CONSTANTS
@@ -81,18 +86,44 @@ const EFFORT_MAP = {
 // =============================================================================
 
 export async function auditCommand(targetPath = '.', options = {}) {
-  const absolutePath = path.resolve(targetPath);
   const machineOutput = options.json || options.sarif || options.csv || options.md;
+  let gitClone = null;
+  let effectivePath = targetPath;
 
-  if (!fs.existsSync(absolutePath)) {
-    console.error(chalk.red(`  Path does not exist: ${absolutePath}`));
-    process.exitCode = 1;
-    return;
+  // ── Remote Git Repository Support ─────────────────────────────────────────
+  if (isGitUrl(targetPath)) {
+    if (!machineOutput) printBanner();
+    const gitSpinner = machineOutput ? null : ora({ text: chalk.cyan(`Cloning remote Git repository: ${redactGitUrl(targetPath)}...`), color: 'cyan' }).start();
+    try {
+      gitClone = cloneGitRepo(targetPath, {
+        branch: options.branch,
+        depth: options.depth,
+        gitToken: options.gitToken,
+        submodules: options.submodules,
+        gitHistory: options.gitHistory,
+      });
+      effectivePath = gitClone.tempDir;
+      if (gitSpinner) gitSpinner.succeed(chalk.green(`Cloned ${gitClone.repoName} (${gitClone.displayUrl}) to temporary workspace`));
+    } catch (err) {
+      if (gitSpinner) gitSpinner.fail(chalk.red(err.message));
+      else console.error(chalk.red(err.message));
+      process.exitCode = 1;
+      return;
+    }
   }
 
-  if (!machineOutput) {
-    printBanner();
-  }
+  try {
+    const absolutePath = validateDir(effectivePath, { exitOnMissing: false });
+
+    if (!absolutePath) {
+      console.error(chalk.red('  Full scans require an existing directory.'));
+      process.exitCode = 1;
+      return;
+    }
+
+    if (!machineOutput && !gitClone) {
+      printBanner();
+    }
 
   // ── Cache Layer ──────────────────────────────────────────────────────────
   // --deep forces a fresh scan so taint analysis covers every finding,
@@ -102,6 +133,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
   let cacheData = useCache ? cache.load() : null;
   let cacheDiff = null;
   let allFiles = [];
+  const scanErrors = [];
 
   // ── Phase 1: Secret Scan ──────────────────────────────────────────────────
   const secretSpinner = machineOutput ? null : ora({ text: chalk.white('[Phase 1/4] Scanning for secrets...'), color: 'cyan' }).start();
@@ -129,7 +161,9 @@ export async function auditCommand(targetPath = '.', options = {}) {
       const fileResults = scanFileForSecrets(file);
       for (const f of fileResults) {
         secretFindings.push({
-          file,
+          // Normalised here so secret findings are indistinguishable from agent
+          // findings by the time anything renders them.
+          file: displayPath(file, absolutePath),
           line: f.line,
           column: f.column,
           severity: f.severity,
@@ -185,11 +219,12 @@ export async function auditCommand(targetPath = '.', options = {}) {
         : chalk.red(`[Phase 1/4] Secrets: ${secretFindings.length} found${cacheNote}`)
     );
   } catch (err) {
+    scanErrors.push({ phase: 'secrets', message: err.message });
     if (secretSpinner) secretSpinner.fail(chalk.red(`[Phase 1/4] Secret scan failed: ${err.message}`));
   }
 
   // ── Phase 2: Agent Scan ───────────────────────────────────────────────────
-  const orchestrator = await buildOrchestratorAsync(absolutePath, { quiet: true });
+  const orchestrator = await buildOrchestratorAsync(absolutePath, { quiet: true, trustPlugins: !gitClone && options.trustPlugins === true });
 
   // --hermes-only: filter to llm + supply-chain category agents only
   if (options.hermesOnly && orchestrator.agents) {
@@ -208,7 +243,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
   try {
     // Suppress individual agent spinners by using quiet mode
     // Pass changedFiles for incremental scanning if cache is valid
-    const orchestratorOpts = { quiet: true };
+    const orchestratorOpts = { quiet: true, timeout: options.timeout };
     if (options.deep) orchestratorOpts.deep = true;
     if (options.local) orchestratorOpts.local = true;
     if (options.model) orchestratorOpts.model = options.model;
@@ -216,13 +251,28 @@ export async function auditCommand(targetPath = '.', options = {}) {
     if (options.baseUrl) orchestratorOpts.baseUrl = options.baseUrl;
     if (options.budget) orchestratorOpts.budget = options.budget;
     if (options.verbose) orchestratorOpts.verbose = true;
-    if (cacheDiff && cacheDiff.changedFiles.length < allFiles.length) {
-      orchestratorOpts.changedFiles = cacheDiff.changedFiles;
-    }
+    // Deliberately NOT passing `changedFiles` to the orchestrator.
+    //
+    // BaseAgent.getFilesToScan() returns `context.changedFiles || context.files`,
+    // so passing it makes an agent scan only changed files — and on an unchanged
+    // tree that list is empty, so the agent reports nothing at all. The cache
+    // cannot cover for that: the restore below is filtered to
+    // `category === 'secrets'`, so agent findings for unchanged files were never
+    // coming back. A warm scan silently lost every finding from
+    // PromptInjectionProberAgent, VibeCodingAgent and ExceptionHandlerAgent —
+    // 9 findings on this tree, under-reporting on the second run of any project.
+    //
+    // 25 of 28 agents already ignore `changedFiles` and read `context.files`, so
+    // the hint only ever narrowed three of them while making them wrong. Phase 1
+    // (secrets) is where the cache actually pays for itself, and it still uses
+    // it. Passing an unsafe optimisation is worse than not optimising.
     const results = await orchestrator.runAll(absolutePath, orchestratorOpts); // praxis-ignore — orchestrator result, not LLM output triggering actions
     recon = results.recon;
     agentFindings = results.findings;
     agentResults = results.agentResults;
+    for (const agent of agentResults.filter(agent => !agent.success)) {
+      scanErrors.push({ phase: 'agents', message: `${agent.agent}: ${agent.error || 'scan failed'}` });
+    }
 
     const totalAgentFindings = agentFindings.length;
     const agentCount = agentResults.filter(a => a.success).length;
@@ -232,23 +282,31 @@ export async function auditCommand(targetPath = '.', options = {}) {
         : chalk.yellow(`[Phase 2/4] ${agentCount} agents: ${totalAgentFindings} finding(s)`)
     );
   } catch (err) {
+    scanErrors.push({ phase: 'agents', message: err.message });
     if (agentSpinner) agentSpinner.fail(chalk.red(`[Phase 2/4] Agent scan failed: ${err.message}`));
   }
 
   // ── Phase 3: Dependency Audit ─────────────────────────────────────────────
   let depVulns = [];
+  let dependencyAudit = options.deps === false ? 'skipped' : 'not-applicable';
   if (options.deps !== false) {
     const depSpinner = machineOutput ? null : ora({ text: chalk.white('[Phase 3/4] Auditing dependencies...'), color: 'cyan' }).start();
     try {
       const depResult = await runDepsAudit(absolutePath);
       depVulns = depResult.vulns || [];
-      if (depSpinner) depSpinner.succeed(
+      dependencyAudit = depResult.error ? 'failed' : (depResult.pm ? 'complete' : 'not-applicable');
+      if (depResult.error) {
+        scanErrors.push({ phase: 'dependencies', message: depResult.error });
+        if (depSpinner) depSpinner.fail(chalk.red('[Phase 3/4] Dependency audit incomplete'));
+      } else if (depSpinner) depSpinner.succeed(
         depVulns.length === 0
           ? chalk.green('[Phase 3/4] Dependencies: clean')
           : chalk.red(`[Phase 3/4] Dependencies: ${depVulns.length} CVE(s)`)
       );
-    } catch {
-      if (depSpinner) depSpinner.succeed(chalk.gray('[Phase 3/4] Dependencies: skipped (no manifest)'));
+    } catch (err) {
+      dependencyAudit = 'failed';
+      scanErrors.push({ phase: 'dependencies', message: err.message });
+      if (depSpinner) depSpinner.fail(chalk.red('[Phase 3/4] Dependency audit incomplete'));
     }
   } else if (!machineOutput) {
     console.log(chalk.gray('  [Phase 3/4] Dependencies: skipped (--no-deps)'));
@@ -266,8 +324,9 @@ export async function auditCommand(targetPath = '.', options = {}) {
           ? chalk.green('[Phase 3b] Legal: clean')
           : chalk.yellow(`[Phase 3b] Legal: ${legalFindings.length} finding(s)`)
       );
-    } catch {
-      if (legalSpinner) legalSpinner.succeed(chalk.gray('[Phase 3b] Legal: skipped'));
+    } catch (err) {
+      scanErrors.push({ phase: 'legal', message: err.message });
+      if (legalSpinner) legalSpinner.fail(chalk.red('[Phase 3b] Legal scan incomplete'));
     }
   }
 
@@ -289,13 +348,6 @@ export async function auditCommand(targetPath = '.', options = {}) {
       console.log(chalk.gray(`  Baseline: ${beforeCount - filteredFindings.length} known finding(s) filtered, ${filteredFindings.length} new`));
     }
   }
-
-  // ── Scan Playbook — update with latest recon + findings ─────────────────
-  try {
-    const playbook = new ScanPlaybook(absolutePath);
-    const suppressedRules = new SecurityMemory(absolutePath).list().map(e => e.rule).filter(Boolean);
-    playbook.update(recon, { score: scoreResult.score, grade: scoreResult.grade?.letter || scoreResult.grade, totalFindings: filteredFindings.length }, filteredFindings, suppressedRules);
-  } catch { /* non-fatal */ }
 
   // ── Security Memory Filter ──────────────────────────────────────────────
   // Auto-learn false positives from deep analysis results, then suppress
@@ -320,9 +372,26 @@ export async function auditCommand(targetPath = '.', options = {}) {
   // Score
   const scoringEngine = new ScoringEngine();
   const scoreResult = scoringEngine.compute(filteredFindings, depVulns);
+  const scanComplete = scanErrors.length === 0;
+  scoreResult.scanComplete = scanComplete;
+  scoreResult.scanErrors = scanErrors;
+  scoreResult.dependencyAudit = dependencyAudit;
+  if (!scanComplete) {
+    console.error('[praxis] Scan incomplete; the score reflects only available results.');
+    for (const error of scanErrors) console.error(`[praxis] ${error.phase}: ${error.message}`);
+  }
   // Round score to 1 decimal place to avoid floating-point noise (e.g., 63.300000000000004)
   scoreResult.score = Math.round(scoreResult.score * 10) / 10;
-  scoringEngine.saveToHistory(absolutePath, scoreResult, suppressions);
+  if (scanComplete) scoringEngine.saveToHistory(absolutePath, scoreResult, suppressions);
+
+  // Score and filtered findings must exist before the best-effort playbook update.
+  try {
+    if (scanComplete) {
+      const playbook = new ScanPlaybook(absolutePath);
+      const suppressedRules = secMemory.list().map(entry => entry.rule).filter(Boolean);
+      playbook.update(recon, { score: scoreResult.score, grade: scoreResult.grade?.letter || scoreResult.grade, totalFindings: filteredFindings.length }, filteredFindings, suppressedRules);
+    }
+  } catch { /* non-fatal */ }
 
   const gradeColor = scoreResult.score >= 75 ? chalk.green.bold : scoreResult.score >= 60 ? chalk.yellow.bold : chalk.red.bold;
   if (scoreSpinner) scoreSpinner.succeed(
@@ -415,7 +484,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
   }
 
   // ── Save Cache ──────────────────────────────────────────────────────────
-  if (useCache) {
+  if (useCache && scanComplete) {
     try {
       // Merge agent findings back for cache (secret + agent findings from changed files)
       // plus cached findings from unchanged files
@@ -434,7 +503,86 @@ export async function auditCommand(targetPath = '.', options = {}) {
 
   // Skip all output and file generation for inner agentic re-scans
   if (options._agenticInner) {
-    return { score: scoreResult.score, findings: filteredFindings };
+    return { score: scoreResult.score, findings: filteredFindings, scanComplete, scanErrors, dependencyAudit };
+  }
+
+  // ── Agentic Loop (--agentic) ────────────────────────────────────────────
+  // Scan → annotate fixes → re-scan cycle until score >= target or maxIter.
+  // NOTE: process.exit() is deferred until after the loop so all iterations
+  // can run. The inner re-scans use _agenticInner: true to skip process.exit.
+  let verificationComplete = true;
+  if (options.agentic && !options._agenticInner && scanComplete) {
+    const maxIter = typeof options.agentic === 'number' ? options.agentic : 3;
+    const targetScore = options.agenticTarget ?? 75;
+    let iteration = 1;
+    let currentScore = scoreResult.score;
+    let currentFindings = filteredFindings;
+
+    if (!machineOutput) {
+      console.log();
+      console.log(chalk.cyan.bold(`  Agentic mode: scan→fix→verify loop (max ${maxIter} iterations, target score: ${targetScore})`));
+    }
+
+    while (currentScore < targetScore && iteration <= maxIter) {
+      if (!machineOutput) {
+        console.log(chalk.cyan(`\n  ─── Agentic iteration ${iteration}/${maxIter} (current score: ${currentScore}) ───`));
+      }
+
+      const actionable = currentFindings.filter(f => f.fix && f.severity !== 'low');
+      if (actionable.length === 0) {
+        if (!machineOutput) console.log(chalk.gray('  No auto-fixable findings — stopping agentic loop.'));
+        break;
+      }
+
+      // Delegate annotation to autofix module (handles comment style, idempotency, NEVER_EDIT list)
+      const fixCount = applyInlineAnnotations(actionable, absolutePath);
+      if (!machineOutput) {
+        console.log(chalk.yellow(`  Annotated ${fixCount} finding(s). Re-scanning...`));
+      }
+      if (fixCount === 0) break;
+
+      // Re-scan without recursing into the agentic loop or calling process.exit
+      const innerResult = await runAuditInner(targetPath, {
+        ...options,
+        agentic: false,
+        _agenticInner: true,
+        json: true,
+        sarif: false,
+        csv: false,
+        md: false,
+        html: false,
+        pdf: false,
+        quiet: true,
+      });
+
+      const prevScore = currentScore;
+      if (innerResult?.scanComplete !== true) {
+        console.error('[praxis] Agentic loop stopped: verification scan incomplete.');
+        verificationComplete = false;
+        scoreResult.scanComplete = false;
+        scanErrors.push({ phase: 'verification', message: 'Agentic verification scan incomplete' });
+        process.exitCode = 1;
+        break;
+      }
+      currentScore = innerResult?.score ?? currentScore;
+      currentFindings = innerResult?.findings ?? currentFindings;
+
+      if (!machineOutput) {
+        const diff = currentScore - prevScore;
+        const arrow = diff > 0 ? chalk.green(`↑ +${diff.toFixed(1)}`) : diff < 0 ? chalk.red(`↓ ${diff.toFixed(1)}`) : chalk.gray('→ 0');
+        console.log(chalk.cyan(`  Re-scan score: ${currentScore} ${arrow}`));
+      }
+
+      iteration++;
+    }
+
+    if (!machineOutput) {
+      if (verificationComplete && currentScore >= targetScore) {
+        console.log(chalk.green.bold(`\n  Agentic loop complete — target score ${targetScore} reached (${currentScore}).`));
+      } else {
+        console.log(chalk.yellow(`\n  Agentic loop stopped after ${iteration - 1} iteration(s). Final score: ${currentScore}`));
+      }
+    }
   }
 
   // ── Output ────────────────────────────────────────────────────────────────
@@ -445,7 +593,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
   } else if (options.md) {
     outputMarkdown(scoreResult, filteredFindings, depVulns, remediationPlan, absolutePath);
   } else if (options.json) {
-    outputJSON(scoreResult, filteredFindings, depVulns, recon, agentResults, remediationPlan, suppressions, options.compare ? scoringEngine.loadHistory(absolutePath) : null);
+    outputJSON(scoreResult, filteredFindings, depVulns, recon, agentResults, remediationPlan, suppressions, options.compare ? scoringEngine.loadHistory(absolutePath) : null, filesScanned, absolutePath);
   } else if (options.sarif) {
     outputSARIF(filteredFindings, absolutePath);
   } else {
@@ -457,14 +605,14 @@ export async function auditCommand(targetPath = '.', options = {}) {
   if (explicitHtml || (!options.json && !options.sarif && !options.csv && !options.md)) {
     const htmlPath = typeof options.html === 'string' ? options.html : 'praxis-report.html';
     const reporter = new HTMLReporter();
-    reporter.generateToFile(scoreResult, filteredFindings, recon, absolutePath, htmlPath);
+    reporter.generateToFile(scoreResult, filteredFindings, recon, absolutePath, htmlPath, agentResults, filesScanned);
 
     // If --html-dir or --suite specified, also generate granular multi-page report suite
     if (options.htmlDir || options['html-dir'] || options.suite) {
       const suiteDir = typeof (options.htmlDir || options['html-dir'] || options.suite) === 'string'
         ? (options.htmlDir || options['html-dir'] || options.suite)
         : 'report';
-      reporter.generateReportSuite(scoreResult, filteredFindings, depVulns, recon, remediationPlan, absolutePath, suiteDir);
+      reporter.generateReportSuite(scoreResult, filteredFindings, depVulns, recon, remediationPlan, absolutePath, suiteDir, agentResults, filesScanned);
     }
 
     // Keep stdout pure JSON/SARIF when combined with machine output
@@ -524,82 +672,13 @@ export async function auditCommand(targetPath = '.', options = {}) {
     console.log();
   }
 
-  // ── Agentic Loop (--agentic) ────────────────────────────────────────────
-  // Scan → annotate fixes → re-scan cycle until score >= target or maxIter.
-  // NOTE: process.exit() is deferred until after the loop so all iterations
-  // can run. The inner re-scans use _agenticInner: true to skip process.exit.
-  if (options.agentic && !options._agenticInner) {
-    const maxIter = typeof options.agentic === 'number' ? options.agentic : 3;
-    const targetScore = options.agenticTarget ?? 75;
-    let iteration = 1;
-    let currentScore = scoreResult.score;
-    let currentFindings = filteredFindings;
-
-    if (!machineOutput) {
-      console.log();
-      console.log(chalk.cyan.bold(`  Agentic mode: scan→fix→verify loop (max ${maxIter} iterations, target score: ${targetScore})`));
-    }
-
-    while (currentScore < targetScore && iteration <= maxIter) {
-      if (!machineOutput) {
-        console.log(chalk.cyan(`\n  ─── Agentic iteration ${iteration}/${maxIter} (current score: ${currentScore}) ───`));
-      }
-
-      const actionable = currentFindings.filter(f => f.fix && f.severity !== 'low');
-      if (actionable.length === 0) {
-        if (!machineOutput) console.log(chalk.gray('  No auto-fixable findings — stopping agentic loop.'));
-        break;
-      }
-
-      // Delegate annotation to autofix module (handles comment style, idempotency, NEVER_EDIT list)
-      const fixCount = applyInlineAnnotations(actionable);
-      if (!machineOutput) {
-        console.log(chalk.yellow(`  Annotated ${fixCount} finding(s). Re-scanning...`));
-      }
-      if (fixCount === 0) break;
-
-      // Re-scan without recursing into the agentic loop or calling process.exit
-      const innerResult = await runAuditInner(targetPath, {
-        ...options,
-        agentic: false,
-        _agenticInner: true,
-        json: false,
-        sarif: false,
-        csv: false,
-        md: false,
-        html: false,
-        pdf: false,
-        quiet: true,
-      });
-
-      const prevScore = currentScore;
-      currentScore = innerResult?.score ?? currentScore;
-      currentFindings = innerResult?.findings ?? currentFindings;
-
-      if (!machineOutput) {
-        const diff = currentScore - prevScore;
-        const arrow = diff > 0 ? chalk.green(`↑ +${diff.toFixed(1)}`) : diff < 0 ? chalk.red(`↓ ${diff.toFixed(1)}`) : chalk.gray('→ 0');
-        console.log(chalk.cyan(`  Re-scan score: ${currentScore} ${arrow}`));
-      }
-
-      iteration++;
-    }
-
-    if (!machineOutput) {
-      if (currentScore >= targetScore) {
-        console.log(chalk.green.bold(`\n  Agentic loop complete — target score ${targetScore} reached (${currentScore}).`));
-      } else {
-        console.log(chalk.yellow(`\n  Agentic loop stopped after ${iteration - 1} iteration(s). Final score: ${currentScore}`));
-      }
-    }
-  }
-
   // ── Exit code logic ─────────────────────────────────────────────────────
   // Only gate the exit code when --fail-below is explicitly requested;
   // a plain scan reports findings and exits 0 (CI gating belongs to `scan ci`).
   // Use process.exitCode (natural event-loop drain) instead of process.exit()
   // so in-flight libuv handles (plugin dynamic imports, etc.) close cleanly.
-  if (options.failBelow !== undefined) {
+  if (!scanComplete || !verificationComplete) process.exitCode = 1;
+  if (scanComplete && verificationComplete && options.failBelow !== undefined) {
     let threshold = 75;
     if (options.failBelow === 'baseline') {
       // Read baseline score from .praxis/hermes-baseline.json
@@ -621,6 +700,15 @@ export async function auditCommand(targetPath = '.', options = {}) {
       threshold = Number.isNaN(parsed) ? 75 : parsed;
     }
     process.exitCode = scoreResult.score >= threshold ? 0 : 1;
+  }
+  } finally {
+    if (gitClone) {
+      if (!options.keepClone) {
+        gitClone.cleanup();
+      } else if (!machineOutput) {
+        console.log(chalk.gray(`\n  Cloned repository retained at: ${gitClone.tempDir}`));
+      }
+    }
   }
 }
 
@@ -659,7 +747,7 @@ function buildRemediationPlan(findings, depVulns, rootPath) {
     const nonEnvSecrets = [];
 
     for (const f of sevSecrets) {
-      const relFile = path.relative(rootPath, f.file).replace(/\\/g, '/');
+      const relFile = displayPath(f.file, rootPath);
       if (f.file.match(/\.env(\..*)?$/)) {
         if (!envGroups.has(relFile)) envGroups.set(relFile, []);
         envGroups.get(relFile).push(f);
@@ -691,7 +779,7 @@ function buildRemediationPlan(findings, depVulns, rootPath) {
         category: 'secrets',
         categoryLabel: 'SECRETS',
         title: f.title || f.rule,
-        file: `${path.relative(rootPath, f.file).replace(/\\/g, '/')}:${f.line}`,
+        file: `${displayPath(f.file, rootPath)}:${f.line}`,
         action: f.aiFix || f.fix || f.description,
         effort: 'low',
       });
@@ -705,7 +793,7 @@ function buildRemediationPlan(findings, depVulns, rootPath) {
         category: f.category,
         categoryLabel: (CATEGORY_LABELS[f.category] || f.category).toUpperCase(),
         title: f.title || f.rule,
-        file: `${path.relative(rootPath, f.file).replace(/\\/g, '/')}:${f.line}`,
+        file: `${displayPath(f.file, rootPath)}:${f.line}`,
         action: f.aiFix || f.fix || f.description,
         effort: EFFORT_MAP[f.category] || 'medium',
       });
@@ -830,9 +918,12 @@ function printReport(scoreResult, findings, depVulns, recon, plan, rootPath, fil
 // JSON OUTPUT
 // =============================================================================
 
-function outputJSON(scoreResult, findings, depVulns, recon, agentResults, remediationPlan, suppressions, history) {
+function outputJSON(scoreResult, findings, depVulns, recon, agentResults, remediationPlan, suppressions, history, filesScanned = null, absolutePath = process.cwd()) {
   const output = {
     score: scoreResult.score,
+    scanComplete: scoreResult.scanComplete,
+    scanErrors: scoreResult.scanErrors,
+    dependencyAudit: scoreResult.dependencyAudit,
     grade: scoreResult.grade.letter,
     gradeLabel: scoreResult.grade.label,
     totalFindings: findings.length,
@@ -846,13 +937,14 @@ function outputJSON(scoreResult, findings, depVulns, recon, agentResults, remedi
       }])
     ),
     findings: findings.map(f => {
-      const normFile = String(f.file || '')
-        .replace(/\\/g, '/')
-        .replace(/^[a-zA-Z]:\/+/, '')
-        .replace(/^.*\/Praxis\/showcase-target\//, 'showcase-target/')
-        .replace(/^.*\/Praxis\//, '');
       return {
-        file: normFile, line: f.line, severity: f.severity, category: f.category,
+        // Secret findings are built here rather than by an agent, so they never
+        // pass through the orchestrator's normalisation. Do it at the source —
+        // see cli/core/paths.js. This used to be the fourth copy of the same
+        // strippers, which is how an absolute path reached the JSON report with
+        // its drive letter removed and the username left behind.
+        file: displayPath(f.file, absolutePath),
+        line: f.line, severity: f.severity, category: f.category,
         rule: f.rule, title: f.title, description: f.description, fix: f.fix,
         cwe: f.cwe, owasp: f.owasp,
         ...(f.eaa ? { eaa: f.eaa } : {}),
@@ -872,6 +964,8 @@ function outputJSON(scoreResult, findings, depVulns, recon, agentResults, remedi
     remediationPlan,
     recon,
     agents: agentResults,
+    // Provenance: which tool, runtime and vendored data produced these numbers.
+    fingerprint: buildScanFingerprint({ filesScanned }),
   };
   if (scoreResult.compliance) output.compliance = scoreResult.compliance;
   if (scoreResult.standardsSummary) output.standardsSummary = scoreResult.standardsSummary;
@@ -904,47 +998,16 @@ function outputJSON(scoreResult, findings, depVulns, recon, agentResults, remedi
 // SARIF OUTPUT
 // =============================================================================
 
+/**
+ * SARIF for GitHub Code Scanning.
+ *
+ * Delegates to the shared serializer in `cli/core/output/sarif.js`. This was
+ * a private copy, hardcoding a driver version of `4.0.0` while the package was at a
+ * different number entirely, and it carried no `security-severity` — so the default
+ * `praxis scan` lost severity fidelity in Code Scanning.
+ */
 function outputSARIF(findings, rootPath) {
-  const rules = {};
-  for (const f of findings) {
-    if (!rules[f.rule]) {
-      rules[f.rule] = {
-        id: f.rule,
-        name: f.title || f.rule,
-        shortDescription: { text: f.title || f.rule },
-        fullDescription: { text: f.description || '' },
-        defaultConfiguration: {
-          level: ['critical', 'high'].includes(f.severity) ? 'error' : 'warning',
-        },
-      };
-    }
-  }
-
-  console.log(JSON.stringify({
-    version: '2.1.0',
-    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
-    runs: [{
-      tool: {
-        driver: {
-          name: 'praxis',
-          version: '4.0.0',
-          informationUri: 'https://github.com/Ganron007/Praxis',
-          rules: Object.values(rules),
-        }
-      },
-      results: findings.map(f => ({
-        ruleId: f.rule,
-        level: ['critical', 'high'].includes(f.severity) ? 'error' : 'warning',
-        message: { text: `${f.title}: ${f.description}` },
-        locations: [{
-          physicalLocation: {
-            artifactLocation: { uri: path.relative(rootPath, f.file).replace(/\\/g, '/'), uriBaseId: '%SRCROOT%' },
-            region: { startLine: f.line, startColumn: f.column || 1 },
-          }
-        }],
-      })),
-    }],
-  }, null, 2));
+  console.log(renderFindingsSARIF(findings, { rootPath }));
 }
 
 // =============================================================================
@@ -1012,6 +1075,8 @@ function scanFileForSecrets(filePath) {
         pattern.pattern.lastIndex = 0;
         let match;
         while ((match = pattern.pattern.exec(line)) !== null) {
+          if (isDocumentedSecretExample(pattern.name, match[0])) continue;
+
           if (pattern.requiresEntropyCheck && !isHighEntropyMatch(match[0])) continue;
           findings.push({
             line: lineNum + 1, column: match.index + 1, matched: match[0],
@@ -1081,7 +1146,7 @@ function outputCSV(findings, depVulns, scoreResult, rootPath) {
 
   console.log('severity,category,rule,file,line,title,description,fix');
   for (const f of findings) {
-    const relFile = path.relative(rootPath, f.file).replace(/\\/g, '/');
+    const relFile = displayPath(f.file, rootPath);
     console.log([
       escape(f.severity), escape(f.category), escape(f.rule),
       escape(relFile), f.line || '', escape(f.title),
@@ -1131,7 +1196,7 @@ function outputMarkdown(scoreResult, findings, depVulns, remediationPlan, rootPa
     lines.push('| File | Rule | Description | Fix |');
     lines.push('|------|------|-------------|-----|');
     for (const f of sevFindings) {
-      const relFile = path.relative(rootPath, f.file).replace(/\\/g, '/');
+      const relFile = displayPath(f.file, rootPath);
       lines.push(`| ${relFile}:${f.line} | ${f.rule} | ${(f.description || '').slice(0, 80)} | ${(f.fix || '').slice(0, 60)} |`);
     }
     lines.push('');

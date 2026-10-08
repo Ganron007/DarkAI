@@ -21,7 +21,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import fg from 'fast-glob';
+import { renderFindingsSARIF } from '../core/output/sarif.js';
+import fg from '../core/glob.js';
 import ora from 'ora';
 import chalk from 'chalk';
 import {
@@ -34,9 +35,12 @@ import {
   MAX_FILE_SIZE,
   loadGitignorePatterns
 } from '../utils/patterns.js';
-import { isHighEntropyMatch, getConfidence } from '../utils/entropy.js';
+import { isHighEntropyMatch, getConfidence, isDocumentedSecretExample } from '../utils/entropy.js';
 import * as output from '../utils/output.js';
 import { CacheManager } from '../utils/cache-manager.js';
+import { isGitUrl, cloneGitRepo } from '../core/git-clone.js';
+import { displayPath } from '../core/paths.js';
+import { validateDir } from '../core/fs.js';
 
 // =============================================================================
 // CUSTOM PATTERNS (.praxis.json)
@@ -85,11 +89,38 @@ function loadCustomPatterns(rootPath) {
 // =============================================================================
 
 export async function scanCommand(targetPath = '.', options = {}) {
-  const absolutePath = path.resolve(targetPath);
+  let gitClone = null;
+  let effectivePath = targetPath;
+
+  if (isGitUrl(targetPath)) {
+    const gitSpinner = ora({ text: chalk.cyan(`Cloning remote Git repository: ${targetPath}...`), color: 'cyan' }).start();
+    try {
+      gitClone = cloneGitRepo(targetPath, {
+        branch: options.branch,
+        depth: options.depth,
+        gitToken: options.gitToken,
+        submodules: options.submodules,
+      });
+      effectivePath = gitClone.tempDir;
+      gitSpinner.succeed(chalk.green(`Cloned ${gitClone.repoName} (${gitClone.displayUrl})`));
+    } catch (err) {
+      gitSpinner.fail(chalk.red(err.message));
+      process.exit(1);
+    }
+  }
+
+  const cleanup = () => {
+    if (gitClone && !options.keepClone) {
+      gitClone.cleanup();
+    }
+  };
+
+  const absolutePath = validateDir(effectivePath, { exitOnMissing: false });
 
   // Validate path exists
-  if (!fs.existsSync(absolutePath)) {
-    output.error(`Path does not exist: ${absolutePath}`);
+  if (!absolutePath) {
+    cleanup();
+    console.error('Secret scans require an existing directory.');
     process.exit(1);
   }
 
@@ -200,18 +231,20 @@ export async function scanCommand(targetPath = '.', options = {}) {
 
     // Output results
     if (options.sarif) {
-      outputSARIF(allResults, absolutePath);
+      console.log(renderSARIF(allResults, absolutePath));
     } else if (options.json) {
-      outputJSON(allResults, files.length);
+      outputJSON(allResults, files.length, absolutePath);
     } else {
       outputPretty(allResults, files.length, absolutePath);
     }
 
     // Exit with appropriate code
+    cleanup();
     const hasFindings = allResults.length > 0;
     process.exit(hasFindings ? 1 : 0);
 
   } catch (err) {
+    cleanup();
     spinner.fail('Scan failed');
     output.error(err.message);
     process.exit(1);
@@ -345,6 +378,8 @@ async function scanFile(filePath, patterns = SECRET_PATTERNS) {
         let match;
         while ((match = pattern.pattern.exec(line)) !== null) {
           // For generic patterns, apply entropy check to filter placeholders
+          if (isDocumentedSecretExample(pattern.name, match[0])) continue;
+
           if (pattern.requiresEntropyCheck && !isHighEntropyMatch(match[0])) {
             continue;
           }
@@ -467,7 +502,7 @@ function outputPretty(results, filesScanned, rootPath) {
   output.summary(stats);
 }
 
-function outputJSON(results, filesScanned) {
+function outputJSON(results, filesScanned, rootPath) {
   const jsonOutput = {
     success: results.length === 0,
     filesScanned,
@@ -479,7 +514,11 @@ function outputJSON(results, filesScanned) {
     for (const f of findings) {
       jsonOutput.totalFindings++;
       jsonOutput.findings.push({
-        file,
+        // `results` is keyed by the raw absolute glob path, so this command never
+        // passes through the orchestrator's normalisation. Without it the JSON
+        // report published the absolute path, username and all — worse than the
+        // drive-letter stripping this replaced.
+        file: displayPath(file, rootPath),
         line: f.line,
         column: f.column,
         category: f.category || 'secret',
@@ -502,68 +541,22 @@ function outputJSON(results, filesScanned) {
 /**
  * Output findings in SARIF 2.1.0 format.
  * Feed this into GitHub's Security tab:
- *   npx praxis scan . --sarif > results.sarif
+ *   npx praxis-sec scan . --sarif > results.sarif
  *
  * Then upload via:
  *   github/codeql-action/upload-sarif@v3
  */
-function outputSARIF(results, rootPath) {
-  const rules = {};
-
-  // Build rules from findings
-  for (const { findings } of results) {
-    for (const f of findings) {
-      if (!rules[f.patternName]) {
-        rules[f.patternName] = {
-          id: f.patternName.replace(/\s+/g, '-').toLowerCase(),
-          name: f.patternName,
-          shortDescription: { text: f.patternName },
-          fullDescription: { text: f.description },
-          defaultConfiguration: {
-            level: f.severity === 'critical' ? 'error'
-              : f.severity === 'high' ? 'error'
-              : f.severity === 'medium' ? 'warning'
-              : 'note'
-          },
-          helpUri: 'https://github.com/Ganron007/Praxis',
-        };
-      }
-    }
-  }
-
-  const sarif = {
-    version: '2.1.0',
-    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
-    runs: [{
-      tool: {
-        driver: {
-          name: 'praxis',
-          version: '2.1.0',
-          informationUri: 'https://github.com/Ganron007/Praxis',
-          rules: Object.values(rules),
-        }
-      },
-      results: results.flatMap(({ file, findings }) =>
-        findings.map(f => ({
-          ruleId: f.patternName.replace(/\s+/g, '-').toLowerCase(),
-          level: f.severity === 'critical' || f.severity === 'high' ? 'error' : 'warning',
-          message: { text: f.description },
-          locations: [{
-            physicalLocation: {
-              artifactLocation: {
-                uri: path.relative(rootPath, file).replace(/\\/g, '/'),
-                uriBaseId: '%SRCROOT%'
-              },
-              region: {
-                startLine: f.line,
-                startColumn: f.column,
-              }
-            }
-          }]
-        }))
-      )
-    }]
-  };
-
-  console.log(JSON.stringify(sarif, null, 2));
+/**
+ * SARIF output for GitHub Code Scanning.
+ *
+ * Delegates to the shared serializer in `cli/core/output/sarif.js`; this used
+ * to be a private copy. That copy also disagreed with itself — it gave a `low` finding
+ * rule-level `note` but result-level `warning` — and hardcoded the SARIF spec version
+ * `2.1.0` as the tool driver version.
+ *
+ * `allResults` arrives as `[{ file, findings }]`, so findings are flattened with their
+ * file attached before serializing. `--sarif` writes to stdout; redirect it.
+ */
+function renderSARIF(allResults, rootPath) {
+  return renderFindingsSARIF(allResults, { rootPath });
 }

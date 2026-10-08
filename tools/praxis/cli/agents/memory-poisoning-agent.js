@@ -30,7 +30,7 @@
  */
 
 import path from 'path';
-import fg from 'fast-glob';
+import fg from '../core/glob.js';
 import { BaseAgent, createFinding } from './base-agent.js';
 
 // =============================================================================
@@ -77,7 +77,7 @@ const DOC_GLOBS = [
 // DETECTION PATTERNS
 // =============================================================================
 
-const INJECTION_PATTERNS = [
+export const INJECTION_PATTERNS = [
   {
     regex: /(?:ignore|disregard|forget|override)\s+(?:all\s+)?(?:previous|prior|above|earlier|system)\s+(?:instructions?|rules?|prompts?|constraints?|guidelines?)/gi,
     rule: 'MEMORY_POISON_OVERRIDE',
@@ -217,11 +217,7 @@ export class MemoryPoisoningAgent extends BaseAgent {
       dot: true,
     });
 
-    const docFiles = await fg(DOC_GLOBS, {
-      cwd: rootPath,
-      absolute: true,
-      dot: true,
-    });
+    const docFiles = await this.discoverFiles(rootPath, DOC_GLOBS);
 
     // Scan memory files with higher severity (direct agent context)
     for (const file of memoryFiles) {

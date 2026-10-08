@@ -21,12 +21,13 @@ import path from 'path';
 import os from 'os';
 import { BaseAgent } from './base-agent.js';
 import { lookupTrust, listKnown } from '../utils/mcp-trust.js';
+import { displayPath } from '../core/paths.js';
 
 // =============================================================================
 // MCP SECURITY PATTERNS
 // =============================================================================
 
-const PATTERNS = [
+export const PATTERNS = [
   // ── Tool Poisoning & Validation ──────────────────────────────────────────
   {
     rule: 'MCP_NO_TOOL_VALIDATION',
@@ -65,7 +66,13 @@ const PATTERNS = [
   {
     rule: 'MCP_STDIO_NO_SANDBOX',
     title: 'MCP: stdio Transport Without Sandbox',
-    regex: /(?:StdioServerTransport|stdio|transport.*stdio)/g,
+    // Anchored to actual MCP context: the transport class itself, or a transport/type field
+    // whose value is stdio. An earlier version matched the bare substring instead, so every
+    // `stdio: 'pipe'` in a child_process call and every comment merely mentioning stdio was
+    // reported — 49 of Praxis's own 50 hits for this rule were that mistake, and it was the
+    // single largest source of noise in a self-scan. Keep this comment free of the class name
+    // or it will match itself.
+    regex: /StdioServerTransport|(?:transport|type)["']?\s*[:=]\s*["']?stdio\b/g, // praxis-ignore MCP_STDIO_NO_SANDBOX - this line necessarily names the pattern
     severity: 'medium',
     cwe: 'CWE-269',
     owasp: 'A04:2021',
@@ -545,13 +552,18 @@ export class MCPSecurityAgent extends BaseAgent {
           const serverCount = Object.keys(servers).length;
 
           if (serverCount > 0) {
+            // The absolute home path must not reach the report: it names the user
+            // and prints the local directory layout into output that gets pasted
+            // into CI comments. `~/.cursor/mcp.json` says everything the finding
+            // needs and is identical on every machine.
+            const where = displayPath(configPath);
             findings.push({
               file: configPath, line: 1, column: 0,
               severity: 'medium',
               category: this.category,
               rule: 'MCP_SHADOW_CONFIG',
               title: `MCP: ${serverCount} Shadow Server(s) in User Config`,
-              description: `Found ${serverCount} MCP server(s) configured outside the project in ${configPath}. These operate outside your project's security controls.`,
+              description: `Found ${serverCount} MCP server(s) configured outside the project in ${where}. These operate outside your project's security controls.`,
               matched: Object.keys(servers).join(', '),
               confidence: 'medium',
               cwe: 'CWE-269',
