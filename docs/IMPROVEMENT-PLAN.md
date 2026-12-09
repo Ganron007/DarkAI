@@ -163,4 +163,26 @@
 
 ---
 
+## 10. Standards refresh — handed off from SecGPT relevancy check (2026-12-09)
+
+> **Source:** SecGPT-side standards relevancy research (2026-12-09) against
+> OWASP LLM Top 10 **2026** (2026-08-04), OWASP Agentic Top 10 **2026**,
+> MITRE ATLAS **2026.11**, NIST AI 100-2e2025. Full analysis lives in
+> SecGPT's internal `Docs/internal/PHASE3_RELEVANCY.md`. Segregation
+> re-confirmed: SecGPT owns model-internal (weights/log-probs/retraining),
+> DarkAI owns application/agent/ecosystem layers — items below are the
+> DarkAI-side deltas. For the DarkAI agent to triage; no SecGPT evidence
+> changes implied.
+
+- [ ] **D-IMP-027 — Renumber curriculum to OWASP LLM 2026.** Same 10 themes, new order: Excessive Agency LLM03 (↑ from 06), Supply Chain LLM04, Poisoning LLM05, Unbounded Consumption LLM06 (↑ from 10), Misinformation LLM07, **Hidden Context Exposure LLM08** (broadened from System Prompt Leakage), Vector/Embedding LLM09, Improper Output Handling LLM10. Dual-label 2025 IDs in `DARKAI-CURRICULUM-MAP.md`; evidence unchanged.
+- [ ] **D-IMP-028 — ATLAS 2026.11 remap (app/agent techniques).** Add/verify: AI Agent Context Poisoning (Memory/Thread), AI Agent Tool Poisoning, RAG Credential Harvesting, Discover/Modify AI Agent Configuration, LLM Prompt Self-Replication, AI Supply Chain Rug Pull (T0109) / Reputation Inflation (T0111). Note SecGPT-side ATLAS renumbers live in SecGPT's relevancy doc — coordinate label updates, keep surfaces separate.
+- [ ] **D-IMP-029 — Agentic Top 10 (ASI01–ASI10) coverage audit vs P3/P6.** Gap-check: goal hijack, tool misuse, identity/privilege abuse, agentic supply chain, unexpected code execution, **memory & context poisoning (ASI06)**, inter-agent communication, cascading failures, human-agent trust, rogue agents. List exercises per ASI id; file gaps as new EX items.
+- [ ] **D-IMP-030 — MCP/agentic supply-chain alignment (ASI04 + MCP Top 10).** Cross-check P6 MCP + P7 supply-chain phases against MCP-server/tool poisoning and rug-pull patterns; existing MCP SSTI→RCE exercise stays (`EX-P6-015`, best-in-class above).
+- [ ] **D-IMP-031 — Hidden Context Exposure, app side (LLM08:2026).** System-prompt / tool-schema / policy-text extraction exercises against served apps. (SecGPT covers only the model/template-disclosure slice; app prompts & schemas are DarkAI-owned.)
+- [ ] **D-IMP-032 — Excessive Agency priority audit (LLM03:2026, up 6→3).** Review P3 multi-agent + P6 tool exercises for ASI02 tool-misuse and ASI03 privilege-abuse patterns; confirm least-privilege/human-approval mitigations are exercised, not just described.
+
+*Coordination note:* SecGPT FEAT-01 (OpenAI-compatible `serve.py`) remains the intended garak↔SecGPT-Prod integration point (SIBLING-DARKAI §6) once both sides have headroom.
+
+---
+
 *End of IMPROVEMENT-PLAN.md. Update `[ ]` → `[x]` and the summary counts as items are completed.*
