@@ -8,7 +8,7 @@
 > `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`
 > (tracked as CHECKLIST **P1.9**; verify with `docker exec darkai-ops praxis project doctor`).
 >
-> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-10-08** from standalone HEAD `0ac5adc` — **v1.2.4 (`praxis-sec`), 28 agents, 563/563 tests** (17 test files; new since 2026-08-20: `praxis web` Security Studio UI, remote git-URL scanning, scan fingerprint + determinism gate, Remediation Ledger, score-trend panel, npm rename `praxis` → `praxis-sec` with `tinyglobby` + `write-file-atomic@5` dep changes). Redaction layer re-applied (4 files: `legal-risk-agent.js`, `agent-config-scanner.js`, `gitleaks.js`, `package-lock.json`; `agents.test.js` no longer needs redaction). Ops image rebuilt same day and verified (`praxis project doctor` all passed, 28 agents loaded).
+> **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-12-11** from standalone HEAD `a929a9c` — **v1.3.0 (`praxis-sec`), 28 agents, 673/673 tests** (20 test files; v1.3.0 = AI/LLM/ML core alignment + standards depth; standalone gate and in-tree both 673/673). Redaction layer re-applied (legal-risk-agent 4 hunks, agent-config-scanner 4, gitleaks 1, package-lock 30 sponsor URLs → generic; `agents.test.js` needed none). Snapshot divergences (DES-06): `scripts/` is now **included** in the sync copy set (contracts tests import `scripts/benchmark-suite.mjs`); the release-only npm scripts `release:check`/`prepublishOnly` are stripped from the snapshot `package.json` (release process is standalone-only) while `test:determinism` is restored. Ops image rebuilt same day and verified (`praxis project doctor` all passed, v1.3.0; baseline SARIF `p0-baseline-20261211.sarif`, score 13/F expected for the intentional lab).
 >
 > **Deprecated path:** `C:\STUDY\Github\praxis` — deleted (was redirect stub).
 
@@ -61,11 +61,17 @@ Full CLI reference: [tools/praxis/docs/USAGE.md](praxis/docs/USAGE.md).
 ## Plugins
 
 DarkAI-specific custom agents go in `tools/praxis-plugins/` (sibling folder).
+Shipped (P1.8, 2026-12-11): `AtlasTechniqueTagger`, `RagPoisonCanary`,
+`McpToolManifestLinter` — see `tools/praxis-plugins/README.md` for rule IDs.
 
 The `link-praxis.ps1` / `link-praxis.sh` scripts automatically symlink
 `tools/praxis-plugins/` → `.praxis/agents/` so the Praxis plugin-loader
 discovers them. In the Docker container, the compose file mounts
 `tools/praxis-plugins` at `/workspace/.praxis/agents` directly.
+
+Plugins are arbitrary code and load **only** with explicit trust:
+`praxis scan full . --trust-plugins`. A normal scan (including the CI
+net-new gate) never imports them. Review plugin code before trusting it.
 
 To scaffold a new plugin:
 
@@ -182,7 +188,7 @@ Copy **from standalone → `tools/praxis/`** (delete-then-copy to avoid orphaned
 
 ```
 ai-defense/  assets/  checklists/  claude-code-plugin/  cli/  configs/
-docs/  skills/  snippets/  vscode-extension/  .claude/
+docs/  skills/  snippets/  scripts/  vscode-extension/  .claude/
 action.yml  CHANGELOG.md  CLAUDE.md  eslint.config.js  LICENSE
 openclaw-skill.json  package.json  package-lock.json  README.md
 ```

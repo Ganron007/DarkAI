@@ -1,0 +1,118 @@
+# DarkAI CI — lab engineering gates (P1.7).
+#
+# The lab is intentionally vulnerable: the Praxis job therefore uses PR
+# net-new mode (fail only on critical findings INTRODUCED by the PR,
+# compared against `.praxis.policy.json`-allowlisted baseline debt) instead
+# of an absolute threshold the curriculum could never pass.
+# DarkAI plugins in tools/praxis-plugins/ are NOT loaded here (the Praxis
+# action has no trust flag by design) — run them manually in darkai-ops:
+#   docker exec darkai-ops bash -lc 'cd /workspace && praxis scan . --trust-plugins'
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-syntax:
+    name: Python syntax (DarkAI-authored)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile all DarkAI-authored Python (vendored tools/praxis excluded — upstream has its own suite)
+        run: |
+          python3 - <<'EOF'
+          import py_compile, subprocess, sys
+          files = [f for f in subprocess.check_output(["git", "ls-files", "*.py"], text=True).split()
+                   if not f.startswith("tools/praxis/")]
+          for f in files:
+              py_compile.compile(f, doraise=True)
+          print(f"compiled {len(files)} files OK")
+          EOF
+
+  compose-config:
+    name: Compose config validates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate base + capstone compose with example env
+        working-directory: Deploy_v1_docker
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.darkai-v1.yml config --quiet
+          docker compose -f docker-compose.darkai-v1.yml -f docker-compose.darkai-v1.capstone.yml config --quiet
+          docker compose -f docker-compose.darkai-v1.yml -f docker-compose.dev.yml config --quiet
+
+  triage-tests:
+    name: darkai-triage tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: tools/darkai-triage/package-lock.json
+      - name: Install and test
+        working-directory: tools/darkai-triage
+        run: |
+          npm ci
+          npm test
+
+  scrub-gate:
+    name: Proprietary-reference scrub gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No brand/course references in tracked files (vendored tools/praxis excluded)
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re, subprocess, sys
+          pat = re.compile(r"AI-300|COAE|SecAI|PEN-200|JFA|CompTIA|Moduleule|framework-mapped\.md")
+          files = subprocess.check_output(["git", "ls-files"], text=True).split()
+          hits = []
+          for f in files:
+              if f.startswith("tools/praxis/") or f.startswith(".github/"):
+                  continue
+              p = pathlib.Path(f)
+              if p.suffix not in (".md", ".py", ".yml", ".yaml", ".json", ".txt", ".ps1", ".sh"):
+                  continue
+              for i, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
+                  if pat.search(line):
+                      hits.append(f"{f}:{i}: {line.strip()[:160]}")
+          if hits:
+              print("Proprietary-reference hits:\n" + "\n".join(hits))
+              sys.exit(1)
+          print("scrub gate clean")
+          EOF
+
+  praxis-gate:
+    name: Praxis net-new gate (PRs only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Praxis scan — fail on NEW critical findings only
+        uses: ./tools/praxis
+        with:
+          net-new: "true"
+          fail-on-new: "critical"
+          sarif: "true"
+          comment: "true"
+          deps: "false"

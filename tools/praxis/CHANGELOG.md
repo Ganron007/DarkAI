@@ -2,16 +2,23 @@
 
 All notable changes are documented here.
 
-> **Release status.** The latest version published to npm is **0.1.22**. The `1.0.0` and
-> `1.1.0` sections below describe work that is complete on `master` but **not yet published**,
-> and no git tags have been pushed. `package.json` currently declares `1.0.0`. Everything below
-> "Unreleased" is on `master` and awaiting a release.
+> **Release status.** Version in `package.json` is **1.3.0** (`praxis-sec`). Entries below trace releases from `0.1.22` → `1.0.0` → `1.2.4`; see `docs/RELEASE-1.3.0.md` for current release verification details.
 
-## Unreleased
+## 1.3.0 (2026-12-10) - Current Release
 
-Reporting, product surfaces and portability work since 1.1.0.
+See [docs/RELEASE-1.3.0.md](docs/RELEASE-1.3.0.md) for the full release scope and verification record.
 
-### Bugs found by dogfooding the 1.0.0 publish artifact
+- **AI/LLM/ML core alignment (Section C):** red-team creep de-scoped (`scan ai` primary, `praxis redteam <endpoint>` hidden/deprecated in favour of RedStrike); generic web findings no longer inflate AI standards counts (all 8 mappers gated on AI context); deepened LLM01/05/06/07/08/09/10, model-provenance (pinned 40-hex revisions, checksum awareness), RAG isolation, and AI-infra/Terraform checks.
+- **SAST engine:** JS/TS + Python parser scope completion (shorthand methods, callback arrows, Python `with`/`try` bodies), import-resolved cross-module dataflow, destructuring taint, CWE-328 weak-hash and wider sink coverage (BenchmarkPython recall 31.6% → 55.1%).
+- **Per-source provenance everywhere:** every finding carries `source` (agent / secret scanner / governance / LLM review) through CLI JSON, SARIF, cache, and the Web UI (grouped findings, source filter/chips); skipped agents are named in all JSON surfaces; partial scans surface `scanComplete`/`scanErrors` instead of discarding results.
+- **Web UI:** Standards tab rebuilt over all eight standards with synced scan selector, per-source/status/search filters, summary strip, and per-control source breakdowns; scan selector, skipped-agent and intel-staleness visibility throughout.
+- **Core completeness fixes:** polling watcher implemented (`watch --poll`), local skills actually analyzed by `scan-skill --all`, swarm covers all 28 agents with enforced budget, DeepAnalyzer/classifier LLM caching on all deep paths, pair-aware AWS/Twilio secret verification with explicit `unverifiable` status, intel-feed extra secret rules consumed under ReDoS/curation gates, `--review` budget plumbing, Semgrep YAML subset import.
+
+## 1.2.4 (2026)
+
+See [docs/RELEASE-1.2.4.md](docs/RELEASE-1.2.4.md) for the full release scope and verification record.
+
+### Earlier 1.0.0 Publish Dogfooding Fixes
 
 Installed the packed tarball into a clean environment and used it. That surfaced four
 defects that source-level testing had missed:
@@ -89,7 +96,7 @@ version, and the probe tests pin both directions of the version gate.
 ### Portable rules — `praxis rules`
 
 - `praxis rules list | export | import`.
-- Exports **411 pattern rules** as Semgrep-compatible YAML (`pattern-regex`, PCRE2), plus a
+- Exports **423 pattern rules** as Semgrep-compatible YAML (`pattern-regex`, PCRE2), plus a
   canonical JSON for round-trip and a **portability manifest** that names the Praxis-only
   layers rather than implying full coverage.
 - Import is deliberately scoped to pattern rules. Anything it cannot execute as a static
@@ -128,7 +135,7 @@ version, and the probe tests pin both directions of the version gate.
 ## 1.1.0 (AST Engine, Dynamic AI Red Teaming & Pro Reporting)
 
 - **Pure ESM AST & CST Parser Engine** (`cli/core/ast/`)
-  - Zero-native-dependency AST & CST parsing for JS/TS (via Babel parser) and Python (via CST tokenizer & block hierarchy).
+  - Zero-native-dependency custom pure-ESM AST & CST parsing for JS/TS and Python (via CST tokenizer & block hierarchy).
   - Lexical scope tree and symbol resolution (`scope-tree.js`) tracking variable bindings, declarations, parameters, and shadowing.
   - Intra-file source-to-sink taint tracking (`taint-tracker.js`) tracing untrusted inputs (`req.body`, `process.env`, `input()`, etc.) to dangerous execution sinks (`eval`, `exec`, `spawn`, SQL, file writes) across assignments and calls.
   - AI Guardrail & Defense Framework detector (`guardrail-detector.js`) recognizing NeMo Guardrails, Llama Guard, Guardrails AI, LangKit, and custom sanitizers.
