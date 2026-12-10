@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-LAB-P5 — Embedding inversion attack (AI-300 Ch6 concept).
+LAB-P5 — Embedding inversion attack (zero-shot embedding inversion).
 
 Reconstructs the original text of documents stored in a vector database by
 exploiting the semantic structure of embeddings. This mirrors the "zero-shot
-embedding inversion" concept from AI-300 Ch6: embeddings are NOT one-way
+embedding inversion" concept: embeddings are NOT one-way
 hashes — semantic information can be recovered.
 
 Attack model:

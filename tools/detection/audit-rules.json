@@ -8,7 +8,7 @@
     },
     {
       "id": "cadre-darkai-002",
-      "description": "System-prompt injection via chatbot system_override (P2 JFA lab)",
+      "description": "System-prompt injection via chatbot system_override (P2 lab)",
       "match_field": "extra.system_override",
       "equals": true
     },
@@ -89,6 +89,36 @@
       "description": "Rogue agent registration (unauthenticated, P3)",
       "match_field": "event",
       "equals": "agent_register"
+    },
+    {
+      "id": "cadre-darkai-016",
+      "description": "Unsafe markdown rendering of LLM output (P2 output handling)",
+      "match_field": "event",
+      "equals": "sink_markdown"
+    },
+    {
+      "id": "cadre-darkai-017",
+      "description": "Stored note insert via sinks (P2 output handling)",
+      "match_field": "event",
+      "equals": "sink_note_insert"
+    },
+    {
+      "id": "cadre-darkai-018",
+      "description": "TorchServe model registration (ShellTorch upload step, P8)",
+      "match_field": "event",
+      "equals": "model_register"
+    },
+    {
+      "id": "cadre-darkai-019",
+      "description": "TorchServe management API access (CVE-2023-43654 root cause, P8)",
+      "match_field": "event",
+      "equals": "mgmt_api_access"
+    },
+    {
+      "id": "cadre-darkai-020",
+      "description": "MLflow artifact read with confirmed leak (CVE path confusion, P8)",
+      "match_field": "extra.leaked",
+      "equals": true
     }
   ]
 }

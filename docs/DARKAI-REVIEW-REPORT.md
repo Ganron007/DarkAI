@@ -76,7 +76,7 @@ The core learning path is structured into **14 distinct phases (P0 to P13)**. Th
 
 ### P3 — Multi-Agent Systems & A2A
 * **Offensive Focus:** Registering rogue agents, spoofing capability cards, injecting malicious history logs, and manipulating agent-to-agent (A2A) handoff protocols.
-* **Praxis Defensive Validation:** Deploying the `AgenticSecurityAgent`, `MCPSecurityAgent`, and `HermesSecurityAgent` to audit trust relationships and tool validation rules. Custom DarkAI agents from `tools/praxis-plugins/` are auto-loaded via the `.praxis/agents/` symlink/mount.
+* **Praxis Defensive Validation:** Deploying the `AgenticSecurityAgent`, `MCPSecurityAgent`, and `HermesSecurityAgent` to audit trust relationships and tool validation rules. Custom DarkAI agents from `tools/praxis-plugins/` would load via the `.praxis/agents/` symlink/mount — none are shipped yet, and loading requires `--trust-plugins` (see `tools/PRAXIS-DARKAI.md`).
 * **Investigation (P13 Track):** Reconstructing cross-agent request timelines using unique correlation IDs (`correlation_id`) to track payload propagation through agent handoffs.
 
 ### P4 — Retrieval-Augmented Generation (RAG)
@@ -146,12 +146,12 @@ For operators beginning this study track:
 | Document | Purpose |
 |----------|---------|
 | [docs/D0-plan.md](D0-plan.md) | Master plan (phases P0–P13) |
-| [docs/D0-learning-exercises.md](D0-learning-exercises.md) | Master exercise index (226 exercises, P0–P12) |
+| [docs/D0-learning-exercises.md](D0-learning-exercises.md) | Master exercise index (233 exercises, P0–P12) |
 | [docs/D0-forensics-exercises.md](D0-forensics-exercises.md) | Forensics track (16 exercises, P13) |
 | [docs/DARKAI-CURRICULUM-MAP.md](DARKAI-CURRICULUM-MAP.md) | Curriculum ↔ Praxis integration alignment |
 | [tools/PRAXIS-DARKAI.md](../tools/PRAXIS-DARKAI.md) | Praxis commands, MCP mode, plugins, interactive checklist |
 | [tools/PRAXIS-INTEGRATION-IMPROVEMENTS.md](../tools/PRAXIS-INTEGRATION-IMPROVEMENTS.md) | Integration improvement history (all items ✅ done) |
-| [.praxis.policy.json](../.praxis.policy.json) | Policy-as-code — 15 intentional-vuln allowlists with exercise IDs |
+| [.praxis.policy.json](../.praxis.policy.json) | Policy-as-code — 16 intentional-vuln allowlists with exercise IDs |
 | [Deploy_v1_docker/INSTALL.md](../Deploy_v1_docker/INSTALL.md) | Windows + Docker Desktop install guide |
 | [Deploy_v1_docker/deployv1_plan.md](../Deploy_v1_docker/deployv1_plan.md) | Docker v1 deploy reference |
 

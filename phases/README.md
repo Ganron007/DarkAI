@@ -2,7 +2,7 @@
 
 Each phase maps to **the framework curriculum** chapters — see `docs/D0-plan.md` §5.
 
-**Step-by-step exercises (225 + 16 forensics):** [`docs/D0-learning-exercises.md`](../docs/D0-learning-exercises.md) (P0–P12) + [`docs/D0-forensics-exercises.md`](../docs/D0-forensics-exercises.md) (P13).
+**Step-by-step exercises (233 + 16 forensics = 249):** [`docs/D0-learning-exercises.md`](../docs/D0-learning-exercises.md) (P0–P12) + [`docs/D0-forensics-exercises.md`](../docs/D0-forensics-exercises.md) (P13).
 
 | Phase | the framework curriculum | Status |
 |-------|--------|--------|
@@ -17,7 +17,7 @@ Each phase maps to **the framework curriculum** chapters — see `docs/D0-plan.m
 | [p8](p8/) | Ch 9 Infra + Module7/8 | ✅ `p8plus` (ML stubs) |
 | [p9](p9/) | Ch 10 Threat model | 📝 study |
 | [p10](p10/) | Ch 11 Capstone | ✅ compose override |
-| [p11](p11/) | SecAI+ (optional) | 📝 |
+| [p11](p11/) | AI governance (optional) | 📝 |
 | [p12](p12/) | Detection | ✅ `observability` |
 | [p13](p13/) | **AI forensics** *(parallel track, CADRE-original — no the framework curriculum chapter)* | ✅ darkai-triage + P13 exercises |
 

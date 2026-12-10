@@ -1,7 +1,7 @@
 # P7 — Supply chain (Ch8 + Module6 stego)
 
 **Profile:** `p7plus`  
-**Exercises:** EX-P7-001 → EX-P7-016 (includes **tensor stego** EX-P7-015 + **git history scan** EX-P7-016)
+**Exercises:** EX-P7-001 → EX-P7-017 (includes **tensor stego** EX-P7-015 + **git history scan** EX-P7-016 + **rug pull** EX-P7-017)
 
 ```powershell
 .\scripts\lab-up.ps1 -TargetPhase p7

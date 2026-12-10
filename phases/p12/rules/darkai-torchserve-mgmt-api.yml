@@ -1,0 +1,19 @@
+title: DarkAI TorchServe Management API Access
+id: a1111111-1111-4111-8111-111111111019
+status: test
+description: Unauthenticated access to the TorchServe management API — CVE-2023-43654 root cause (P8, rule cadre-darkai-019).
+author: DarkAI
+date: 2026-12-11
+logsource:
+    product: darkai
+    service: darkai-torchserve
+detection:
+    selection:
+        event: mgmt_api_access
+    condition: selection
+level: high
+tags:
+    - darkai.p8
+    - attack.initial_access
+falsepositives:
+    - Intentional lab exercise traffic (EX-P8-015)

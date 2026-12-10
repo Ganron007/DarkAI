@@ -1,4 +1,4 @@
-# Infra-attack demos (Moduleule 7)
+# Infra-attack demos (Module 7)
 
 Scripts that drive the Module 7 application/system attacks against the
 vulnerable ML-service stubs in `apps/vuln-ml-services/`.
@@ -22,7 +22,7 @@ in `docs/D0-learning-exercises.md`.
 ## Install
 
 ```bash
-docker exec darkai-ops pip install scikit-learn numpy
+docker exec darkai-ops python -m pip install --break-system-packages scikit-learn numpy
 ```
 
 ## Example

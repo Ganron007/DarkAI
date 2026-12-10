@@ -1,0 +1,19 @@
+title: DarkAI Stored Note Insert via Output Sink
+id: a1111111-1111-4111-8111-111111111017
+status: test
+description: Unescaped note insertion through the DarkAI sinks service — stored-content precursor to output-handling attacks (P2, rule cadre-darkai-017).
+author: DarkAI
+date: 2026-12-11
+logsource:
+    product: darkai
+    service: darkai-sinks
+detection:
+    selection:
+        event: sink_note_insert
+    condition: selection
+level: medium
+tags:
+    - darkai.p2
+    - darkai.output_handling
+falsepositives:
+    - Intentional lab exercise traffic

@@ -1,0 +1,6 @@
+# DarkAgent MCP (stdio) — archived in place, see apps/README.md.
+# Not wired into compose: FastMCP stdio transport does not fit the HTTP
+# profile model, and no exercise requires it. Run standalone:
+#   pip install -r apps/dark_agent_mcp/requirements.txt
+#   python apps/dark_agent_mcp/server.py   # speaks MCP over stdio
+mcp>=1.9.0,<2.0.0

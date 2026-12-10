@@ -1,0 +1,17 @@
+# Embedding-attack tools (P5) — optional full-fidelity stack.
+#
+# Decision (G4, 2026-12-11): NOT baked into darkai-ops. sentence-transformers
+# pulls torch (CPU wheel ~190MB; default CUDA wheels are far larger), which
+# would bloat every ops rebuild for a single-phase exercise. Install on
+# demand inside darkai-ops instead (CPU-only torch first to avoid CUDA deps):
+#
+#   docker exec darkai-ops python -m pip install --break-system-packages \
+#       --index-url https://download.pytorch.org/whl/cpu torch
+#   docker exec darkai-ops python -m pip install --break-system-packages \
+#       -r /workspace/tools/embedding-attacks/requirements.txt
+#
+# Without sentence-transformers, invert.py falls back to its toy hash
+# embedder (runs end-to-end, keyword accuracy ~0 — documented in README.md).
+numpy>=1.26
+requests>=2.32
+sentence-transformers>=3.0,<4

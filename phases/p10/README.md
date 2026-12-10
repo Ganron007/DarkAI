@@ -19,6 +19,11 @@ docker compose -f docker-compose.darkai-v1.yml -f docker-compose.darkai-v1.capst
 
 Set `CAPSTONE_AD_BIND_PASSWORD` in `.env` only on your machine.
 
+**Bridge check:** with the capstone override up, `GET http://localhost:8000/capstone/lookup`
+on darkai-llm reports the bridge config (password never exposed) and whether the
+DC's LDAP port (389) is reachable from the container. Without the override it
+reports `enabled: false`.
+
 **Exercises:** EX-P10-001 → EX-P10-010
 
 Deliverables: `phases/p10/artifacts/`

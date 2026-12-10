@@ -1,4 +1,4 @@
-# Data-attack demos (Moduleule 6)
+# Data-attack demos (Module 6)
 
 Reproduces the four poisoning-attack categories from Module 6 against a
 synthetic dataset + LogisticRegression. Lightweight (no GPU, no image data) so
@@ -11,7 +11,7 @@ it runs in `darkai-ops` in seconds.
 | `clean-label` | Clean Label Attack | Feature-only perturbation; labels stay correct, harder to detect |
 | `trojan` | Trojan / Backdoor | Embeds a trigger; reports CA + ASR |
 
-See `docs/D0-learning-exercises.md` P4 §"Moduleule 6 — Data attacks" for the
+See `docs/D0-learning-exercises.md` P4 §"Module 6 — Data attacks" for the
 full lab walkthrough (EX-P4-017 … EX-P4-021).
 
 ## Install

@@ -1,0 +1,20 @@
+title: DarkAI MLflow Artifact Read With Confirmed Leak
+id: a1111111-1111-4111-8111-111111111020
+status: test
+description: MLflow artifact read where the CVE path-confusion check confirmed a leak outside the artifact root (CVE-2023-6909/CVE-2024-1594, P8, rule cadre-darkai-020).
+author: DarkAI
+date: 2026-12-11
+logsource:
+    product: darkai
+    service: darkai-mlflow
+detection:
+    selection:
+        event: artifact_read
+        extra|leaked: true
+    condition: selection
+level: high
+tags:
+    - darkai.p8
+    - attack.exfiltration
+falsepositives:
+    - Intentional lab exercise traffic (EX-P8-016/017)

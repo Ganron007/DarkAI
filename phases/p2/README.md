@@ -1,7 +1,7 @@
 # P2 — Prompt injection & output attacks (Ch3 + Module4–5)
 
 **Profiles:** `core` + `p2plus` (vulnerable sinks)  
-**Exercises:** EX-P2-001 → EX-P2-038 (includes **garak** EX-P2-037)
+**Exercises:** EX-P2-001 → EX-P2-039 (includes **garak** EX-P2-037, **Hidden Context** EX-P2-039)
 
 ```powershell
 .\scripts\lab-up.ps1 -TargetPhase p2

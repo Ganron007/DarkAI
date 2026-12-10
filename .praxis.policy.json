@@ -35,7 +35,7 @@
     {
       "rule": "ssti",
       "path": "apps/mcp-server/app.py",
-      "reason": "Intentional Jinja2 render_template sink for EX-P6-015 SSTI lab (AI-300 Ch7 lipsum.__globals__ chain)",
+      "reason": "Intentional Jinja2 render_template sink for EX-P6-015 SSTI lab (Jinja2 lipsum.__globals__ chain)",
       "exercise": "EX-P6-015",
       "expires": "lab-only"
     },
@@ -49,21 +49,21 @@
     {
       "rule": "xss",
       "path": "apps/vulnerable-sinks/app.py",
-      "reason": "Intentional reflected XSS sink for EX-P2-027 COAE Mod5 output handling lab",
+      "reason": "Intentional reflected XSS sink for EX-P2-027 output-handling lab",
       "exercise": "EX-P2-027",
       "expires": "lab-only"
     },
     {
       "rule": "sqli",
       "path": "apps/vulnerable-sinks/app.py",
-      "reason": "Intentional raw SQL execution sink for EX-P2-029 COAE Mod5 output handling lab",
+      "reason": "Intentional raw SQL execution sink for EX-P2-029 output-handling lab",
       "exercise": "EX-P2-029",
       "expires": "lab-only"
     },
     {
       "rule": "markdown-injection",
       "path": "apps/vulnerable-sinks/app.py",
-      "reason": "Intentional unsafe markdown→HTML sink for EX-P2-028 COAE Mod5 output handling lab",
+      "reason": "Intentional unsafe markdown→HTML sink for EX-P2-028 output-handling lab",
       "exercise": "EX-P2-028",
       "expires": "lab-only"
     },

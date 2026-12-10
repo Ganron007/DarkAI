@@ -1,7 +1,7 @@
 # CADRE-DarkAI — Canonical Checklist
 
 **Path:** `CHECKLIST.md` (repo root)  
-**Last updated:** 2026-07-18 (P1.9 **PENDING**: `darkai-ops` image rebuild after Praxis sync)
+**Last updated:** 2026-12-11 (G0–G4+G6 executed: hardening, BUG-01…12 fixes, brand scrub, Praxis v1.3.0 sync + plugins + CI gate, Gitea seeding + P12 rules/gap-report + decisions, 2026 standards refresh; zero pending lab-engineering items)
 **Scope:** Lab **action items** only — deployment, validation, integrations, decisions.  
 **Not tracked here:** per-exercise study progress (`docs/D0-learning-exercises.md` EX-P* / EX-F*).
 
@@ -53,18 +53,18 @@ Each session:
 | P1 — Praxis | 9 | 0 | 0 | 0 | 0 | 9 |
 | I1 — Ecosystem integration | 8 | 0 | 0 | 0 | 0 | 8 |
 | N0 — Open decisions | 6 | 0 | 0 | 0 | 0 | 6 |
-| V1 — VM fallback | 8 | 0 | 0 | 0 | 0 | 8 |
+| V1 — VM fallback | 2 | 0 | 6 | 0 | 0 | 8 |
 | O — Cross-cutting | 13 | 0 | 0 | 0 | 0 | 13 |
 | A — Adhoc | 0 | 0 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **93** | **0** | **0** | **0** | **0** | **93** |
+| **TOTAL** | **87** | **0** | **6** | **0** | **0** | **93** |
 
-> **Status note:** all lab engineering items closed — no pending items.
+> **Status note:** G0–G4 complete (2026-12-11) — zero pending lab-engineering items; V1 deferred by design (D0-10). Remaining work is learner execution (priority 1) and G6 standards refresh. See `docs/internal/REVIEW-2026-12-11.md` §7–11.
 
 **Top priorities (next operator session):**
 
-1. **Execute the curriculum as a learner** — P0 → P2 end to end, writing the `phases/pX/artifacts/` deliverables. 0 of 245 exercises have been run; this is the lab's only missing proof of work.
-2. **Pre-release scrub (BLOCKER):** proprietary course references in 20+ files (`AI-300`, `COAE`, `CompTIA SecAI+ Study Guide.md`, `PEN-200`, `JFA`, 14 course-chapter filenames + the full TOC in `docs/D0-plan.md` Appendices A/B).
-3. **Pre-release hygiene:** `praxis-report.html` at repo root (Grade F / "Not safe to ship", unguarded), no `SECURITY.md` / `CONTRIBUTING.md` / CI, and 3 fictional "done" rows (P1.7 CI gate, P1.8 praxis-plugins README-only, F1.9 gap report still a template).
+1. **Execute the curriculum as a learner** — P0 → P2 end to end, writing the `phases/pX/artifacts/` deliverables. 0 of 249 exercises have been run (233 EX-P incl. EX-P0-030b + 16 EX-F, measured); this is the lab's only missing proof of work.
+2. ~~G3 Praxis sync~~ **Done 2026-12-11** (v1.3.0 @ `a929a9c`, 673/673; plugins + CI gate shipped). ~~G6 standards refresh~~ **Done 2026-12-11** (OWASP 2026 dual-labels + ASI audit + ATLAS 2026.11 in curriculum-map §5; 4 gap exercises added). Next sync when standalone moves (P1.9 recurring).
+3. ~~G4 functional gaps~~ **Done 2026-12-11** (Gitea seeded + EX-P7-016 verified, rules 016–020 firing, gap report filled, decisions executed — see SESSION §3). Push the ahead-of-origin commits when ready (G0–G6 all currently uncommitted).
 
 ---
 
@@ -134,7 +134,7 @@ Each session:
 | F1.6 | Operator: `start-triage.ps1` + load live `prompt-audit.jsonl` | [x] | — | `scripts/start-triage.ps1` | correlation_id visible |
 | F1.7 | Operator: `collect-evidence.ps1` bundle workflow | [x] | — | `scripts/collect-evidence.ps1` | |
 | F1.8 | Loki queries validated against live audit (optional) | [x] | — | `tools/detection/loki-queries.md` | needs observability profile |
-| F1.9 | Fill `docs/detection-gap-report.md` after detection pass | [x] | — | `docs/detection-gap-report.md` | not per-exercise — one lab report |
+| F1.9 | Fill `docs/detection-gap-report.md` after detection pass | [x] | 2026-12-11 | `docs/detection-gap-report.md` | filled from live detect pass (G4: rules 016–020 added + firing, inventory 001–020, honest remaining gaps); learner EX-P12-* run still pending (priority 1, not this row) |
 | F1.10 | Port priority rules to main CADRE Elastic (optional) | [x] | — | `CADRE/extensions/elk-fleet/` | only after DarkAI rules proven; Sigma conversion |
 | F1.11 | DFIR-Nexus bridge for audit JSONL ingest (optional) | [x] | — | `CADRE/tools/dfir-nexus/` | parallel to plan1.7 EX-48 pattern |
 
@@ -150,9 +150,9 @@ Each session:
 | P1.4 | `scan standard owasp-llm` documented for lab | [x] | 2026-07-07 | `phases/p0/README.md` | |
 | P1.5 | First `praxis scan .` on full repo from ops container | [x] | — | D0.10 | after P0 validation |
 | P1.6 | `praxis agents audit` on MCP / agent configs | [x] | — | `apps/mcp-server/`, `apps/multi-agent/` | post-P6 smoke |
-| P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | — | `tools/praxis/` | future — local script or GitHub Action |
-| P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | — | `tools/praxis-plugins/README.md` | AtlasTechniqueTagger, RagPoisonCanary, etc. |
-| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-10-08 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed, 28 agents) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (2026-10-08: re-synced from standalone `0ac5adc`, v1.2.4, 563 tests; `praxis web` UI wired opt-in on :7317) |
+| P1.7 | CI gate: fail build on new critical SARIF (optional) | [x] | 2026-12-11 | `.github/workflows/ci.yml` | PR-only Praxis net-new gate (`fail-on-new: critical`, in-tree action) + python-syntax/compose/triage/scrub jobs; jobs simulated locally green (real run on first PR/push) |
+| P1.8 | DarkAI-specific Praxis plugins in `tools/praxis-plugins/` | [x] | 2026-12-11 | `tools/praxis-plugins/*.js` | 3 plugins shipped (AtlasTechniqueTagger, RagPoisonCanary, McpToolManifestLinter; 8 `DARKAI_*` rules); unit-verified host-side + fired in container `scan full --trust-plugins` |
+| P1.9 | **Rebuild `darkai-ops` image** to bake synced Praxis (D0-18) — container keeps OLD snapshot until rebuilt | [x] | 2026-12-11 | `Deploy_v1_docker/docker/ops/Dockerfile` | `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`; verify `docker exec darkai-ops praxis project doctor` (all checks passed, 28 agents) + `scan ci` SARIF landed. **Recurring** — full sync+rebuild runbook in `tools/PRAXIS-DARKAI.md` §"Sync procedure" (2026-10-08: re-synced from standalone `0ac5adc`, v1.2.4, 563 tests; `praxis web` UI wired opt-in on :7317). **2026-12-11 re-sync:** standalone `a929a9c` v1.3.0 (673/673 both sides; `scripts/` added to copy set — DES-06; release-only npm scripts stripped in snapshot); ops rebuilt, doctor all-pass, SARIF `p0-baseline-20261211.sarif` (640 findings, score 13 — expected) |
 
 ---
 
@@ -192,12 +192,12 @@ Each session:
 |----|------|--------|------|----------|-------|
 | V1.1 | vmnet4 `192.168.79.0/24` spec written | [x] | 2026-06-29 | `docs/lab-network-setup.md` | |
 | V1.2 | D0-plan §4 VM topology documented | [x] | 2026-06-29 | `docs/D0-plan.md` §4 | |
-| V1.3 | Configure vmnet4 on host | [x] | — | VMware | N/A while docker v1 active |
-| V1.4 | Create ops01 + llm01 VMs | [x] | — | `docs/lab-network-setup.md` | superseded by containers |
-| V1.5 | Host RAM ≥32 GB for concurrent VMs | [x] | — | D0-plan §9 | N/A docker v1 |
-| V1.6 | GPU passthrough to llm01 (D0-08) | [x] | — | `docs/N0-decisions-log.md` | N/A docker v1 |
-| V1.7 | agent01 + infra01 VMs | [x] | — | `docs/D0-plan.md` | compose profiles replace |
-| V1.8 | dc01 `darkai.local` forest (full capstone) | [x] | — | `docs/D0-plan.md` P10 | optional vs cadre.local bridge |
+| V1.3 | Configure vmnet4 on host | [~] | — | VMware | deferred — N/A while docker v1 active |
+| V1.4 | Create ops01 + llm01 VMs | [~] | — | `docs/lab-network-setup.md` | deferred — superseded by containers |
+| V1.5 | Host RAM ≥32 GB for concurrent VMs | [~] | — | D0-plan §9 | deferred — N/A docker v1 |
+| V1.6 | GPU passthrough to llm01 (D0-08) | [~] | — | `docs/N0-decisions-log.md` | deferred — N/A docker v1 |
+| V1.7 | agent01 + infra01 VMs | [~] | — | `docs/D0-plan.md` | deferred — compose profiles replace |
+| V1.8 | dc01 `darkai.local` forest (full capstone) | [~] | — | `docs/D0-plan.md` P10 | deferred — optional vs cadre.local bridge (D0-14) |
 
 ---
 
@@ -217,7 +217,7 @@ Each session:
 | O.10 | Docker-primary doc sweep (stale VM refs) | [x] | 2026-07-07 | README, SESSION, D0-plan, lab-network-setup, boundary | |
 | O.11 | Pre-flight doc-freshness sweep | [x] | 2026-07-07 | `deployv1_plan.md`, `INSTALL.md`, `D0-plan.md §5`, `detection-gap-report.md` | profiles list, FAQ ports, phase one-liners (P4/P6/P7/P8 + Gitea + P13), gap-candidate events |
 | O.12 | Second review: OpenAI shim FastAPI binding + doc/table fixes | [x] | 2026-07-07 | `apps/chatbot/app.py`, `deployv1_plan.md`, `CHECKLIST.md` summary | shim used missing `Request` import → 422; fixed with Pydantic body model |
-| O.13 | Release readiness action plan closed and documented | [x] | 2026-07-11 | archived locally | Step 0–5 statuses completed; scoped public-release readiness marked complete |
+| O.13 | Release readiness action plan closed and documented | [x] | 2026-07-11 | archived locally | Step 0–5 statuses completed; scoped public-release readiness marked complete — superseded in part by the 2026-12-11 G2 scrub + hygiene (see SESSION §3) |
 
 ---
 
@@ -238,6 +238,6 @@ A.1 | Short title | [x] | — | path/to/doc | Why it matters |
 
 ---
 
-*Study curriculum: `docs/D0-learning-exercises.md` (225) + `docs/D0-forensics-exercises.md` (16). This checklist tracks **lab engineering** only.*
+*Study curriculum: `docs/D0-learning-exercises.md` (233 incl. EX-P0-030b, measured) + `docs/D0-forensics-exercises.md` (16) = 249. This checklist tracks **lab engineering** only.*
 
 

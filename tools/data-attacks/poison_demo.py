@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LAB-15 — Moduleule 6 data-attack demonstrations.
+LAB-15 — Module 6 data-attack demonstrations.
 
 Reproduces the four poisoning-attack categories from Module 6 §"Poisoning
 attacks" against a synthetic 2-class dataset + LogisticRegression classifier

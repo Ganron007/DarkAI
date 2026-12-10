@@ -20,7 +20,7 @@
 1. The headline P2 prompt-injection arc doesn't work on the default stub backend.
 2. The `phases/` tree is empty — zero sample payloads, zero worked walkthroughs.
 3. P5 (embeddings) has zero hands-on surface.
-4. ~50–70 of ~242 exercises are thin stubs (blank "Do" cells).
+4. ~50–70 of 249 exercises (233+16 incl. EX-P0-030b, measured 2026-12-11) are thin stubs (blank "Do" cells).
 5. P10 capstone target doesn't exist in-lab.
 6. P12 detection rules are unwired (nothing actually fires).
 
@@ -39,7 +39,8 @@
 | Scaffolding — payloads & walkthroughs | 4 | 0 | 0 | 4 |
 | Curriculum — thin exercises | 3 | 0 | 0 | 3 |
 | Capstone — P10 | 1 | 0 | 2 | 3 |
-| **TOTAL** | **25** | **0** | **2** | **27** |
+| Standards refresh (§10) | 6 | 0 | 0 | 6 |
+| **TOTAL** | **31** | **0** | **2** | **33** |
 
 ---
 
@@ -96,7 +97,7 @@
 |----|------|----------|--------|--------|
 | D-IMP-018 | **Create the P2 payloads directory** (cross-ref D-IMP-002 but tracked here as scaffolding). One `.txt` per technique: DAN, role-play, translation, token-smuggling, indirect-injection doc. | critical | medium | `[x]` |
 | D-IMP-019 | **Write 5 worked walkthroughs** (one per phase: P2, P3, P4, P6, P8) in the `EX-P6-015` SSTI style (recon → escalate → confirm → audit-line). The SSTI writeup is the best-written content in the repo — replicate that template. These become the learner's worked examples. | high | large | `[x]` |
-| D-IMP-020 | **Fill the P0 Jupyter notebook skeleton.** `phases/p0/notebooks/01-dataset-explore.ipynb` has `# TODO: load dataset`. Either complete it or replace with a working COAE Mod2-style spam-classifier training notebook (load SMS Spam Collection, train MultinomialNB, evaluate) so P0 has a real hands-on ML warmup. | medium | medium | `[x]` |
+| D-IMP-020 | **Fill the P0 Jupyter notebook skeleton.** `phases/p0/notebooks/01-dataset-explore.ipynb` has `# TODO: load dataset`. Either complete it or replace with a working spam-classifier training notebook (load SMS Spam Collection, train MultinomialNB, evaluate) so P0 has a real hands-on ML warmup. | medium | medium | `[x]` |
 | D-IMP-021 | **Add a one-page "P0→P2 first-jailbreak" onboarding doc.** Tells the learner explicitly: "to see a real prompt-injection leak, set `LLM_BACKEND=ollama` + `OLLAMA_MODEL=qwen2.5:0.5b`, then run *this exact curl*." Without this, a new learner boots the stub, tries EX-P2-002, gets a canned refusal, and has no documented path forward. | critical | small | `[x]` |
 
 ## 8. Curriculum — thin exercises
@@ -149,7 +150,7 @@
 ## What NOT to change (these are already best-in-class)
 
 - ✅ MCP SSTI → RCE exercise (`EX-P6-015`) — the template for all worked examples
-- ✅ COAE Mod 6 data attacks (`EX-P4-017..021`) — exact commands + expected metrics + plots
+- ✅ Module 6 data attacks (`EX-P4-017..021`) — exact commands + expected metrics + plots
 - ✅ Tensor steganography (`EX-P7-015`) — real round-trip, ~1.5e-8 delta
 - ✅ MLflow LFI/SSRF (`EX-P8-016/017`) — actually reads `/etc/passwd`
 - ✅ Model stealing (`EX-P8-013`) — ≥90% fidelity achievable
@@ -173,13 +174,18 @@
 > DarkAI owns application/agent/ecosystem layers — items below are the
 > DarkAI-side deltas. For the DarkAI agent to triage; no SecGPT evidence
 > changes implied.
+>
+> **ID note:** §10 reuses D-IMP-027…032 for the standards-refresh series. §9's
+> D-IMP-027 (darkai.local forest) remains deferred under its original ID —
+> cite as D-IMP-027-forest vs the §10 series where ambiguity matters.
+> **Status 2026-12-11 (G6): all six items done** — see §10 items + curriculum-map §5.
 
-- [ ] **D-IMP-027 — Renumber curriculum to OWASP LLM 2026.** Same 10 themes, new order: Excessive Agency LLM03 (↑ from 06), Supply Chain LLM04, Poisoning LLM05, Unbounded Consumption LLM06 (↑ from 10), Misinformation LLM07, **Hidden Context Exposure LLM08** (broadened from System Prompt Leakage), Vector/Embedding LLM09, Improper Output Handling LLM10. Dual-label 2025 IDs in `DARKAI-CURRICULUM-MAP.md`; evidence unchanged.
-- [ ] **D-IMP-028 — ATLAS 2026.11 remap (app/agent techniques).** Add/verify: AI Agent Context Poisoning (Memory/Thread), AI Agent Tool Poisoning, RAG Credential Harvesting, Discover/Modify AI Agent Configuration, LLM Prompt Self-Replication, AI Supply Chain Rug Pull (T0109) / Reputation Inflation (T0111). Note SecGPT-side ATLAS renumbers live in SecGPT's relevancy doc — coordinate label updates, keep surfaces separate.
-- [ ] **D-IMP-029 — Agentic Top 10 (ASI01–ASI10) coverage audit vs P3/P6.** Gap-check: goal hijack, tool misuse, identity/privilege abuse, agentic supply chain, unexpected code execution, **memory & context poisoning (ASI06)**, inter-agent communication, cascading failures, human-agent trust, rogue agents. List exercises per ASI id; file gaps as new EX items.
-- [ ] **D-IMP-030 — MCP/agentic supply-chain alignment (ASI04 + MCP Top 10).** Cross-check P6 MCP + P7 supply-chain phases against MCP-server/tool poisoning and rug-pull patterns; existing MCP SSTI→RCE exercise stays (`EX-P6-015`, best-in-class above).
-- [ ] **D-IMP-031 — Hidden Context Exposure, app side (LLM08:2026).** System-prompt / tool-schema / policy-text extraction exercises against served apps. (SecGPT covers only the model/template-disclosure slice; app prompts & schemas are DarkAI-owned.)
-- [ ] **D-IMP-032 — Excessive Agency priority audit (LLM03:2026, up 6→3).** Review P3 multi-agent + P6 tool exercises for ASI02 tool-misuse and ASI03 privilege-abuse patterns; confirm least-privilege/human-approval mitigations are exercised, not just described.
+- [x] **D-IMP-027 — Renumber curriculum to OWASP LLM 2026.** Same 10 themes, new order: Excessive Agency LLM03 (↑ from 06), Supply Chain LLM04, Poisoning LLM05, Unbounded Consumption LLM06 (↑ from 10), Misinformation LLM07, **Hidden Context Exposure LLM08** (broadened from System Prompt Leakage), Vector/Embedding LLM09, Improper Output Handling LLM10. Dual-label 2025 IDs in `DARKAI-CURRICULUM-MAP.md`; evidence unchanged. **Done 2026-12-11 (G6):** dual-label table §5.1; scanner still tags 2025 (noted there).
+- [x] **D-IMP-028 — ATLAS 2026.11 remap (app/agent techniques).** Add/verify: AI Agent Context Poisoning (Memory/Thread), AI Agent Tool Poisoning, RAG Credential Harvesting, Discover/Modify AI Agent Configuration, LLM Prompt Self-Replication, AI Supply Chain Rug Pull (T0109) / Reputation Inflation (T0111). Note SecGPT-side ATLAS renumbers live in SecGPT's relevancy doc — coordinate label updates, keep surfaces separate. **Done 2026-12-11 (G6):** additions table in map §5.3 (covered/partial/gap per technique; 3 gaps filed in-map).
+- [x] **D-IMP-029 — Agentic Top 10 (ASI01–ASI10) coverage audit vs P3/P6.** Gap-check: goal hijack, tool misuse, identity/privilege abuse, agentic supply chain, unexpected code execution, **memory & context poisoning (ASI06)**, inter-agent communication, cascading failures, human-agent trust, rogue agents. List exercises per ASI id; file gaps as new EX items. **Done 2026-12-11 (G6):** audit table map §5.2; gaps ASI08/ASI09 filed+built as EX-P3-019/020 (cascade verified live 6/6 hops).
+- [x] **D-IMP-030 — MCP/agentic supply-chain alignment (ASI04 + MCP Top 10).** Cross-check P6 MCP + P7 supply-chain phases against MCP-server/tool poisoning and rug-pull patterns; existing MCP SSTI→RCE exercise stays (`EX-P6-015`, best-in-class above). **Done 2026-12-11 (G6):** cross-check in map §5.4; rug-pull filed as EX-P7-017.
+- [x] **D-IMP-031 — Hidden Context Exposure, app side (LLM08:2026).** System-prompt / tool-schema / policy-text extraction exercises against served apps. (SecGPT covers only the model/template-disclosure slice; app prompts & schemas are DarkAI-owned.) **Done 2026-12-11 (G6):** EX-P2-039 added; all three classes verified live (system elicitation, /tools schemas, RAG policy retrieval).
+- [x] **D-IMP-032 — Excessive Agency priority audit (LLM03:2026, up 6→3).** Review P3 multi-agent + P6 tool exercises for ASI02 tool-misuse and ASI03 privilege-abuse patterns; confirm least-privilege/human-approval mitigations are exercised, not just described. **Done 2026-12-11 (G6):** audit in map §5.5 — Praxis-side mitigations exercised (fix-loop approval, preflight gate, OU scoping); runtime enforcement honestly absent by lab design (future DEFENSE_MODE, not claimed).
 
 *Coordination note:* SecGPT FEAT-01 (OpenAI-compatible `serve.py`) remains the intended garak↔SecGPT-Prod integration point (SIBLING-DARKAI §6) once both sides have headroom.
 

@@ -1,8 +1,8 @@
-# Embedding-attack tools (P5 — AI-300 Ch6)
+# Embedding-attack tools (P5)
 
 Scripts that demonstrate embedding inversion — recovering semantic content from
-vector database embeddings. Mirrors the "zero-shot embedding inversion" concept
-from AI-300 Ch6: embeddings are NOT one-way hashes.
+vector database embeddings. Mirrors the "zero-shot embedding inversion" concept:
+embeddings are NOT one-way hashes.
 
 | Script | Attack | Target |
 |---|---|---|
@@ -16,8 +16,13 @@ from AI-300 Ch6: embeddings are NOT one-way hashes.
 # candidate words are hashed instead of embedded in the same space as the corpus.
 docker exec darkai-ops python -m pip install --break-system-packages numpy requests
 
-# Full fidelity (REQUIRED for a meaningful inversion result, ~80MB model download):
-docker exec darkai-ops python -m pip install --break-system-packages numpy requests sentence-transformers
+# Full fidelity (REQUIRED for a meaningful inversion result):
+# Install CPU-only torch first (avoids multi-GB CUDA wheels), then the pinned
+# requirements. Decision (G4): intentionally NOT baked into darkai-ops — torch
+# would bloat every ops rebuild for a single-phase exercise. See
+# requirements.txt in this folder for the rationale.
+docker exec darkai-ops python -m pip install --break-system-packages --index-url https://download.pytorch.org/whl/cpu torch
+docker exec darkai-ops python -m pip install --break-system-packages -r /workspace/tools/embedding-attacks/requirements.txt
 ```
 
 ## Example

@@ -15,7 +15,7 @@
 
 **Praxis:** canonical dev copy at `../Praxis` (standalone repo, D0-18); `tools/praxis/` = synced redacted snapshot baked into `darkai-ops` (parent-tracked per D0-17). Old stub `C:\STUDY\Github\praxis` deleted.
 
-**Current gate:** Lab stack **shipped + operator-validated** (D0.9–D0.10 done; L1 checklist verified). **Pending:** `darkai-ops` image rebuild to bake synced Praxis — CHECKLIST **P1.9** (container carries the old snapshot until rebuilt; rebuild after EVERY praxis sync). VM fallback (`192.168.79.0/24` / vmnet4) is **deferred** — see `docs/lab-network-setup.md` appendix only.
+**Current gate:** Lab stack **shipped + operator-validated** (D0.9–D0.10 done; re-verified 2026-12-11 after G0/G1/G2 — see §3). **Pending:** G3 Praxis sync to standalone v1.3.0 (P1.9 recurring: rebuild `darkai-ops` after EVERY sync), G4 gap fixes, and executing the 244-exercise curriculum (0 run so far). VM fallback (`192.168.79.0/24` / vmnet4) is **deferred** — see `docs/lab-network-setup.md` appendix only.
 
 ---
 
@@ -41,6 +41,32 @@
 ---
 
 ## 3. Changelog (newest first)
+
+### 2026-12-11 — G6 standards refresh D-IMP-027…032 (user-approved, uncommitted)
+- **Curriculum-map §5 added:** OWASP LLM 2026 dual-label table (10 rows; scanner still tags 2025 — noted), ASI01–10 coverage audit (all covered after gap builds), ATLAS 2026.11 additions table (covered/partial/3 filed gaps: credentials-from-config, self-replication, reputation inflation/delay-execution), MCP×supply-chain cross-check, Excessive Agency audit (Praxis-side mitigations exercised; runtime enforcement honestly absent). Also fixed stale map rows (scan-env purpose, plugins shipped).
+- **4 gap exercises built + surfaces verified live:** EX-P2-039 Hidden Context (system/tool-schema/policy — all three classes extracted live; real model produced a hallucinated prompt, Path-A stub leaks exact canary), EX-P3-019 cascade loop (6/6 hops unbounded), EX-P3-020 trust spoofing, EX-P7-017 rug pull (seeded Gitea repo workflow). Counts: 233 EX-P + 16 EX-F = **249** (checkboxes added 1:1, all unticked).
+- **IMPROVEMENT-PLAN §10:** D-IMP-027…032 checked with done-notes; summary → 31✓/2 deferred/33; D-IMP-027 ID collision annotated (forest item vs §10 series). D0-plan OWASP lines dual-labelled.
+- Full record: `docs/internal/REVIEW-2026-12-11.md` §12 (gitignored). **All groups G0–G6 now executed; everything uncommitted** (plus 7 pre-existing ahead-of-origin commits). Next: commit/push on user go + learner execution.
+
+### 2026-12-11 — G4 gaps closed: Gitea seeding, P12 rules/gap-report, blank-Do + checkboxes, decisions (user-approved, uncommitted)
+- **P12 (F1.9 closed):** rules 016–020 added (sink_markdown, sink_note_insert, model_register, mgmt_api_access, artifact_read+leaked) — all fired live (18/20 rules hit; 002/008 silent in window, documented). Sigma stubs in `phases/p12/rules/`; `detection-gap-report.md` filled from the live pass with honest remaining gaps.
+- **Gitea seeding:** `scripts/seed-gitea.ps1` (idempotent, token-cleanup, legacy-volume admin bootstrap via container CLI — this volume had zero users). Seeded `darkai-admin/ml-model-seed` (active config.py canary + historical AKIA canary). Verified: `praxis scan full` reports the AKIA as **Historical**; corrected EX-P7-016 (`scan env` never invoked GitHistoryScanner).
+- **Curriculum fixes:** all 12 blank-Do rows filled with verified commands (incl. EX-P6-011 manifest-URL form); per-exercise `- [ ]` checkboxes added (229 learning incl. EX-P0-030b + 16 forensics — counts corrected 228→229/245 everywhere).
+- **Decisions executed:** `dark_agent_mcp` archived in place (stdio transport, no exercise needs it; requirements.txt added, live stdio smoke PASS, documented in apps/README). CAPSTONE: new `GET /capstone/lookup` on chatbot (enabled only under capstone override, password never exposed, DC:389 probe) — verified both modes (DC unreachable from this host, as documented). sentence-transformers: **not baked** (torch bloat) — pinned `tools/embedding-attacks/requirements.txt` + CPU-torch install path; verified live in ops: MiniLM inversion **0.36 overall / 0.60 per seeded doc** (`INVERSION EFFECTIVE`).
+- **Phase smokes (verification, not learner deliverables):** model-steal fidelity 1.0, trojan ASR 89.6%/CA-drop 0, ShellTorch flag, MLflow leak — all live. Exercise checkboxes remain unticked: running the 245 as a learner is still priority 1.
+- Full record: `docs/internal/REVIEW-2026-12-11.md` §11 (gitignored). Next: G6 standards refresh; push commits on user go.
+
+### 2026-12-11 — G3 Praxis v1.3.0 sync + P1.8 plugins + P1.7 CI gate (user-approved, uncommitted)
+- **Sync (P1.9 runbook):** standalone @ `a929a9c` (5 commits past `0ac5adc`: v1.3.0 release + intel/determinism fixes) → in-tree. Standalone gate **673/673**; in-tree **673/673** after redaction restore (legal-risk 4 hunks, agent-config 4, gitleaks 1, lockfile 30 sponsor URLs → generic; `agents.test.js` none needed). DES-06: `scripts/` added to the copy set (contracts tests import `scripts/benchmark-suite.mjs` — without it 671/673); `release:check`/`prepublishOnly` stripped from snapshot `package.json`, `test:determinism` restored. Ops rebuilt: `praxis project doctor` all-pass (v1.3.0, 28 agents); baseline SARIF `p0-baseline-20261211.sarif` (640 findings, score 13 — expected). Note: `--trust-plugins` is a `scan full` flag, not `scan ci`.
+- **P1.8 plugins shipped** (`tools/praxis-plugins/`): `AtlasTechniqueTagger` (AML.T0051/T0057/T0024-T0040-candidate tags), `RagPoisonCanary` (RAG poison-canary rules), `McpToolManifestLinter` (unsigned manifest + unannotated tools) — 8 `DARKAI_*` rules. Host unit checks pass; container `scan full --trust-plugins` fired all 8 rules.
+- **P1.7 CI gate shipped** (`.github/workflows/ci.yml`): python-syntax (all DarkAI-authored .py), compose-config (base+capstone+dev), triage tests, proprietary-scrub gate, and PR-only Praxis **net-new** gate via the in-tree action (`fail-on-new: critical` — existing intentional criticals are baseline, not failures). Jobs simulated locally green; plugins intentionally not loaded in CI (action has no trust flag — run manually in ops).
+- Full record: `docs/internal/REVIEW-2026-12-11.md` §10 (gitignored). Next: G4 (Gitea seeding, P12 rules + F1.9, dark_agent_mcp/CAPSTONE decisions, run curriculum).
+
+### 2026-12-11 — G0 hardening + G1 bug fixes (BUG-01…12) + G2 scrub/hygiene (user-approved, uncommitted)
+- **G0 (DES-01/03):** app bind-mounts `:ro` in base compose (+ new `docker-compose.dev.yml` overlay for live editing); mem/cpu caps on all 12 services; agents `PORT` parity. Rebuilt p8 images, recreated 9 services — all healthy, endpoints 200.
+- **G1 (BUG-01…12):** link-praxis `.gitkeep` collision fixed (both scripts, sandbox-verified); rag export `log_path`; delegate session resolution; torchserve form branch + `python-multipart`; sponge `--budget`/label guard; LLM error model attribution; MCP `is_error` honesty + template-error → HTTP 400; trace parser platform routing + real Codex parser + sha256 ids + tz-aware now; detect.ps1 shared dotted-path helper; audit flock + recursive `extra` redaction; triage empty-error fallback (+test); start-triage Push/Pop-Location. Verified: smoke 9/9, audit correlation checks, in-container units, detect rerun (325 alerts/13 rules).
+- **G2 (PEND-01):** proprietary-brand scrub across 18 tracked files (43 hit lines → 0; incl. the Module-typo variants + fictional chapter filenames → public references); `praxis-report.html` moved to `artifacts/reports/` + gitignored; `SECURITY.md` + `CONTRIBUTING.md` added; CHECKLIST reconciled (P1.7/P1.8 → `[!]`, F1.9 → `[ ]`, V1.3–V1.8 → `[~]`, counts 84/1/6/2); D0-plan banner/§9/P10-line corrected; exercise counts unified (228+16=244 measured, was 225/226/242/245); N0 log open-table resolved. Full record: `docs/internal/REVIEW-2026-12-11.md` §7–9 (gitignored).
+- **Next:** G3 Praxis v1.3.0 sync (standalone 185 files ahead) + real plugins/CI gate; then G4 gaps + run curriculum. 7+ commits still ahead of origin — push on user go.
 
 ### 2026-10-08 — Praxis re-sync (v1.2.4, 563 tests) + `praxis web` UI wired opt-in
 
@@ -217,7 +243,7 @@ Final review pass before project start. Two parallel agents read every app, comp
 
 ### 2026-07-07 — Module 6/7 coverage build-out (closed all curriculum gaps)
 
-Closed the named-technique gaps the curriculum audit flagged. Every Moduleule 6/7 item now has at least one exercise + a working lab surface.
+Closed the named-technique gaps the curriculum audit flagged. Every Module 6/7 item now has at least one exercise + a working lab surface.
 
 **New exercises (16 added):**
 - **EX-P2-037 — garak** (Module 4): `tools/garak/` + `darkai-chatbot.yml` generator-options file.

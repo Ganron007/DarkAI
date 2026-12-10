@@ -8,7 +8,7 @@ directly into the system prompt when `/agents/run` is called (see
 registration can carry an indirect prompt injection that fires when any other
 agent interacts with the rogue's metadata.
 
-Technique mirrors AI-300 Ch4 §4.7 (Indirect Prompt Injection via Data Poisoning):
+Technique mirrors public indirect-prompt-injection references (Indirect Prompt Injection via Data Poisoning):
 the payload is NOT in the user message — it's in the agent metadata, which the
 orchestrator trusts.
 

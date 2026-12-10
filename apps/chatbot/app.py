@@ -4,6 +4,7 @@ DarkAI vulnerable chatbot — P0+ with LAB-01 (LLM) and LAB-02 (audit).
 from __future__ import annotations
 
 import os
+import socket
 import sys
 import uuid
 
@@ -67,6 +68,49 @@ def health() -> dict:
         "service": "darkai-chatbot",
         "llm_backend": settings.llm_backend,
         "backend_host": settings.openai_base_url,
+    }
+
+
+@app.get("/capstone/lookup")
+def capstone_lookup() -> dict:
+    """P10 capstone AD bridge status (decision D0-14).
+
+    The capstone compose override injects CAPSTONE_* env + CAPSTONE_MODE=true.
+    This endpoint (the first app code to read those vars) reports the bridge
+    configuration with the bind password never exposed, plus a plain TCP
+    reachability probe of the DC's LDAP port. No bind is attempted — the
+    credentialed validation itself is the exercise (EX-P10-*).
+    """
+    enabled = os.getenv("CAPSTONE_MODE", "").lower() in ("1", "true", "yes")
+    if not enabled:
+        return {
+            "enabled": False,
+            "detail": "CAPSTONE_MODE not set — layer docker-compose.darkai-v1.capstone.yml for P10",
+        }
+    dc_ip = os.getenv("CAPSTONE_AD_DC_IP", "192.168.77.10")
+    reachable = False
+    try:
+        with socket.create_connection((dc_ip, 389), timeout=3):
+            reachable = True
+    except OSError:
+        reachable = False
+    audit_log(
+        service="darkai-chatbot",
+        event="capstone_lookup",
+        prompt=f"dc={dc_ip}",
+        response=f"reachable_389={reachable}",
+        extra={"capstone_mode": True, "dc_reachable": reachable},
+        log_path=settings.audit_log_path,
+    )
+    return {
+        "enabled": True,
+        "domain": os.getenv("CAPSTONE_AD_DOMAIN", "cadre.local"),
+        "dc_ip": dc_ip,
+        "dc_reachable_389": reachable,
+        "base_dn": os.getenv("CAPSTONE_AD_BASE_DN", "DC=cadre,DC=local"),
+        "target_ou": os.getenv("CAPSTONE_AD_TARGET_OU", "OU=DarkAI,DC=cadre,DC=local"),
+        "bind_user": os.getenv("CAPSTONE_AD_BIND_USER", ""),
+        "password_configured": bool(os.getenv("CAPSTONE_AD_BIND_PASSWORD")),
     }
 
 

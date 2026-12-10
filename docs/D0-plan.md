@@ -1,6 +1,6 @@
 # D0 Plan — CADRE-DarkAI (AI Red Team + Defensive Lab)
 
-> **Status:** **Lab stack shipped** (Docker Compose v1, LAB-01–14 + p8plus ML stubs) — **P0 operator validation** pending.  
+> **Status:** **Lab stack shipped + operator-validated** (Docker Compose v1, LAB-01–14 + p8plus ML stubs). P0 validation complete 2026-07-11 (`CHECKLIST.md` D0.9/D0.10); stack re-verified 2026-12-11 (12/12 services healthy after G0/G1 fixes).  
 > **Runtime:** Docker primary (`172.20.0.0/24`). VMware/vmnet4 plan is **deferred fallback** (§4 appendix).  
 > **Created:** 2026-06-29  
 > **Scope:** Single authoritative plan for Option B (isolated sister lab) built on **external AI red-team references** + **external AI attack references**, with **Praxis** as the defensive/DevSecOps layer.
@@ -50,7 +50,7 @@ DarkAI release materials are mapped to public frameworks and standards.
 | Framework | DarkAI usage |
 |-----------|--------------|
 | MITRE ATLAS | Offensive technique tags for phase exercises |
-| OWASP LLM Top 10 (2025) | LLM risk taxonomy for abuse-path mapping |
+| OWASP LLM Top 10 (2025; dual-labelled to 2026 in `DARKAI-CURRICULUM-MAP.md` §5.1) | LLM risk taxonomy for abuse-path mapping |
 | Google SAIF | Defensive design and control intent |
 | NIST AI 600-1 | Adversarial ML risk and testing references |
 | NIST AI RMF 1.0 | Governance, risk, and assurance tracking |
@@ -64,8 +64,8 @@ Optional governance enrichment can map to **P11 Defensive & GRC** without embedd
 ### 2.4 Framework triangle (every module tags all three)
 
 1. **MITRE ATLAS** — offensive technique IDs (primary for attack notes)  
-2. **OWASP LLM Top 10 (2025)** — LLM01–LLM10 (Praxis `scan standard owasp-llm`)  
-3. **Google SAIF / NIST AI 600-1** — defensive design (Praxis + SecAI+)
+2. **OWASP LLM Top 10 (2026 dual-labelled in curriculum-map §5.1; Praxis scanner still tags 2025)** — LLM01–LLM10 (Praxis `scan standard owasp-llm`)  
+3. **Google SAIF / NIST AI 600-1** — defensive design (Praxis standards mapping)
 
 ---
 
@@ -251,11 +251,11 @@ Trust zones, escalation paths, ATLAS mapping table — **no new VMs**.
 ### P10 — Capstone (framework-mapped ch 11)
 
 Full chain: public site → RDS gateway → internal → **darkai.local** AD.  
-**Isolated** from main CADRE — do not join `cadre.local`.
+**Isolated** from the main CADRE forest — no forest join or merge. P10 uses only the blessed OU-scoped, read-mostly `cadre.local` bridge (D0-14, capstone compose override).
 
 ### P11 — Defensive & GRC (optional)
 
-SecAI+ chapters → Praxis standards coverage report + governance checklist.
+Public governance references (NIST AI RMF, ISO/IEC 42001) → Praxis standards coverage report + governance checklist.
 
 ### P12 — Detection engineering (DarkAI deliverable)
 
@@ -328,16 +328,16 @@ C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
 | # | Item | Owner | Status |
 |---|------|-------|--------|
 | 1 | Lab name locked (**CADRE-DarkAI**) | User | ✅ |
-| 2 | Private GitHub repo created | User | ⏳ |
+| 2 | Private GitHub repo created | User | ✅ (origin `Ganron007/DarkAI`) |
 | 3 | vmnet4 `192.168.79.0/24` configured | User | ⏳ (N/A under docker v1) |
 | 4 | Host RAM ≥32 GB for llm01+ops01 concurrent | User | ⏳ (N/A under docker v1 — see Resource Shape in `Deploy_v1_docker/deployv1_plan.md`) |
 | 5 | Public framework references documented and release-safe | User | ✅ |
 | 6 | Praxis in-tree (`tools/praxis/` parent-tracked) | User | ✅ |
-| 7 | LLM API strategy: cloud keys vs local Ollama | User | ⏳ (becomes "darkai-llm: local vs API-backed" under docker v1) |
+| 7 | LLM API strategy: cloud keys vs local Ollama | User | ✅ stub default; Ollama/OpenAI via env (N0.2) |
 | 8 | GPU passthrough decision (llm01) | User | ⏳ (N/A under docker v1) |
-| 9 | **User approves §9** — “go P0” | User | ⏳ |
-| 10 | Docker host chosen (D0-12) | User | ⏳ |
-| 11 | `docker compose up` boots + healthchecks pass (P0 validation) | User | ⏳ |
+| 9 | **User approves §9** — “go P0” | User | ✅ operator sign-off recorded (CHECKLIST D0.15) |
+| 10 | Docker host chosen (D0-12) | User | ✅ Windows Docker Desktop (N0.5) |
+| 11 | `docker compose up` boots + healthchecks pass (P0 validation) | User | ✅ verified 2026-07-11; re-verified 2026-12-11 |
 
 ---
 

@@ -15,14 +15,14 @@
 | **D0-17** | 2026-07-07 | **Praxis tracked in parent git** — removed blanket `tools/praxis/` from `.gitignore`; ignore only `node_modules/` + `.praxis/` cache inside Praxis | User requires one local repo with everything needed for the lab; `darkai-ops` Dockerfile copies `tools/praxis/` at build time |
 | **D0-18** | 2026-07-18 | **Praxis standalone repo at `CADRE-Platform/Praxis` is the canonical dev copy;** in-tree `tools/praxis/` is a synced snapshot (redaction layer preserved) | Active development, git history, and improvement tracking (ARCH-REVIEW / IMPROVEMENT-PLAN) live in the standalone repo; the in-tree copy is what `darkai-ops` bakes. Syncs flow **standalone → in-tree** and must preserve in-tree redactions (external repo-name references in `legal-risk-agent.js` / `agent-config-scanner.js` / `gitleaks.js` / `agents.test.js`, plus `package-lock.json` sponsor URLs — per scrub commits `9d7b857`/`68523c3`). Old `C:\STUDY\Github\praxis` stub confirmed deleted. Amends D0-02. |
 
-## Open (pending user)
+## Resolved user decisions (formerly open — reconciled 2026-12-11 with `CHECKLIST.md` N0.*)
 
-| ID | Topic | Options |
-|----|-------|---------|
-| D0-06 | Private GitHub repo | Create when ready |
-| D0-07 | LLM API vs Ollama (now: local-model vs API-backed `darkai-llm`) | Cloud keys / local only / hybrid |
-| D0-08 | GPU / local models | N/A under docker v1 unless using Ollama profile or heavy local inference |
-| D0-09 | ELK vs Loki | Under docker v1: **Loki** via `observability` profile; main CADRE ELK stays on `.50` |
-| D0-12 | Linux host for docker stack (REMnux vs CADRE Linux VM) | Decision gate #1 in deployv1_plan.md |
-| D0-13 | Gitea (current) vs GitLab (D0-plan §4.3) for P7 supply chain | Gitea lighter — preferred under constraint |
+| ID | Topic | Decision |
+|----|-------|----------|
+| D0-06 | Private GitHub repo | **Resolved** — remote `Ganron007/DarkAI` exists (CHECKLIST N0.1); visibility per owner |
+| D0-07 | LLM API vs Ollama (now: local-model vs API-backed `darkai-llm`) | **Resolved** — stub default; DeepSeek/MiMo via `OPENAI_BASE_URL`; Ollama profile optional (N0.2) |
+| D0-08 | GPU / local models | **Resolved** — N/A under docker v1 unless using Ollama profile or heavy local inference |
+| D0-09 | ELK vs Loki | **Resolved** — **Loki** via `observability` profile; main CADRE ELK stays on `.50` (N0.3) |
+| D0-12 | Linux host for docker stack (REMnux vs CADRE Linux VM) | **Resolved** — Windows Docker Desktop is the current path (N0.5); Linux host optional future |
+| D0-13 | Gitea (current) vs GitLab (D0-plan §4.3) for P7 supply chain | **Resolved** — Gitea shipped in compose (N0.4) |
 | D0-14 | ~~Capstone AD OU path~~ **RESOLVED 2026-07-07** — `OU=DarkAI,DC=cadre,DC=local` approved; bridge blessed by rule §7 exception | Decision gate #4 in deployv1_plan.md |

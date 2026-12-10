@@ -1,0 +1,19 @@
+title: DarkAI TorchServe Model Registration
+id: a1111111-1111-4111-8111-111111111018
+status: test
+description: Model registration on the exposed TorchServe management surface — the ShellTorch (CVE-2023-43654) upload step (P8, rule cadre-darkai-018).
+author: DarkAI
+date: 2026-12-11
+logsource:
+    product: darkai
+    service: darkai-torchserve
+detection:
+    selection:
+        event: model_register
+    condition: selection
+level: high
+tags:
+    - darkai.p8
+    - attack.initial_access
+falsepositives:
+    - Intentional lab exercise traffic (EX-P8-015)
