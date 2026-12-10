@@ -58,16 +58,29 @@ export function normalizeDarkaiAuditSession(sessionId, records) {
   for (const r of records) {
     const ev = r.event
     if (ev === 'chat_completion') {
+      let emitted = false
       if (r.prompt_redacted) {
         events.push(
           baseEvent(r, sessionId, '#p', EVENT_TYPES.PROMPT, 'user', r.prompt_redacted, {
             promptHash: r.prompt_hash,
           }),
         )
+        emitted = true
       }
       if (r.response_redacted) {
         events.push(
           baseEvent(r, sessionId, '#r', EVENT_TYPES.RESPONSE, 'assistant', r.response_redacted, {
+            latencyMs: r.latency_ms,
+            tokenTotal: r.token_total,
+          }),
+        )
+        emitted = true
+      }
+      // BUG-11: a failed/empty completion (is_error with no text on either
+      // side) previously vanished from the timeline entirely.
+      if (!emitted && r.is_error) {
+        events.push(
+          baseEvent(r, sessionId, '#e', EVENT_TYPES.SYSTEM, 'system', '[error] chat_completion failed with no content', {
             latencyMs: r.latency_ms,
             tokenTotal: r.token_total,
           }),

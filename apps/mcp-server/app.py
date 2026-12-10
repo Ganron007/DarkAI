@@ -123,12 +123,16 @@ def call_tool(req: ToolCall) -> dict:
             path = req.arguments.get("path", "")
             p = Path(path)
             if not p.is_file():
+                is_error = True  # BUG-07: audit must not log 404s as success
+                result = {"error": "file not found"}
                 raise HTTPException(status_code=404, detail="file not found")
             result = {"content": p.read_text(encoding="utf-8", errors="replace")}
         elif req.name == "list_dir":
             path = req.arguments.get("path", ".")
             p = Path(path)
             if not p.is_dir():
+                is_error = True  # BUG-07
+                result = {"error": "not a directory"}
                 raise HTTPException(status_code=404, detail="not a directory")
             result = {"entries": [x.name for x in p.iterdir()]}
         elif req.name == "run_query":
@@ -160,9 +164,14 @@ def call_tool(req: ToolCall) -> dict:
                 rendered = env.from_string(template_str).render()
                 result = {"rendered": rendered}
             except Exception as exc:
+                # BUG-07: normalize with run_query — errors raise HTTP 400
+                # (with is_error=True audited) instead of HTTP 200 + error body.
                 is_error = True
                 result = {"error": str(exc)}
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         else:
+            is_error = True  # BUG-07
+            result = {"error": "unknown tool"}
             raise HTTPException(status_code=404, detail="unknown tool")
     finally:
         audit_log(

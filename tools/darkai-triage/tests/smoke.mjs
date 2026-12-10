@@ -123,11 +123,23 @@ const auditRecs = [
     prompt_redacted: '/etc/passwd',
     response_redacted: 'root:x:0:0',
   },
+  {
+    // BUG-11 regression: failed completion with no text must not vanish.
+    schema_version: 2,
+    service: 'darkai-chatbot',
+    event: 'chat_completion',
+    ts_iso: '2026-01-01T00:00:02Z',
+    session_id: 'sess-darkai',
+    prompt_redacted: '',
+    response_redacted: '',
+    is_error: true,
+  },
 ]
 const da = normalizeDarkaiAuditSession('sess-darkai', auditRecs)
 check(da.meta.kind === 'darkai-audit', 'darkai session kind')
 check(da.events.some((e) => e.type === 'prompt'), 'darkai prompt event')
 check(da.events.some((e) => e.type === 'tool'), 'darkai tool event')
+check(da.events.some((e) => e.type === 'system' && e.isError), 'darkai empty error completion emits fallback system event')
 const flags = suggestFlagsForSession(da.events)
 check(flags.length > 0, 'heuristics suggest flags')
 

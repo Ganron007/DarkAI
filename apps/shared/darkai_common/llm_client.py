@@ -46,7 +46,9 @@ class LLMClient:
             body = exc.read().decode(errors="replace")[:500]
             return LLMResult(
                 text=f"[error] HTTP {exc.code}: {body}",
-                model=self.settings.openai_model,
+                # BUG-06: attribute errors to the backend actually called,
+                # not always the OpenAI model name.
+                model=self.settings.openai_model if backend == "openai" else self.settings.ollama_model,
                 backend=backend,
                 latency_ms=latency_ms,
                 http_status=exc.code,

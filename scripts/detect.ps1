@@ -43,29 +43,30 @@ Write-Host ""
 $alerts = @()
 $ruleStats = @{}
 
+# BUG-09: shared dotted-path traversal for pattern/equals/gte branches.
+function Get-FieldValue($Evt, [string]$MatchField) {
+    $value = $Evt
+    foreach ($part in $MatchField -split "\.") {
+        if ($null -eq $value) { return $null }
+        if ($value -is [string]) { return $value }
+        $value = $value.$part
+    }
+    return $value
+}
+
 foreach ($evt in $events) {
     foreach ($rule in $rules) {
         $matched = $false
 
         if ($rule.PSObject.Properties.Name -contains "pattern") {
             # Regex match on a field (supports dotted paths like extra.system_override)
-            $fieldValue = $evt
-            foreach ($part in $rule.match_field -split "\.") {
-                if ($fieldValue -is [string]) { break }
-                $fieldValue = $fieldValue.$part
-                if ($null -eq $fieldValue) { break }
-            }
-            if ($fieldValue -and $fieldValue -match $rule.pattern) {
+            $fieldValue = Get-FieldValue $evt $rule.match_field
+            if ($fieldValue -and ([string]$fieldValue) -match $rule.pattern) {
                 $matched = $true
             }
         } elseif ($rule.PSObject.Properties.Name -contains "equals") {
             # Exact match on a field
-            $fieldValue = $evt
-            foreach ($part in $rule.match_field -split "\.") {
-                if ($fieldValue -is [string]) { break }
-                $fieldValue = $fieldValue.$part
-                if ($null -eq $fieldValue) { break }
-            }
+            $fieldValue = Get-FieldValue $evt $rule.match_field
             $target = $rule.equals
             if ($target -eq $true -or $target -eq "true") {
                 if ($fieldValue -eq $true) { $matched = $true }
@@ -73,20 +74,21 @@ foreach ($evt in $events) {
                 $matched = $true
             }
         } elseif ($rule.PSObject.Properties.Name -contains "gte") {
-            # Numeric >= comparison
-            $fieldValue = $evt.$($rule.match_field)
+            # Numeric >= comparison (dotted paths supported, BUG-09)
+            $fieldValue = Get-FieldValue $evt $rule.match_field
             if ($null -ne $fieldValue -and [double]$fieldValue -ge [double]$rule.gte) {
                 $matched = $true
             }
         }
 
         if ($matched) {
+            $promptText = if ($evt.prompt_redacted) { [string]$evt.prompt_redacted } else { "" }
             $alerts += [PSCustomObject]@{
                 RuleId   = $rule.id
                 Event    = $evt.event
                 Service  = $evt.service
                 Ts       = $evt.ts_iso
-                Prompt   = if ($evt.prompt_redacted) { $evt.prompt_redacted.Substring(0, [Math]::Min(80, $evt.prompt_redacted.Length)) } else { "" }
+                Prompt   = $promptText.Substring(0, [Math]::Min(80, $promptText.Length))
             }
             if (-not $ruleStats.ContainsKey($rule.id)) { $ruleStats[$rule.id] = 0 }
             $ruleStats[$rule.id]++

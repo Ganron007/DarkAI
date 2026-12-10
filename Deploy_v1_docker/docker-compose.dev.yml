@@ -1,0 +1,32 @@
+# DarkAI dev overlay — live code editing (DES-01 companion).
+#
+# Base docker-compose.darkai-v1.yml mounts vulnerable app dirs :ro so an
+# intentional RCE cannot overwrite host source. Layer this file when you
+# NEED to edit app code from the host while containers run:
+#
+#   cd Deploy_v1_docker
+#   docker compose -f docker-compose.darkai-v1.yml -f docker-compose.dev.yml up -d darkai-llm
+#
+# Stacks started without this overlay keep the safe :ro mounts.
+services:
+  darkai-llm:
+    volumes:
+      - ../apps/chatbot:/workspace/apps/chatbot
+  darkai-agents:
+    volumes:
+      - ../apps/multi-agent:/workspace/apps/multi-agent
+  darkai-rag:
+    volumes:
+      - ../apps/rag-pipeline:/workspace/apps/rag-pipeline
+  darkai-mcp:
+    volumes:
+      - ../apps/mcp-server:/workspace/apps/mcp-server
+  darkai-sinks:
+    volumes:
+      - ../apps/vulnerable-sinks:/workspace/apps/vulnerable-sinks
+  darkai-torchserve:
+    volumes:
+      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services
+  darkai-mlflow:
+    volumes:
+      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services

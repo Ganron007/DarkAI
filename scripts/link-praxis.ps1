@@ -26,6 +26,20 @@ if (Test-Path $PluginsDir) {
     if (-not (Test-Path (Join-Path $RepoRoot ".praxis"))) {
         New-Item -ItemType Directory -Path (Join-Path $RepoRoot ".praxis") -Force | Out-Null
     }
+    # BUG-01: .praxis/agents/.gitkeep is committed (compose mountpoint), so a
+    # plain Test-Path always "exists" and the link was never created. Treat a
+    # directory containing ONLY .gitkeep (or nothing) as absent — but never
+    # delete a directory holding real plugins or an existing link.
+    if (Test-Path $AgentsLink) {
+        $children = @(Get-ChildItem -Force $AgentsLink)
+        $onlyGitkeep = ($children.Count -eq 0) -or ($children.Count -eq 1 -and $children[0].Name -eq ".gitkeep")
+        if ($onlyGitkeep) {
+            Remove-Item -Recurse -Force $AgentsLink
+            Write-Host "Removed .gitkeep-only .praxis/agents so the junction can be created (git will show .praxis/agents/.gitkeep as deleted until you restore/commit it)."
+        } else {
+            Write-Host ".praxis/agents already exists with content — skipping junction creation."
+        }
+    }
     if (-not (Test-Path $AgentsLink)) {
         # On Windows, create a junction (works without admin); on Unix, a symlink.
         if ($PSVersionTable.Platform -eq "Unix") {

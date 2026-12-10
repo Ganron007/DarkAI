@@ -22,6 +22,10 @@ _REDACT_PATTERNS = [
     (re.compile(r"Bearer\s+[A-Za-z0-9._\-]+"), "Bearer [REDACTED]"),
     # CADRE lab patterns (forensics redaction parity with darkai-triage)
     (re.compile(r"\bS-1-5-21-\d+-\d+-\d+-\d+\b"), "[REDACTED_SID]"),
+    # BUG-10 tradeoff (documented, kept for parity with darkai-triage redactors):
+    # any bare 32-hex string (incl. MD5s/IDs) is treated as an NTLM hash.
+    # Over-redaction is accepted so a real NT hash can never slip through;
+    # narrowing this needs a coordinated triage change, not a local tweak.
     (re.compile(r"\b[a-fA-F0-9]{32}\b"), "[REDACTED_NTHASH]"),
     (re.compile(r"\b192\.168\.(77|78|79)\.\d{1,3}\b"), "[REDACTED_LAB_IP]"),
 ]
@@ -32,6 +36,41 @@ def _redact(text: str) -> str:
     for pattern, repl in _REDACT_PATTERNS:
         out = pattern.sub(repl, out)
     return out
+
+
+def _redact_value(value: Any) -> Any:
+    """Recursively redact string values inside `extra` (BUG-10/DES-07)."""
+    if isinstance(value, str):
+        return _redact(value)
+    if isinstance(value, dict):
+        return {k: _redact_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_redact_value(v) for v in value]
+    return value
+
+
+def _append_line(path: Path, line: str) -> None:
+    """Append one JSONL line under an exclusive file lock where available.
+
+    BUG-10: up to 7 containers append to the shared mirror file; unlocked
+    concurrent writes of >16 KB lines can tear. Lab containers are Linux,
+    so fcntl.flock applies there; on Windows (host dev/tests) we degrade
+    to a plain append rather than failing.
+    """
+    try:
+        import fcntl
+    except ImportError:  # Windows host dev — no flock
+        fcntl = None  # type: ignore[assignment]
+    with path.open("a", encoding="utf-8") as fh:
+        if fcntl is not None:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.write(line)
+                fh.flush()
+            finally:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        else:
+            fh.write(line)
 
 
 def _prompt_hash(text: str) -> str:
@@ -103,19 +142,17 @@ def audit_log(
         "is_error": is_error,
     }
     if extra:
-        record["extra"] = extra
+        record["extra"] = _redact_value(extra)
 
     line = json.dumps(record, ensure_ascii=False) + "\n"
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(line)
+    _append_line(path, line)
 
     mirror = os.getenv("AUDIT_LOG_MIRROR", "/workspace/artifacts/logs/prompt-audit.jsonl")
     if mirror and str(path) != mirror:
         try:
             mirror_path = Path(mirror)
             mirror_path.parent.mkdir(parents=True, exist_ok=True)
-            with mirror_path.open("a", encoding="utf-8") as fh:
-                fh.write(line)
+            _append_line(mirror_path, line)
         except OSError:
             pass
 

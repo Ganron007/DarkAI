@@ -101,12 +101,18 @@ async def register_model(request: Request) -> dict:
     body_bytes = await request.body()
     body_text = body_bytes.decode(errors="replace")
     url = ""
-    try:
-        import json
-        url = json.loads(body_text).get("url", "") if body_text.strip().startswith("{") else ""
-    except Exception:
-        # Fall back to form data
-        url = (await request.form()).get("url", "")
+    # BUG-04: branch on Content-Type. The old try/except never raised for
+    # form bodies (non-JSON → url=""), so the form fallback was dead code.
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type or body_text.strip().startswith("{"):
+        try:
+            import json
+            url = json.loads(body_text).get("url", "")
+        except Exception:
+            url = ""
+    elif "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
+        form = await request.form()
+        url = form.get("url", "") or ""
 
     rce_fired = SNAKEYAML_GADGET in body_text or SNAKEYAML_GADGET in url
     audit_log(

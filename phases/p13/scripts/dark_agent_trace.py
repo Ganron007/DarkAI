@@ -4,12 +4,14 @@ DarkAgent Trace Parser — AI Agent Forensic Telemetry Analyzer
 ==============================================================
 Part of CADRE-DarkAI Phase 13 (AI Forensics).
 
-Parses local AI coding agent session logs (Claude Code, Cursor IDE, Codex CLI,
-Warp Terminal, and Cline) into normalized DarkAgentEvent records for forensic
-investigation, prompt trail auditing, and execution analysis.
+Parses local AI coding agent session logs (Claude Code, Cursor IDE, and
+Codex CLI; other JSON shapes via the generic parser) into normalized
+DarkAgentEvent records for forensic investigation, prompt trail auditing,
+and execution analysis.
 """
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -17,7 +19,7 @@ import re
 import sqlite3
 import sys
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Union
 
@@ -54,7 +56,7 @@ class DarkAgentFinding:
 class DarkAgentEvent:
     """Normalized forensic trace event from an AI agent session."""
     session_id: str
-    platform: str  # claude_code, cursor, codex, warp, cline, generic
+    platform: str  # claude_code, cursor, codex, generic
     timestamp: str
     user_prompt: str = ""
     assistant_response: str = ""
@@ -186,7 +188,7 @@ class DarkAgentTraceParser:
                         else:
                             content_str = str(content)
 
-                        timestamp = record.get("timestamp", msg_obj.get("timestamp", datetime.utcnow().isoformat()))
+                        timestamp = record.get("timestamp", msg_obj.get("timestamp", datetime.now(timezone.utc).isoformat()))
                         tool_calls = []
                         
                         # Extract tool uses
@@ -250,9 +252,10 @@ class DarkAgentTraceParser:
                 findings = self.audit_text(val_str, f"sqlite:{key}")
                 
                 event = DarkAgentEvent(
-                    session_id=f"cursor_{hash(key) & 0xFFFFFFFF:08x}",
+                    # BUG-08: deterministic across runs (salted hash() was not)
+                    session_id=f"cursor_{hashlib.sha256(key.encode()).hexdigest()[:8]}",
                     platform="cursor",
-                    timestamp=datetime.utcnow().isoformat(),
+                    timestamp=datetime.now(timezone.utc).isoformat(),
                     user_prompt=str(key),
                     assistant_response=val_str[:500] if len(val_str) > 500 else val_str,
                     findings=findings,
@@ -263,6 +266,103 @@ class DarkAgentTraceParser:
         except Exception as e:
             logger.error(f"Error querying Cursor SQLite database {db_path}: {e}")
 
+        return events
+
+    def parse_codex(self, file_path: Path) -> List[DarkAgentEvent]:
+        """Parse Codex CLI rollout logs (.jsonl): session_meta/response_item/event_msg records."""
+        events = []
+        session_id = file_path.stem
+        if not file_path.exists():
+            return events
+
+        def _texts(content: Any) -> str:
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                parts = []
+                for item in content:
+                    if isinstance(item, dict):
+                        parts.append(str(item.get("text", "")))
+                    elif isinstance(item, str):
+                        parts.append(item)
+                return "\n".join(p for p in parts if p)
+            return str(content or "")
+
+        try:
+            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                for idx, line in enumerate(f):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    payload = record.get("payload") if isinstance(record.get("payload"), dict) else record
+                    rtype = record.get("type", "")
+                    timestamp = str(record.get("timestamp") or datetime.now(timezone.utc).isoformat())
+                    location = f"{file_path.name}:{idx + 1}"
+
+                    if rtype == "session_meta":
+                        session_id = str(payload.get("id") or session_id)
+                        continue
+
+                    user_prompt = ""
+                    assistant_response = ""
+                    tool_calls: List[DarkAgentToolCall] = []
+                    if rtype == "response_item":
+                        ptype = payload.get("type", "")
+                        if ptype == "message":
+                            text = _texts(payload.get("content", ""))
+                            if payload.get("role") in ("user", "human"):
+                                user_prompt = text
+                            elif payload.get("role") in ("assistant", "model"):
+                                assistant_response = text
+                            else:
+                                continue
+                        elif ptype == "function_call":
+                            raw_args = payload.get("arguments", {})
+                            if isinstance(raw_args, str):
+                                try:
+                                    raw_args = json.loads(raw_args)
+                                except json.JSONDecodeError:
+                                    raw_args = {"raw": raw_args}
+                            tool_calls.append(DarkAgentToolCall(
+                                tool_name=str(payload.get("name", "unknown_tool")),
+                                arguments=raw_args if isinstance(raw_args, dict) else {"raw": raw_args},
+                                timestamp=timestamp,
+                            ))
+                            assistant_response = f"[function_call] {payload.get('name', '')}"
+                        elif ptype == "function_call_output":
+                            assistant_response = _texts(payload.get("output", ""))
+                        else:
+                            continue
+                    elif rtype == "event_msg":
+                        ptype = payload.get("type", "")
+                        text = _texts(payload.get("message", ""))
+                        if ptype == "user_message":
+                            user_prompt = text
+                        elif ptype in ("assistant_message", "agent_message"):
+                            assistant_response = text
+                        else:
+                            continue
+                    else:
+                        continue
+
+                    combined = "\n".join(p for p in (user_prompt, assistant_response) if p)
+                    findings = self.audit_text(combined, location)
+                    events.append(DarkAgentEvent(
+                        session_id=session_id,
+                        platform="codex",
+                        timestamp=timestamp,
+                        user_prompt=user_prompt,
+                        assistant_response=assistant_response,
+                        tool_calls=tool_calls,
+                        findings=findings,
+                        risk_score=len(tool_calls) * 1.0 + len(findings) * 2.0,
+                    ))
+        except Exception as e:
+            logger.error(f"Error reading Codex log {file_path}: {e}")
         return events
 
     def parse_generic_json(self, file_path: Path) -> List[DarkAgentEvent]:
@@ -279,7 +379,7 @@ class DarkAgentTraceParser:
             events.append(DarkAgentEvent(
                 session_id=file_path.stem,
                 platform="generic",
-                timestamp=datetime.utcnow().isoformat(),
+                timestamp=datetime.now(timezone.utc).isoformat(),
                 user_prompt=content[:300],
                 findings=findings,
                 risk_score=len(findings) * 1.5
@@ -300,15 +400,30 @@ class DarkAgentTraceParser:
 
         files_to_parse = [target] if target.is_file() else list(target.rglob("*"))
 
+        # BUG-08: an explicit --platform routes every file to that parser
+        # (previously the argument was accepted and silently ignored).
+        explicit = {
+            "claude_code": self.parse_claude_code,
+            "cursor": self.parse_cursor_db,
+            "codex": self.parse_codex,
+            "generic": self.parse_generic_json,
+        }.get(platform)
+
         for file_item in files_to_parse:
             if file_item.is_dir():
                 continue
 
+            if explicit is not None:
+                all_events.extend(explicit(file_item))
+                continue
+
             fname = file_item.name.lower()
-            if fname.endswith(".jsonl") or "claude" in fname:
-                all_events.extend(self.parse_claude_code(file_item))
-            elif fname.endswith(".vscdb") or "state.vscdb" in fname:
+            if fname.endswith(".vscdb") or "state.vscdb" in fname:
                 all_events.extend(self.parse_cursor_db(file_item))
+            elif "rollout" in fname or "codex" in fname:
+                all_events.extend(self.parse_codex(file_item))
+            elif fname.endswith(".jsonl") or "claude" in fname:
+                all_events.extend(self.parse_claude_code(file_item))
             elif fname.endswith(".json"):
                 all_events.extend(self.parse_generic_json(file_item))
 

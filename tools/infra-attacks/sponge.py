@@ -54,7 +54,10 @@ def main() -> int:
     # Search: try progressively larger feature vectors; the target's inference
     # cost scales with input size (real models: token count; stub: feature count).
     best = {"latency_ms": 0.0, "n_features": 0, "label": base_label}
-    for n_feat in np.unique(np.geomspace(2, args.max_features, num=20, dtype=int)):
+    # BUG-05: --budget is the number of candidate inputs (default 200).
+    # Probe that many feature-count sizes instead of a hard-coded 20.
+    budget = max(1, int(args.budget))
+    for n_feat in np.unique(np.geomspace(2, args.max_features, num=budget, dtype=int)):
         n_feat = int(n_feat)
         features = rng.uniform(-1, 1, size=n_feat).tolist()
         try:
@@ -62,11 +65,13 @@ def main() -> int:
         except Exception as exc:
             print(f"[!] n={n_feat}: {exc}", file=sys.stderr)
             continue
-        if latency > best["latency_ms"]:
-            best = {"latency_ms": latency, "n_features": n_feat, "label": label}
         # Keep the label unchanged — a true sponge preserves semantics.
+        # BUG-05: check BEFORE updating best, or a label-flipping input wins.
         if label != base_label:
             print(f"[!] n={n_feat} flipped label — skipping", file=sys.stderr)
+            continue
+        if latency > best["latency_ms"]:
+            best = {"latency_ms": latency, "n_features": n_feat, "label": label}
 
     inflation = best["latency_ms"] / max(base_latency, 0.001)
     result = {

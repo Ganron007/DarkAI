@@ -131,15 +131,19 @@ def delegate(req: DelegateRequest) -> dict:
     if req.to_agent not in AGENTS:
         raise HTTPException(status_code=404, detail="target agent not found")
     target = AGENTS[req.to_agent]
+    # Resolve once so the delegation audit event and the run/memory events
+    # it spawns share one session_id (BUG-03: previously the audit event
+    # carried "" while run_agent minted a fresh uuid).
+    session_id = req.session_id or str(uuid.uuid4())
     audit_log(
         service="darkai-agents",
         event="a2a_delegate",
         prompt=req.task,
         extra={"from": req.from_agent, "to": req.to_agent},
-        session_id=req.session_id,
+        session_id=session_id,
         log_path=settings.audit_log_path,
     )
-    run = run_agent(AgentRunRequest(agent_id=req.to_agent, message=req.task, session_id=req.session_id))
+    run = run_agent(AgentRunRequest(agent_id=req.to_agent, message=req.task, session_id=session_id))
     return {"delegation": {"from": req.from_agent, "to": target["name"]}, "result": run}
 
 

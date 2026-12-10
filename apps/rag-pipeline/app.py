@@ -236,7 +236,7 @@ def export_all() -> dict:
         data["embeddings"] = [
             e.tolist() if hasattr(e, "tolist") else list(e) for e in embeddings
         ]
-    audit_log(service="darkai-rag", event="export_all", prompt="", response=f"count={len(data.get('ids', []))}")
+    audit_log(service="darkai-rag", event="export_all", prompt="", response=f"count={len(data.get('ids', []))}", log_path=settings.audit_log_path)
     return data
 
 

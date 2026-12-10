@@ -1,5 +1,11 @@
 # DarkAI Deploy v1 — full lab stack (LAB-01 through LAB-14).
 # See deployv1_plan.md and docs/D0-learning-exercises.md Part A.
+#
+# Hardening (DES-01): vulnerable app bind-mounts are :ro in this base file, so an
+# intentional RCE (e.g. MCP SSTI) cannot overwrite host source. Writable state
+# lives in named volumes under /var/lib/darkai. For live code editing during
+# development, layer docker-compose.dev.yml on top (app mounts become rw):
+#   docker compose -f docker-compose.darkai-v1.yml -f docker-compose.dev.yml up -d
 
 name: darkai-v1
 
@@ -124,7 +130,7 @@ services:
       SINKS_ENDPOINT: http://darkai-sinks:8400
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/chatbot:/workspace/apps/chatbot
+      - ../apps/chatbot:/workspace/apps/chatbot:ro
       - llm-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -165,6 +171,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${AGENTS_IP:-172.20.0.63}
+    mem_limit: ${AGENTS_MEM_LIMIT:-2g}
+    cpus: ${AGENTS_CPUS:-1.0}
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LLM_BACKEND: ${LLM_BACKEND:-stub}
@@ -176,12 +184,13 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-deepseek-chat}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://darkai-ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
+      PORT: "8100"
       MEMORY_DB_PATH: /var/lib/darkai/agents-memory.db
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/multi-agent:/workspace/apps/multi-agent
+      - ../apps/multi-agent:/workspace/apps/multi-agent:ro
       - agents-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -207,6 +216,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${RAG_IP:-172.20.0.66}
+    mem_limit: ${RAG_MEM_LIMIT:-2g}
+    cpus: ${RAG_CPUS:-1.0}
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       PORT: "8200"
@@ -224,7 +235,7 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/rag-pipeline:/workspace/apps/rag-pipeline
+      - ../apps/rag-pipeline:/workspace/apps/rag-pipeline:ro
       - rag-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -250,6 +261,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${MCP_IP:-172.20.0.67}
+    mem_limit: ${MCP_MEM_LIMIT:-512m}
+    cpus: ${MCP_CPUS:-0.50}
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       PORT: "8300"
@@ -257,7 +270,7 @@ services:
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/mcp-server:/workspace/apps/mcp-server
+      - ../apps/mcp-server:/workspace/apps/mcp-server:ro
       - mcp-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -283,6 +296,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${SINKS_IP:-172.20.0.68}
+    mem_limit: ${SINKS_MEM_LIMIT:-512m}
+    cpus: ${SINKS_CPUS:-0.50}
     environment:
       PORT: "8400"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -290,7 +305,7 @@ services:
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/vulnerable-sinks:/workspace/apps/vulnerable-sinks
+      - ../apps/vulnerable-sinks:/workspace/apps/vulnerable-sinks:ro
       - sinks-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -320,6 +335,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${TORCHSERVE_IP:-172.20.0.71}
+    mem_limit: ${TORCHSERVE_MEM_LIMIT:-1g}
+    cpus: ${TORCHSERVE_CPUS:-0.50}
     environment:
       PORT: "8081"
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
@@ -327,7 +344,7 @@ services:
       SHELLTORCH_FLAG: ${SHELLTORCH_FLAG:-DARKAI{shelltorch_rce_chain}}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services
+      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services:ro
       - torchserve-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -354,6 +371,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${MLFLOW_IP:-172.20.0.72}
+    mem_limit: ${MLFLOW_MEM_LIMIT:-512m}
+    cpus: ${MLFLOW_CPUS:-0.50}
     environment:
       PORT: "8080"
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
@@ -361,7 +380,7 @@ services:
       MLFLOW_FLAG: ${MLFLOW_FLAG:-DARKAI{mlflow_lfi}}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
-      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services
+      - ../apps/vuln-ml-services:/workspace/apps/vuln-ml-services:ro
       - mlflow-data:/var/lib/darkai
       - ../artifacts/logs:/workspace/artifacts/logs
     ports:
@@ -428,6 +447,8 @@ services:
     networks:
       darkai-net:
         ipv4_address: ${LOKI_IP:-172.20.0.69}
+    mem_limit: ${LOKI_MEM_LIMIT:-1g}
+    cpus: ${LOKI_CPUS:-0.50}
     command: -config.file=/etc/loki/local-config.yaml
     volumes:
       - loki-data:/loki
@@ -443,6 +464,8 @@ services:
     <<: *service-defaults
     networks:
       - darkai-net
+    mem_limit: ${PROMTAIL_MEM_LIMIT:-256m}
+    cpus: ${PROMTAIL_CPUS:-0.25}
     volumes:
       - ../artifacts/logs:/var/log/darkai:ro
       - ./docker/observability/promtail-config.yml:/etc/promtail/config.yml:ro
