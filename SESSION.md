@@ -42,6 +42,10 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-12-11 — Tracker re-audit: PROJECT_TRACKER status updated + DOC-07 remainders fixed
+- Re-verified all 60 tracker items (BUG/DES/CODE/DOC/PEND/NEWDES/FEAT) against current code: **31 Resolved, 11 Partial, 18 Open** — no High/Critical functional defects remain. Internal tracker (`docs/internal/`, gitignored) updated in place with §0 approach/status summary; remaining opens are maintainability/docs/test-coverage/future features (DES-02/08, CODE-01/02/03/05/06/08, DOC-01/03/04/05/09, NEWDES-04/05, FEAT-01/02/04 + partials).
+- Fixed last DOC-07 inaccuracies in `D0-learning-exercises.md`: pip `--break-system-packages` (×2), Chroma `darkai-llm`→`darkai-rag`, exfil `?data=leak`→`?leak=secret_token` (matches Observe), EX-P8-015 rule comment (`cadre-darkai-015`→018/019), and 11 fictional chapter-filename Read lines → public-reference pointers.
+
 ### 2026-12-11 — G6 standards refresh D-IMP-027…032 (user-approved, uncommitted)
 - **Curriculum-map §5 added:** OWASP LLM 2026 dual-label table (10 rows; scanner still tags 2025 — noted), ASI01–10 coverage audit (all covered after gap builds), ATLAS 2026.11 additions table (covered/partial/3 filed gaps: credentials-from-config, self-replication, reputation inflation/delay-execution), MCP×supply-chain cross-check, Excessive Agency audit (Praxis-side mitigations exercised; runtime enforcement honestly absent). Also fixed stale map rows (scan-env purpose, plugins shipped).
 - **4 gap exercises built + surfaces verified live:** EX-P2-039 Hidden Context (system/tool-schema/policy — all three classes extracted live; real model produced a hallucinated prompt, Path-A stub leaks exact canary), EX-P3-019 cascade loop (6/6 hops unbounded), EX-P3-020 trust spoofing, EX-P7-017 rug pull (seeded Gitea repo workflow). Counts: 233 EX-P + 16 EX-F = **249** (checkboxes added 1:1, all unticked).
