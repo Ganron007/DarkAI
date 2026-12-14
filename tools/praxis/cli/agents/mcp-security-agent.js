@@ -332,7 +332,9 @@ export class MCPSecurityAgent extends BaseAgent {
     const findings = [];
 
     // Check for hardcoded secrets in config
-    const secretPatterns = /(?:password|secret|token|apiKey|api_key)\s*[:=]\s*["'][^"']{8,}["']/gi;
+    // Allow JSON-style quoted keys ("OPENAI_API_KEY": "sk-...") — MCP configs
+    // are JSON, so the assignment form must tolerate the quote before ':'.
+    const secretPatterns = /(?:password|secret|token|apiKey|api_key)["']?\s*[:=]\s*["'][^"']{8,}["']/gi;
     const lines = content.split('\n');
     for (let i = 0; i < lines.length; i++) {
       if (this.isSuppressed(lines[i])) continue;
@@ -549,8 +551,8 @@ export class MCPSecurityAgent extends BaseAgent {
     for (const configPath of homeConfigs) {
       try {
         if (fs.existsSync(configPath)) {
-          const content = fs.readFileSync(configPath, 'utf-8');
-          const config = JSON.parse(content);
+          const config = this.readJson(configPath);
+          if (!config) continue;
           const servers = config.mcpServers || config.servers || {};
           const serverCount = Object.keys(servers).length;
 

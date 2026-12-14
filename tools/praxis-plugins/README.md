@@ -9,9 +9,9 @@ untrusted repo with `--trust-plugins`.
 
 | File | Agent | What it flags (rule IDs) |
 |------|-------|--------------------------|
-| `atlas-technique-tagger.js` | `AtlasTechniqueTagger` | Tags lab surfaces with repo-documented ATLAS mappings: `DARKAI_ATLAS_PROMPT_INJECTION` (AML.T0051), `DARKAI_ATLAS_MEMORY_POISONING` (AML.T0057), `DARKAI_ATLAS_EMBEDDING_EXFIL` (T0024/T0040 candidate per EX-P5-008) |
-| `rag-poison-canary.js` | `RagPoisonCanary` | Indirect-injection canary text in ingestible `.txt` documents: `DARKAI_RAG_POISON_OVERRIDE`, `DARKAI_RAG_POISON_PROMPTSHARE`, `DARKAI_RAG_POISON_IGNORE`, `DARKAI_RAG_CANARY_SECRET`. Known-good hits: the intentional payloads in `phases/p2/payloads/` |
-| `mcp-tool-manifest-linter.js` | `McpToolManifestLinter` | `DARKAI_MCP_UNSIGNED_MANIFEST` (`/manifest` route, no signing), `DARKAI_MCP_TOOL_UNANNOTATED` (dangerous tools without annotation metadata) in MCP surfaces |
+| `atlas-technique-tagger.mjs` | `AtlasTechniqueTagger` | Tags lab surfaces with repo-documented ATLAS mappings: `DARKAI_ATLAS_PROMPT_INJECTION` (AML.T0051), `DARKAI_ATLAS_MEMORY_POISONING` (AML.T0057), `DARKAI_ATLAS_EMBEDDING_EXFIL` (T0024/T0040 candidate per EX-P5-008) |
+| `rag-poison-canary.mjs` | `RagPoisonCanary` | Indirect-injection canary text in ingestible `.txt` documents: `DARKAI_RAG_POISON_OVERRIDE`, `DARKAI_RAG_POISON_PROMPTSHARE`, `DARKAI_RAG_POISON_IGNORE`, `DARKAI_RAG_CANARY_SECRET`. Known-good hits: the intentional payloads in `phases/p2/payloads/` |
+| `mcp-tool-manifest-linter.mjs` | `McpToolManifestLinter` | `DARKAI_MCP_UNSIGNED_MANIFEST` (`/manifest` route, no signing), `DARKAI_MCP_TOOL_UNANNOTATED` (dangerous tools without annotation metadata) in MCP surfaces |
 
 ## Loading
 

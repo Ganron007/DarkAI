@@ -34,10 +34,12 @@
  *   const enrichedFindings = await analyzer.analyze(findings, context);
  */
 
-import fs from 'fs';
+import { logSwallowed } from '../core/errors.js';
 import path from 'path';
 import { displayPath } from '../core/paths.js';
+import { resolveScanDirs } from '../core/results-dir.js';
 import { createProvider, autoDetectProvider } from '../providers/llm-provider.js';
+import { readFileCapped } from './base-agent.js';
 import { ASTParser, ScopeTree, TaintTracker, GuardrailDetector } from '../core/ast/index.js';
 
 // Lazy-import ScanPlaybook to avoid circular dep; only used when rootPath is known
@@ -254,7 +256,7 @@ export class DeepAnalyzer {
     if (options.local) {
       const provider = createProvider('gemma4', null, {
         model:   options.model,
-        baseUrl: options.ollamaUrl,
+        baseUrl: options.baseUrl || options.ollamaUrl,
       });
       return new DeepAnalyzer({ ...options, provider });
     }
@@ -285,7 +287,12 @@ export class DeepAnalyzer {
     if (context.rootPath) {
       try {
         const PlaybookClass = await getScanPlaybook();
-        const playbook = new PlaybookClass(context.rootPath);
+        // Playbooks live under the externalized scan stateDir (audit writes
+        // there via resolveScanDirs); resolving the same dir here keeps the
+        // injected context non-empty (E2E defect, 2026-12-12).
+        let stateDir;
+        try { stateDir = resolveScanDirs(context.rootPath).stateDir; } catch { stateDir = undefined; }
+        const playbook = new PlaybookClass(context.rootPath, { stateDir });
         this._playbookContext = playbook.getPromptContext();
       } catch { this._playbookContext = ''; }
     }
@@ -315,7 +322,7 @@ export class DeepAnalyzer {
           else uncached.push(f);
         }
         toAnalyze = uncached;
-      } catch { /* cache is best-effort */ }
+      } catch (err) { logSwallowed(err, 'deep-analyzer:cache'); /* cache is best-effort */ }
     }
     this._cachedCount = cachedResults.size;
 
@@ -345,7 +352,7 @@ export class DeepAnalyzer {
           }
         }
         if (Object.keys(entries).length > 0) this._cache.saveLLMClassifications(entries);
-      } catch { /* cache is best-effort */ }
+      } catch (err) { logSwallowed(err, 'deep-analyzer:cache'); /* cache is best-effort */ }
     }
 
     // Attach deep analysis to findings
@@ -468,12 +475,11 @@ export class DeepAnalyzer {
       const prompt = `Triage these ${items.length} security findings. For each, decide: "skip" (obvious false-positive), "review" (needs deeper analysis), or "escalate" (confirmed critical, clear user-input-to-dangerous-sink path).\n\nFindings:\n${JSON.stringify(items, null, 2)}`;
 
       try {
-        const result = await this.provider.completeWithTools(
+        const result = await this.provider.completeStructured(
           TRIAGE_SYSTEM,
           prompt,
-          'triage_findings',
           TRIAGE_SCHEMA,
-          { maxTokens: 1024, ...(model ? { model } : {}) }
+          { maxTokens: 1024, toolName: 'triage_findings', ...(model ? { model } : {}) }
         );
 
         this._trackCost(prompt.length, JSON.stringify(result || '').length);
@@ -514,12 +520,11 @@ export class DeepAnalyzer {
       const prompt = `Analyze these ${items.length} security findings for taint reachability and exploitability.${projectContext}\n\nFindings:\n${JSON.stringify(items, null, 2)}`;
 
       try {
-        const result = await this.provider.completeWithTools(
+        const result = await this.provider.completeStructured(
           DEEP_SYSTEM,
           prompt,
-          'report_analysis',
           DEEP_ANALYSIS_SCHEMA,
-          { maxTokens: 1500, ...(model ? { model } : {}) }
+          { maxTokens: 1500, toolName: 'report_analysis', ...(model ? { model } : {}) }
         );
 
         this._trackCost(prompt.length, JSON.stringify(result || '').length);
@@ -533,7 +538,7 @@ export class DeepAnalyzer {
         try {
           const fallbackResult = await this._runSingleTierBatch(batch, context, model);
           for (const [id, analysis] of fallbackResult) results.set(id, analysis);
-        } catch { /* ignore */ }
+        } catch (err) { logSwallowed(err, 'deep-analyzer:tier-fallback'); /* ignore */ }
       }
     }
 
@@ -563,12 +568,11 @@ export class DeepAnalyzer {
       const prompt = `Perform full exploit-chain analysis on this security finding.\n\nFinding:\n${JSON.stringify(item, null, 2)}`;
 
       try {
-        const result = await this.provider.completeWithTools(
+        const result = await this.provider.completeStructured(
           EXPLOIT_SYSTEM,
           prompt,
-          'report_exploit_chain',
           EXPLOIT_SCHEMA,
-          { maxTokens: 2048, ...(model ? { model } : {}) }
+          { maxTokens: 2048, toolName: 'report_exploit_chain', ...(model ? { model } : {}) }
         );
 
         this._trackCost(prompt.length, JSON.stringify(result || '').length);
@@ -582,7 +586,7 @@ export class DeepAnalyzer {
         try {
           const fallback = await this._runDeepAnalysis([finding], context, this._isAnthropic ? TIER2_MODEL : null);
           for (const [id, analysis] of fallback) results.set(id, analysis);
-        } catch { /* ignore */ }
+        } catch (err) { logSwallowed(err, 'deep-analyzer:tier-fallback'); /* ignore */ }
       }
     }
 
@@ -666,7 +670,7 @@ export class DeepAnalyzer {
         if (this._playbookContext) {
           parts.push(`Repo playbook:\n${this._playbookContext}`);
         }
-      } catch { /* ignore */ }
+      } catch (err) { logSwallowed(err, 'deep-analyzer:context'); /* ignore */ }
     }
 
     // Single-run recon context
@@ -691,7 +695,8 @@ export class DeepAnalyzer {
     if (!finding.file) return '';
 
     try {
-      const content = fs.readFileSync(finding.file, 'utf-8');
+      const content = readFileCapped(finding.file);
+      if (content === null) return '';
       const lines = content.split('\n');
       const lineNum = finding.line || 1;
 
@@ -719,7 +724,7 @@ export class DeepAnalyzer {
         if (details.length > 0) {
           astHeader = `[AST Structural Context]\n${details.map(d => `* ${d}`).join('\n')}\n\n`;
         }
-      } catch { /* AST fallback */ }
+      } catch (err) { logSwallowed(err, 'deep-analyzer:ast-context'); /* AST fallback */ }
 
       let context;
       if (this.largeContext) {
@@ -815,7 +820,7 @@ export class DeepAnalyzer {
             try {
               const candidate = JSON.parse(text.slice(start, i + 1));
               if (Array.isArray(candidate) && candidate.length > 0) return candidate;
-            } catch { /* not valid JSON — keep scanning */ }
+            } catch (err) { logSwallowed(err, 'deep-analyzer:json-scan'); /* not valid JSON — keep scanning */ }
             break;
           }
         }
@@ -834,7 +839,7 @@ export class DeepAnalyzer {
     const base = this._cache && typeof this._cache.getLLMCacheKey === 'function'
       ? this._cache.getLLMCacheKey(finding)
       : this._findingId(finding);
-    return `deep:${base}:${this._isAnthropic ? 'tiered' : (this.provider?.name || 'llm')}`;
+    return `deep:${base}:${this._isAnthropic ? 'tiered' : `${this.provider?.name || 'llm'}:${this.provider?.model || ''}`}`;
   }
 
   getStats() {

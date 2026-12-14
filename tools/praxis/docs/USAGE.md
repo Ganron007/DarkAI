@@ -87,7 +87,7 @@ Running `praxis` with no args on a TTY drops into the interactive REPL.
 | `rules` | Inspect and export the detection rules (portable Semgrep-compatible bundle) |
 | `web` | Local web UI for running scans and managing scan projects |
 
-Plus top-level shortcuts: `praxis vibe`, `praxis score`, `praxis hooks`, and `praxis` alone (REPL on a TTY), plus [legacy flat aliases](#legacy-top-level-aliases) for compatibility. Live runtime LLM endpoint red-teaming/pentesting belongs in RedStrike (`praxis redteam` is deprecated).
+Plus top-level shortcuts: `praxis vibe`, `praxis score`, `praxis hooks`, and `praxis` alone (REPL on a TTY), plus [legacy flat aliases](#legacy-top-level-aliases) for compatibility. Live runtime LLM endpoint red-teaming/pentesting belongs in RedStrike (the deprecated `praxis redteam` endpoint prober was removed in v2.0.0).
 
 ---
 
@@ -115,7 +115,7 @@ no assurance for that part of the project.
 
 | Flag | Description |
 | --- | --- |
-| `--json` | Output results as JSON |
+| `--json` | Output clean JSON on stdout (redacted) |
 | `--sarif` | Output as SARIF 2.1.0 |
 | `--csv` | Output as CSV |
 | `--md` | Output as Markdown |
@@ -131,7 +131,6 @@ no assurance for that part of the project.
 | `--compare` | Detailed comparison with last scan |
 | `--timeout <ms>` | Per-agent timeout in ms (default 30000) |
 | `--no-deps` | Skip dependency audit |
-| `--json` | Output clean JSON on stdout (redacted) |
 | `--no-ai` | Skip AI classification |
 | `--no-cache` | Force full rescan |
 | `--baseline` | Only show findings not in the baseline |
@@ -182,7 +181,7 @@ Supports remote cloning flags (`-b/--branch`, `--depth`, `--git-token`, `--git-h
 
 ### `scan secrets [path]`
 
-Fast pattern-based secret scan only (no agents).
+Fast pattern-based scan: secrets + lightweight code rules (no full agent pool).
 
 | Flag | Description |
 | --- | --- |
@@ -218,9 +217,9 @@ Credential health check: `.env` coverage, source cross-ref, git history.
 | --- | --- |
 | `--json` | JSON output |
 
-### `scan ai [path]` (alias `scan redteam [path]`)
+### `scan ai [path]`
 
-`scan ai <directory>` runs the static 28-agent AI/LLM/ML & supporting code risk assessment pack (`scan redteam` remains a compatibility alias). Live runtime DAST/pentesting belongs in **RedStrike** (`praxis redteam <endpoint>` is deprecated). Consult `praxis scan ai --help` for full flags.
+`scan ai <directory>` runs the static 28-agent AI/LLM/ML & supporting code risk assessment pack. (Removed in v2.0.0: the `scan redteam` alias and the deprecated `praxis redteam` endpoint prober — live runtime DAST/pentesting belongs in **RedStrike**.) Consult `praxis scan ai --help` for full flags.
 
 | Flag | Description |
 | --- | --- |
@@ -232,7 +231,6 @@ Credential health check: `.env` coverage, source cross-ref, git history.
 | `--out-dir <dir>` | Directory for saved HTML/SBOM reports |
 | `--results-dir <dir>` | Override external results root |
 | `--no-deps` | Skip dependency audit |
-| `--json` | Output clean JSON on stdout (redacted) |
 | `--no-ai` | Skip AI classification |
 | `--ai-limit <n>` | Max findings sent to AI classification, severity-prioritized (default: 100) |
 | `--keep-ai-fp` | Keep findings marked FALSE_POSITIVE by AI in scored output |
@@ -242,8 +240,6 @@ Credential health check: `.env` coverage, source cross-ref, git history.
 | `--swarm` | Send selected source context and role instructions to a configured swarm provider; provider execution is separate from the 28 local scanners |
 | `--think`, `--local`, `--model`, `--provider`, `--base-url`, `--budget` | LLM controls |
 | `-v, --verbose` | Verbose output |
-
-*(Deprecated: `praxis redteam <endpoint>` runs 4 legacy endpoint probes; use RedStrike for active runtime red-teaming.)*
 
 ### `scan standard [name] [path]`
 
@@ -275,7 +271,6 @@ CI/CD pipeline mode: scan, score, exit 1 on failure.
 | `--json` | JSON output |
 | `--deep` | Enable LLM deep analysis (requires an API key) |
 | `--no-deps` | Skip dependency audit |
-| `--json` | Output clean JSON on stdout (redacted) |
 | `--baseline` | Only check new findings |
 | `--github-pr` | Post findings as a GitHub PR comment |
 | `--strict-intel` | Fail if threat-intel feed is stale |
@@ -293,7 +288,7 @@ Interactive LLM-guided: scan → plan → diff → ask → apply → **verificat
 
 The verification ladder (all 4 gates are executable oracles, never model judgment):
 
-0. **AST syntax pre-check** — ensures the patched file still parses cleanly (custom JS/TS AST / Python CST)
+0. **AST syntax pre-check** — ensures the patched file still parses cleanly (strict Acorn parse for JS/TS with no tokenizer fallback; AST check for Python)
 1. **Build/lint** — the project's own build or lint command must still pass (npm/cargo/go/make detected automatically)
 2. **Test suite** — the project's test command must still pass
 3. **Re-scan** — the original findings must be gone from the fixed file
@@ -306,6 +301,7 @@ On failure, the failing tier's evidence is fed into a retry plan; if the final a
 | `--severity <level>` | Minimum severity to fix (default `low`) |
 | `--provider <name>` | LLM provider |
 | `--model <model>` | Specific model name |
+| `--base-url <url>` | Custom base URL for the LLM provider (e.g. local Ollama endpoint) |
 | `--think` | Enable extended thinking |
 | `--allow-dirty` | Allow running with uncommitted changes |
 | `--branch [name]` | Create a branch and commit one fix per file |
@@ -363,6 +359,7 @@ Generate a `.env.example` with placeholder values from found secrets.
 | Flag | Description |
 | --- | --- |
 | `--dry-run` | Preview without writing |
+| `--force` | Overwrite existing `.env.example` |
 
 ---
 
@@ -442,7 +439,7 @@ Both run as post-processors on every full scan — no flags needed.
 
 ### `intel update`
 
-Refresh OSV, GHSA, KEV, EPSS, NVD, Gitleaks (+optional paid sources).
+Refresh OSV, GHSA, KEV, EPSS, NVD, Gitleaks, ThreatPack (+optional paid sources).
 
 | Flag | Description |
 | --- | --- |
@@ -680,11 +677,15 @@ produces an explanation rather than a silent failure.
 ## `praxis web` — local web UI
 
 A browser front-end for running scans and managing scan projects: register projects, run
-single or concurrent scans, watch live progress over SSE, and browse findings.
+single or concurrent scans, watch live progress over SSE, browse findings, and review the
+multi-repo **Portfolio** view — aggregated baselines per project plus a findings
+heatmap (projects × categories) with drill-down into per-source findings. Projects
+without a completed scan (or with a stale baseline) are shown honestly as such.
 
-**Read-only by design.** It orchestrates scans and shows results; it deliberately does
-**not** expose fix application. See [`docs/design/WEB-UI.md`](design/WEB-UI.md) for the
-full threat model.
+**Read-only by default.** It orchestrates scans and shows results. Fix application is
+available only behind the explicit `--enable-fix` opt-in (loopback-only, preview +
+single-use nonce approval — see [`docs/design/WEB-UI.md`](design/WEB-UI.md) §2.1 for the
+full threat model).
 
 ```bash
 praxis web                         # http://127.0.0.1:7317
@@ -697,6 +698,7 @@ praxis web --port 8080
 | `--host <host>` | `127.0.0.1` | Host to bind |
 | `--allow-remote` | off | Permit a non-loopback bind (requires `--token`) |
 | `--token <token>` | — | Bearer token required for every request when remotely bound (or set `PRAXIS_WEB_TOKEN`) |
+| `--enable-fix` | off | Enable loopback-only fix approval (preview + nonce-gated apply). **Refused on non-loopback binds.** |
 
 ### Security model
 
@@ -711,6 +713,12 @@ praxis web --port 8080
 - **Nothing is served from disk.** The frontend is generated in memory from the shared
   theme, so there is no static-file path to traverse.
 - **Bounded work.** Concurrency, queue depth and request body size are all capped.
+- **Fix approval (opt-in).** With `--enable-fix` (loopback binds only — startup is
+  refused otherwise), a finding's drawer offers *Preview fix…*: the server builds a
+  plan with the CLI planner, returns the diff with a single-use nonce (5-minute TTL,
+  bound to the previewed plan and the file's content hash), and applies only on a
+  matching nonce presentation. Applied fixes land in `.praxis/fixes.jsonl`, so
+  `praxis fix undo` reverses them. Without the flag the endpoints return 404.
 - Loopback-only is a safe default, **not** a boundary against an attacker already on the
   machine. There is no authentication, multi-user or tenancy support.
 
@@ -755,7 +763,6 @@ new work — the aliases are maintained for compatibility, not as the primary in
 | `praxis abom` | `praxis agents bom` |
 | `praxis mcp` | `praxis agents serve` |
 | `praxis scan-standard` | `praxis scan standard` |
-| `praxis red-team` | `praxis scan ai` (compat `scan redteam`) |
 | `praxis update-intel` | `praxis intel update` |
 | `praxis deps` | `praxis intel deps` |
 | `praxis advisories` | `praxis intel advisories` |
@@ -774,7 +781,7 @@ new work — the aliases are maintained for compatibility, not as the primary in
 | `praxis watch` | `praxis project watch` |
 | `praxis shell` | `praxis` (no args, on a TTY) |
 
-Note: `vibe`, `score`, `hooks`, `rules`, `web` and the no-argument REPL are top-level commands, not aliases (`redteam` is a deprecated compatibility shortcut).
+Note: `vibe`, `score`, `hooks`, `rules`, `web` and the no-argument REPL are top-level commands, not aliases.
 
 ---
 
@@ -841,12 +848,12 @@ produce them, so reports can distinguish tool gaps from absent evidence.
 
 ## Token/AST Scope & Dataflow Analysis
 
-Praxis incorporates a pure ESM, zero-native-dependency token and scope heuristic engine (`cli/core/ast/`):
+Praxis incorporates a pure-ESM scope and dataflow engine (`cli/core/ast/`): Acorn ESTree parsing for JS/TS (adapted into the custom AST shape below), a custom indentation-aware parser for Python, lexical scope resolution, and intra-file taint tracking. Files Acorn cannot parse fall back to the fault-tolerant custom tokenizer parser, so analysis never hard-fails on unparseable syntax.
 
-- **JS/TS Parsing**: Fault-tolerant custom lexer and recursive declaration/expression parser (`parser.js`) extracting functions, classes, variables, imports, try/catch blocks, and call expressions without external parser dependencies.
+- **JS/TS Parsing**: Acorn (with the TypeScript plugin) extracts functions, classes, variables, imports, try/catch blocks, and call expressions; the adapter in `parser.js` converts ESTree into the same node shapes the custom parser produced, so scope/taint analysis is parser-agnostic.
 - **Python Parsing**: Indentation-aware tokenizer and declaration scanner (`parser.js`) tracking functions, classes, assignments, and calls without requiring a Python runtime.
 - **Lexical Scope Resolution (`scope-tree.js`)**: Tracks variable declarations, parameter bindings, enclosing function contexts, and variable mutability across parsed function bodies.
-- **Intra-File Source-to-Sink Taint Tracking (`taint-tracker.js`)**: Matches untrusted user-input sources (`req.body`, `req.query`, `process.env`, `input()`, `request.args`), sanitizer calls, and static literals within enclosing function scopes to adjust finding confidence.
+- **Source-to-Sink Taint Tracking (`taint-tracker.js`)**: Intra-file matching of untrusted user-input sources (`req.body`, `req.query`, `process.env`, `input()`, `request.args`), sanitizer calls, and static literals within enclosing function scopes, plus cross-file and MCP tool-handler flows, to adjust finding confidence.
 - **AI Guardrail Detection (`guardrail-detector.js`)**: Identifies nearby input/output defense wrappers (NeMo Guardrails, Llama Guard, Outlines, Instructor, LangChain moderation chains, Zod/Pydantic schemas, DOMPurify/sanitize-html) within the finding's local window.
 - **Tier 0 Syntax Verification**: Integrates with the LLM remediation ladder (`praxis fix`) to reject syntactically unparseable edits before running heavier test suites.
 
@@ -1011,7 +1018,7 @@ The output formatter registry lives in `cli/core/output/`. Built-in formats:
 | --- | --- | --- |
 | `json` | `--json` | Registry formatter (`cli/core/output/json.js`) emits `schemaVersion: 3` + redacted findings; `scan full` JSON exposes `findings[]`, `standardsSummary`, `compliance`, `agenticSummary`, and `fingerprint` |
 | `sarif` | `--sarif` (`--sarif <file>` on `scan ci`) | SARIF 2.1.0 with **`security-severity`** (critical 9.5 / high 7.5 / medium 5.0 / low 2.5); `scan ci --sarif <file>` writes to `<file>`, other scan commands write SARIF to stdout |
-| `compliance` | `--format compliance` (or `scan standard --format compliance`) | Compliance summary table/JSON across mapped frameworks |
+| `compliance` | `--format compliance` (or `scan standard --format compliance`) | GRC compliance audit text report (scoped to OWASP LLM Top 10 + NIST AI 600-1; other frameworks via `scan standard` / Web UI Standards matrix) |
 | `html` | `--html [file]` | **Professional assessment report** — tabbed single-file report: Overview (KPIs, severity distribution, category breakdown, discovered attack surface, OWASP ASI agentic-risk coverage, score trend), **Agent Coverage**, Findings & AST Dataflow (per-finding rule IDs, severity filter, search, evidence + dataflow panels, LLM verdicts), Standards Matrix, Agent BOM (ABOM), Remediation Plan + **Remediation Ledger** |
 | `pdf` | `--pdf [file]` | Print-rendered PDF (requires Chrome/Chromium) |
 | `csv` | `--csv` | Tabular |
@@ -1086,7 +1093,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Ganron007/Praxis@v1.3.0
+      - uses: Ganron007/Praxis@v2.0.1
         with:
           path: '.'
           threshold: '80'
@@ -1099,8 +1106,8 @@ jobs:
           always-fail-on: 'critical'
 ```
 
-Use a release tag or commit for reproducibility; `v1` is a floating release-line
-tag. Inside this repository, `uses: ./` runs the checked-out source.
+Use a release tag or commit for reproducibility; `v2` is the floating 2.x release-line tag (`v1` remains pinned at 1.6.0).
+Inside this repository, `uses: ./` runs the checked-out source.
 
 Outputs: `score`, `grade`, `findings`, `secrets`, `vulns`, `cves`,
 `sarif-file`, and `report-url`. See [action.yml](../action.yml) for all inputs.
@@ -1115,12 +1122,19 @@ SARIF upload needs `security-events: write`; PR comments need
 restrict these integrations. Set `sarif: 'false'` or `comment: 'false'` when
 unavailable. The security gate operates independently of those integrations.
 
+With `inline-suggestions: 'true'` (default) on pull requests, the Action also
+posts a review whose inline `suggestion` blocks cover only high-confidence
+deterministic autofixes (the `fix quick --all` rule set) on lines present in the
+PR diff; everything else stays in the summary comment. Narrow the set with
+`inline-suggestion-rules` (comma-separated rule ids). Posting failures degrade
+to a workflow warning and never affect the gate.
+
 ### Plain CLI in CI
 
-After 1.3.0 is published to npm, install that exact version in your CI setup:
+After 2.0.1 is published to npm, install that exact version in your CI setup:
 
 ```bash
-npm install -g praxis-sec@1.3.0
+npm install -g praxis-sec@2.0.1
 praxis scan ci . --fail-on high --sarif results.sarif
 ```
 

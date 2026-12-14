@@ -4,7 +4,7 @@
  *
  * Why this exists. Measured on 2026-10-02; rule totals re-verified 2026-12-10:
  *
- *   423 pattern rules total — 298 in agent rule tables + 125 in patterns.js
+ *   405 pattern rules total - 298 in agent rule tables + 107 in patterns.js (DES-06: code checks are agent-owned; patterns.js owns secrets only)
  *   100% of them are plain {rule, title, regex, severity, cwe, owasp, …} records
  *   regex construct usage: lookbehind 4, negative lookahead 50,
  *                          named groups / backrefs / unicode properties: 0
@@ -122,12 +122,13 @@ export function yamlSingleQuoted(value) {
  * Normalizes a rule label into a stable Semgrep rule id.
  *
  * Semgrep ids are what people write in `# nosemgrep:` suppressions and what baselining
- * keys on, so they must be identifiers — not human labels. `patterns.js` carries
- * `name: "AWS Access Key ID"` with no id field at all, so the label is slugified and
- * the original is kept as the title.
+ * keys on, so they must be identifiers — not human labels. Canonical `rule`
+ * values may still be human labels (patterns.js keeps its historical label
+ * byte-identical so finding identities do not churn), so the label is slugified
+ * here and the original is kept as the title.
  */
 export function toRuleId(raw) {
-  const label = raw.rule || raw.id || raw.name || raw.patternName || null;
+  const label = raw.rule || null;
   if (!label) return null;
   const slug = String(label)
     .trim()
@@ -144,21 +145,14 @@ export function toRuleId(raw) {
 function normalizeRule(raw, origin) {
   if (!raw || typeof raw !== 'object') return null;
 
-  // Rule tables are not uniform: agent tables use `regex`, patterns.js uses `pattern`,
-  // and some entries carry a RegExp literal while others carry a plain string. Read
-  // either field and either representation, or a whole rule family is silently dropped.
-  const rawRegex = raw.regex ?? raw.pattern;
-  let source;
-  let flags = '';
-  if (rawRegex instanceof RegExp) {
-    source = rawRegex.source;
-    flags = rawRegex.flags || '';
-  } else if (typeof rawRegex === 'string') {
-    source = rawRegex;
-    flags = 'g';
-  } else {
-    return null;
-  }
+  // Canonical rule schema (CODE-06): every rule table uses
+  // { rule, title, regex: RegExp, severity, ... }. Non-canonical records
+  // (legacy `pattern` field, string regexes, non-rule string tables) are
+  // rejected here rather than silently coerced.
+  if (!raw.rule || !raw.title) return null;
+  if (!(raw.regex instanceof RegExp)) return null;
+  const source = raw.regex.source;
+  const flags = raw.regex.flags || '';
   const regex = { source, flags };
 
   const { pattern, notes } = toPortablePattern(regex.source, flags);
@@ -166,7 +160,7 @@ function normalizeRule(raw, origin) {
 
   return {
     id: toRuleId(raw),
-    title: raw.title || raw.name || raw.patternName || null,
+    title: raw.title,
     severity: String(raw.severity || 'medium').toLowerCase(),
     cwe: raw.cwe || null,
     owasp: raw.owasp || null,
@@ -201,11 +195,18 @@ const AGENT_MODULES = [
 ];
 
 const EXPORT_NAMES = [
-  'PATTERNS', 'SECRET_PATTERNS', 'BROAD_SCOPE_PATTERNS', 'DOCKERFILE_PATTERNS',
+  'PATTERNS', 'SECRET_PATTERNS', 'CONFIG_PATTERNS', 'BROAD_SCOPE_PATTERNS', 'DOCKERFILE_PATTERNS',
   'OVERSIGHT_PATTERNS', 'HERMES_FILE_PATTERNS', 'STATIC_PATTERNS', 'INJECTION_PATTERNS',
   'CLIENT_PATTERNS', 'SUSPICIOUS_NAME_PATTERNS', 'SANITIZATION_PATTERNS',
   'EVAL_HARNESS_RISK', 'MANAGED_COMPUTE',
 ];
+
+/** A table counts as rules only if some entry is a rule-shaped record. Bare
+ * RegExp/string helper arrays (gitleaks-style indicators, file globs, test-file
+ * matchers) are not portable rules and must not pollute the skipped report. */
+function looksLikeRuleTable(table) {
+  return table.some(e => e && typeof e === 'object' && !(e instanceof RegExp) && (e.regex instanceof RegExp || ('rule' in e && 'title' in e)));
+}
 
 /**
  * Collects every exportable rule. Best-effort: a module that fails to import is
@@ -223,10 +224,9 @@ export async function collectPortableRules() {
     const patterns = await import('../utils/patterns.js');
     for (const [name, table] of [
       ['SECRET_PATTERNS', patterns.SECRET_PATTERNS],
-      ['SECURITY_PATTERNS', patterns.SECURITY_PATTERNS],
       ['TEST_FILE_PATTERNS', patterns.TEST_FILE_PATTERNS],
     ]) {
-      if (!Array.isArray(table)) continue;
+      if (!Array.isArray(table) || !looksLikeRuleTable(table)) continue;
       for (const raw of table) {
         const r = normalizeRule(raw, `patterns.js:${name}`);
         if (r) rules.push(r);
@@ -249,7 +249,7 @@ export async function collectPortableRules() {
     }
     for (const name of EXPORT_NAMES) {
       const table = ns[name];
-      if (!Array.isArray(table)) continue;
+      if (!Array.isArray(table) || !looksLikeRuleTable(table)) continue;
       for (const raw of table) {
         const r = normalizeRule(raw, `${mod}:${name}`);
         if (r) rules.push(r);

@@ -7,10 +7,10 @@
  * and renders everything through Praxis's HTML reporter.
  *
  * USAGE:
- *   praxis team-report                     Read from stdin (pipe Hermes output)
- *   praxis team-report output.txt          Read from file
- *   praxis team-report output.txt --html   Save as HTML
- *   praxis team-report output.txt --json   JSON output
+ *   praxis report team                     Read from stdin (pipe Hermes output)
+ *   praxis report team output.txt          Read from file
+ *   praxis report team output.txt --html   Save as HTML
+ *   praxis report team output.txt --json   JSON output
  */
 
 import fs from 'fs';
@@ -190,7 +190,7 @@ function generateHTML(target, findings, agentSections, synthesis, bullets) {
     severity: b.severity,
     title: b.title,
     location: b.location,
-    remediation: '',
+    fix: '',
   }));
 
   const sevCounts = countBySeverity(allFindings);
@@ -334,7 +334,7 @@ export async function teamReportCommand(inputFile, options = {}) {
     severity: b.severity,
     title: b.title,
     location: b.location,
-    remediation: '',
+    fix: '',
   }));
 
   if (options.json) {

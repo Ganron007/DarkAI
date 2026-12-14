@@ -20,7 +20,7 @@ const AI_LLM_SOURCE_RE = /\b(?:completion\.choices|choices\[0\]\.message\.conten
 const AI_RAG_SOURCE_RE = /\b(?:page_content|pageContent|retrieved_docs|retrievedDocs|retrieved_chunks|similarity_search|similaritySearch|get_relevant_documents)\b/;
 const AI_TOOL_SOURCE_RE = /\b(?:tool_result|toolResult|tool_output|toolOutput|function_result|mcp_result|call_tool)\b/;
 
-const SANITIZER_CALL_RE = /\b(?:html\.escape|markupsafe\.escape|cgi\.escape|escape_html|DOMPurify\.sanitize|validator\.escape|shlex\.quote|urllib\.parse\.quote(?:_plus)?|encodeURIComponent|ldap\.filter\.escape_filter_chars|os\.path\.basename|parseInt|parseFloat|Number|int|float|defusedxml)\s*\(/;
+const SANITIZER_CALL_RE = /\b(?:html\.escape|markupsafe\.escape|cgi\.escape|escape_html|escape_for_html|DOMPurify\.sanitize|validator\.escape|shlex\.quote|urllib\.parse\.quote(?:_plus)?|encodeURIComponent|ldap\.filter\.escape_filter_chars|os\.path\.basename|parseInt|parseFloat|Number|int|float|defusedxml)\s*\(/;
 
 const RANDOM_CALL_RE = /\b(?:random\.(?:random|randint|randrange|choice|choices|uniform|getrandbits)|Math\.random)\s*\(/;
 const SECURITY_RANDOM_NAME_RE = /(?:token|secret|session|cookie|csrf|nonce|auth|password|passwd|pwd|reset|key|salt|otp|pin|ticket|hash|rand|map\b|remember)/i;
@@ -49,7 +49,8 @@ function getIndent(rawLine) {
 function evalConstExpr(expr, constMap) {
   if (!expr) return { known: false };
   let s = expr.trim();
-  if (/^['"][^'"]*['"]$/.test(s)) return { known: true, val: s.slice(1, -1) };
+  const litM = s.match(/^(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")$/);
+  if (litM) return { known: true, val: (litM[1] ?? litM[2]).replace(/\\(.)/g, '$1') };
   if (/^-?\d+(?:\.\d+)?$/.test(s)) return { known: true, val: Number(s) };
   if (s === 'True' || s === 'true') return { known: true, val: true };
   if (s === 'False' || s === 'false') return { known: true, val: false };
@@ -155,6 +156,31 @@ function mergeStates(a, b) {
   });
 }
 
+/**
+ * Identifiers referenced by an expression's *code* parts, classified by role:
+ * string literal contents are stripped, f-string/template interpolations
+ * are kept. `value` reads contribute taint/provenance; `receiver` reads
+ * (member-access roots like `param` in `param.encode()`) contribute only
+ * when tracked in env (module roots like `base64` do not); `call` targets
+ * never contribute value state. `f"echo {bar}"` → [bar]; 
+ * `base64.b64decode(tmp).decode()` → [tmp(value)].
+ */
+function exprValueIdentifiers(s) {
+  const code = String(s)
+    .replace(/`(?:\\.|[^`\\]|\$\{[^}]*\})*`/g, m => [...m.matchAll(/\$\{([^}]*)\}/g)].map(x => x[1]).join(' '))
+    .replace(/f"(?:\\.|[^"\\]|\{[^}]*\})*"/g, m => [...m.matchAll(/\{([^}]*)\}/g)].map(x => x[1]).join(' '))
+    .replace(/f'(?:\\.|[^'\\]|\{[^}]*\})*'/g, m => [...m.matchAll(/\{([^}]*)\}/g)].map(x => x[1]).join(' '))
+    .replace(/'(?:\\.|[^'\\])*'/g, "''")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+  const out = [];
+  for (const m of code.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g)) {
+    const rest = code.slice(m.index + m[1].length);
+    if (/^\s*\(/.test(rest)) continue; // call target — value comes from its args
+    out.push({ id: m[1], receiver: /^\s*\./.test(rest) });
+  }
+  return out;
+}
+
 function splitCallArgs(argStr) {
   const args = [];
   let depth = 0;
@@ -253,8 +279,22 @@ const SINK_SPECS = [
     owasp: 'A05:2025',
     severity: 'critical',
     re: /\b(?:eval|exec|render_template_string|jinja2\.Template|Template|env\.from_string)\s*\(([^;\n]+)\)/,
-    checkArg(rawArgs, line, evalExpr) {
+    // Plain-string-literal validation guard (QUAL-01): sink var must be a
+    // quoted literal (startswith/endswith quote checks with early return in
+    // the surrounding code) — eval then only ever sees a quoted string, not
+    // attacker-controlled code.
+    guardSafe(rawArgs, codeAround) {
+      const args = splitCallArgs(rawArgs);
+      const varM = String(args[0] || '').trim().match(/^([A-Za-z_]\w*)/);
+      if (!varM || !codeAround) return false;
+      const esc = varM[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hasStart = new RegExp(`\\b${esc}\\.startswith\\(\\s*['"]`).test(codeAround);
+      const hasEnd = new RegExp(`\\b${esc}\\.endswith\\(\\s*['"]`).test(codeAround);
+      return hasStart && hasEnd && /\breturn\b/.test(codeAround);
+    },
+    checkArg(rawArgs, line, evalExpr, codeAround) {
       if (/\b(?:os|re|pattern)\./.test(line)) return null;
+      if (this.guardSafe(rawArgs, codeAround)) return null;
       const args = splitCallArgs(rawArgs);
       const st = evalExpr(args[0] || '');
       return st.tainted ? st : null;
@@ -401,7 +441,7 @@ export class DataflowAnalyzer {
     // the summary; conflicting definitions get an { ambiguous: true }
     // marker so callers treat them as unknown instead of last-wins.
     const fnSummary = new Map();
-    const bareTracker = new Map(); // fnName -> { json, summary, conflict }
+    const records = []; // { stem, fnName, bodyText, retExpr, summary } for the fixpoint below
 
     for (const file of files) {
       const ext = path.extname(file).toLowerCase();
@@ -415,18 +455,26 @@ export class DataflowAnalyzer {
         const line = lines[i];
         const pyFn = line.match(/^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:/);
         const jsFn = line.match(/^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/);
-        const m = pyFn || jsFn;
+        const arrowFn = line.match(/^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\(([^)]*)\)|([A-Za-z_$][\w$]*))\s*=>/);
+        const m = pyFn || jsFn || arrowFn;
         if (!m) continue;
 
         const fnName = m[1];
-        const params = m[2].split(',').map(p => p.trim().split(/[:=]/)[0].trim()).filter(p => p && p !== 'self' && p !== 'cls');
+        const paramsRaw = arrowFn && !pyFn && !jsFn ? (arrowFn[2] ?? arrowFn[3] ?? '') : m[2];
+        const params = paramsRaw.split(',').map(p => p.trim().split(/[:=]/)[0].trim()).filter(p => p && p !== 'self' && p !== 'cls');
         const indent = getIndent(line);
         const bodyLines = [];
+        // Single-line bodies (`function f() { return x; }`) — capture the
+        // same-line remainder or one-liner summaries come out empty.
+        if (!pyFn && line.includes('{')) {
+          const rest = line.slice(line.indexOf('{') + 1).replace(/\}\s*;?\s*$/, '');
+          if (rest.trim()) bodyLines.push(rest);
+        }
         for (let j = i + 1; j < Math.min(lines.length, i + 120); j++) {
           const b = lines[j];
           if (pyFn) {
             if (b.trim() && !b.trim().startsWith('#') && getIndent(b) <= indent) break;
-          } else if (b.trim() === '}') {
+          } else if (b.trim() === '}' || b.trim() === '};') {
             break;
           }
           bodyLines.push(b);
@@ -447,13 +495,53 @@ export class DataflowAnalyzer {
         const summary = { returnsSource, sanitizes, returnsConst, propagates };
         const stem = path.resolve(file).replace(/\.(?:py|m?js|cjs|jsx|tsx?)$/i, '').replace(/\\/g, '/');
         fnSummary.set(`${stem}:${fnName}`, summary);
-        const json = JSON.stringify(summary);
-        const prev = bareTracker.get(fnName);
-        if (!prev) bareTracker.set(fnName, { json, summary, conflict: false });
-        else if (prev.json !== json) prev.conflict = true;
+        records.push({ stem, fnName, bodyText, retExpr, summary });
       }
     }
 
+    // Transitive summary fixpoint (FEAT-02): a wrapper that merely calls a
+    // source-returning helper becomes source-returning itself (and likewise
+    // for sanitizers via its return expression), iterated to a fixed point.
+    // Resolution: same-module scoped summary first, else the unique bare
+    // summary when every defining module agrees.
+    const CALL_NAME_RE = /([A-Za-z_$][\w$]*)\s*\(/g;
+    const CONTROL_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'new', 'typeof', 'await', 'yield', 'else', 'do']);
+    const lookupSummary = (fromStem, callee) => {
+      const scoped = fnSummary.get(`${fromStem}:${callee}`);
+      if (scoped) return scoped;
+      let found = null;
+      let matches = 0;
+      for (const rec of records) {
+        if (rec.fnName !== callee) continue;
+        matches++;
+        found = rec.summary;
+      }
+      return matches === 1 ? found : null;
+    };
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+      for (const rec of records) {
+        const called = new Set([...rec.bodyText.matchAll(CALL_NAME_RE)].map(m => m[1]).filter(n => !CONTROL_KEYWORDS.has(n)));
+        const retCalls = new Set([...rec.retExpr.matchAll(CALL_NAME_RE)].map(m => m[1]));
+        for (const callee of called) {
+          const target = lookupSummary(rec.stem, callee);
+          if (!target) continue;
+          if (target.returnsSource && !rec.summary.returnsSource) { rec.summary.returnsSource = true; changed = true; }
+          if (target.sanitizes && retCalls.has(callee) && !rec.summary.sanitizes) { rec.summary.sanitizes = true; changed = true; }
+        }
+      }
+      if (!changed) break;
+    }
+
+    // Bare fnName keys from final summaries: present only when every
+    // defining module agrees; conflicts get the ambiguous marker.
+    const bareTracker = new Map(); // fnName -> { json, summary, conflict }
+    for (const rec of records) {
+      const json = JSON.stringify(rec.summary);
+      const prev = bareTracker.get(rec.fnName);
+      if (!prev) bareTracker.set(rec.fnName, { json, summary: rec.summary, conflict: false });
+      else if (prev.json !== json) prev.conflict = true;
+    }
     for (const [fnName, entry] of bareTracker) {
       fnSummary.set(fnName, entry.conflict ? { ambiguous: true } : entry.summary);
     }
@@ -603,10 +691,36 @@ export class DataflowAnalyzer {
       return bare && !bare.ambiguous ? bare : null;
     };
 
+    // ── MCP tool-handler discovery (FEAT-02) ──────────────────────────────
+    // Named handlers registered via the tool-registration APIs and inline
+    // arrow handlers are seeded as taint sources at their definition
+    // lines below; Python FastMCP @tool decorators seed the next def.
+    const toolHandlerNames = new Set();
+    const inlineToolParams = new Map(); // lineNo -> [param names]
+    {
+      const registerRe = /\b(?:server|app)\s*\.\s*tool\s*\(|\bregisterTool\s*\(/g; // praxis-ignore MCP_TOOL_SHELL_EXEC — detector regex
+      let m;
+      while ((m = registerRe.exec(code)) !== null) {
+        const rest = code.slice(m.index + m[0].length);
+        const inlineArrow = rest.match(/^\s*[^,()]*,\s*(?:async\s*)?\(?\s*([A-Za-z_$][\w$]*)\s*\)?\s*=>/);
+        if (inlineArrow) {
+          const lineNo = code.slice(0, m.index).split('\n').length;
+          inlineToolParams.set(lineNo, [inlineArrow[1]]);
+          continue;
+        }
+        const namedRef = rest.match(/^\s*[^,()]*,\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*[,)]/);
+        if (namedRef && namedRef[1] !== 'async') toolHandlerNames.add(namedRef[1]);
+      }
+    }
+    let pendingPyToolDecorator = false;
+
     let env = new Map();
     let constMap = new Map();
     let containers = new Map(); // name -> { keys: Map<string, State>, items: State[] }
     let skipDepth = null; // Python indentation depth of an unreachable constant branch
+    let skipKind = null; // 'dead-if' (else reachable) | 'dead-else' (else/elif unreachable)
+    const elseDeadStack = []; // indents of known-true ifs whose else branch is dead
+    const condStack = []; // indents of open Python conditional/loop headers (QUAL-01 join semantics)
     let matchTarget = null;
     let inWebHandler = /\b(?:flask|express|fastapi|app\.route|@app\.|@router\.)\b/i.test(code);
 
@@ -622,14 +736,13 @@ export class DataflowAnalyzer {
       // Explicit sanitizer call clears taint
       if (SANITIZER_CALL_RE.test(s)) return makeState({ tainted: false, sanitized: true });
 
-      // Direct source checks
-      if (HTTP_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'http' });
-      if (AI_LLM_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'llm' });
-      if (AI_RAG_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'rag' });
-      if (AI_TOOL_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'tool' });
-
       // Cross-module / helper function call `fn(arg)` or `obj.fn(arg)` —
-      // resolved through this file's imports when possible (CORE-11).
+      // resolved through this file's imports when possible (CORE-11). This
+      // must run BEFORE the textual source checks below: when the whole
+      // expression is one call, a sanitizing/constant summary nets the
+      // value safe even though the argument text mentions a source
+      // (`wrapClean(req.query.q)`), and a source-returning summary taints
+      // even when no source text appears. Unknown summaries fall through.
       const callM = s.match(/^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)\s*\((.*)\)$/);
       if (callM) {
         const summary = resolveCallSummary(s);
@@ -645,6 +758,20 @@ export class DataflowAnalyzer {
             return makeState();
           }
         }
+      }
+
+      // Direct source checks
+      if (HTTP_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'http' });
+      if (AI_LLM_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'llm' });
+      if (AI_RAG_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'rag' });
+      if (AI_TOOL_SOURCE_RE.test(s)) return makeState({ tainted: true, sourceKind: 'tool' });
+
+      // ConfigParser-style two-arg lookup `conf.get('section', 'key')`
+      const configGet = s.match(/^([A-Za-z_]\w*)\.get\s*\(\s*['"][^'"]*['"]\s*,\s*['"]([^'"]+)['"]\s*\)$/);
+      if (configGet && containers.has(configGet[1])) {
+        const cont = containers.get(configGet[1]);
+        if (cont.keys.has(configGet[2])) return cont.keys.get(configGet[2]);
+        return makeState();
       }
 
       // Container key lookup `d['k']` or `d.get('k')` or `lst[N]`
@@ -674,14 +801,31 @@ export class DataflowAnalyzer {
         }
       }
 
-      // Inspect referenced identifiers inside expression / f-string / concat / format
-      const ids = s.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || [];
+      // Inspect referenced identifiers inside expression / f-string / concat / format.
+      // Known-safe composition (QUAL-01): when every referenced identifier has
+      // positive safe provenance in env (constant or sanitized) and none is
+      // tainted, the expression is provably untainted — return sanitized
+      // instead of the unknown default so safe-line marking can suppress
+      // coarse regex rules on it. Merely-present-but-opaque env entries
+      // (e.g. a list variable whose items we did not track, or an object
+      // built by an untracked factory call) keep the unknown verdict.
+      const ids = exprValueIdentifiers(s);
       let agg = null;
-      for (const id of ids) {
+      let allPositivelySafe = ids.length > 0;
+      for (const { id, receiver } of ids) {
         const st = env.get(id);
-        if (st && st.tainted) agg = mergeStates(agg, st);
+        if (!st) {
+          // Untracked member roots are module namespaces (base64, helpers, …)
+          // and carry no value state; untracked plain values block safe.
+          if (!receiver) allPositivelySafe = false;
+          continue;
+        }
+        if (st.tainted) agg = mergeStates(agg, st);
+        if (!(st.hasConst || st.sanitized) || st.tainted) allPositivelySafe = false;
       }
-      return agg || makeState();
+      if (agg) return agg;
+      if (allPositivelySafe) return makeState({ sanitized: true });
+      return makeState();
     };
 
     const pushFinding = (spec, lineNo, matched, sourceKind) => {
@@ -774,20 +918,76 @@ export class DataflowAnalyzer {
         constMap = new Map();
         containers = new Map();
         skipDepth = null;
+        skipKind = null;
+        elseDeadStack.length = 0;
+        condStack.length = 0;
+      }
+
+      // Seed MCP tool-handler params as tool-source taint (FEAT-02): tool
+      // arguments are untrusted input by definition, so flows from handler
+      // params into sinks (eval/exec/shell/prompts) are traceable findings.
+      {
+        const fnDefM = trimmed.match(/^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/)
+          || trimmed.match(/^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*=>/)
+          || trimmed.match(/^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/);
+        const isPyDecoratorTarget = Boolean(pendingPyToolDecorator && fnDefM);
+        if (isPyDecoratorTarget) pendingPyToolDecorator = false;
+        if (fnDefM && (toolHandlerNames.has(fnDefM[1]) || isPyDecoratorTarget)) {
+          const params = fnDefM[2].split(',').map(p => p.trim().replace(/^\*+/, '').split(/[:=]/)[0].trim()).filter(p => p && p !== 'self' && p !== 'cls');
+          if (params[0]) env.set(params[0], makeState({ tainted: true, sourceKind: 'tool' }));
+        }
+        if (/^\s*@(?:\w+\.)*(?:mcp\.)?tool\b/.test(raw)) pendingPyToolDecorator = true;
+        const inlineParams = inlineToolParams.get(lineNo);
+        if (inlineParams) for (const p of inlineParams) env.set(p, makeState({ tainted: true, sourceKind: 'tool' }));
       }
 
       // Exit unreachable Python dead-constant branch when dedenting
       if (skipDepth !== null) {
         if (indent <= skipDepth && /^(?:elif\b|else\s*:)/.test(trimmed)) {
+          if (skipKind === 'dead-else') continue; // elif/else chain is also dead; keep skipping
           skipDepth = null; // enter reachable else branch
+          skipKind = null;
           continue;
         }
         if (indent <= skipDepth) {
           skipDepth = null;
+          skipKind = null;
         } else {
           continue;
         }
       }
+
+      // Enter the dead else/elif block of a known-true constant if
+      if (/^(?:elif\b|else\s*:)/.test(trimmed)) {
+        const deadIdx = elseDeadStack.lastIndexOf(indent);
+        if (deadIdx >= 0) {
+          elseDeadStack.splice(deadIdx, 1);
+          skipDepth = indent;
+          skipKind = 'dead-else';
+          continue;
+        }
+      }
+
+      // Conditional-block tracking (QUAL-01 soundness): assignments under a
+      // Python conditional/loop header may not execute, so they join (merge)
+      // into env instead of overwriting — a conditional `x = ""` must not
+      // clobber taint from an unconditional `x = request...` assignment.
+      while (condStack.length && indent <= condStack[condStack.length - 1]) condStack.pop();
+      if (ext === '.py' && /^(?:if|elif|else|for|while|with|try|except|match|case)\b[^;]*:\s*$/.test(trimmed)) {
+        condStack.push(indent);
+      }
+      const inConditional = ext === '.py' && condStack.length > 0 && indent > condStack[condStack.length - 1];
+      const setJoined = (name, st) => {
+        const prev = env.get(name);
+        if (!inConditional || !prev) {
+          env.set(name, st);
+          if (st.hasConst) constMap.set(name, st.constVal); else constMap.delete(name);
+          return;
+        }
+        if (prev.hasConst && st.hasConst && prev.constVal === st.constVal) { env.set(name, st); return; }
+        env.set(name, mergeStates(prev, st));
+        constMap.delete(name);
+      };
 
       // Simple dead constant branch tracking (`if (7 * 42) - num > 200:` and `match guess: case 'A':`)
       const pyIf = trimmed.match(/^if\s+(.+?)\s*:$/);
@@ -795,7 +995,11 @@ export class DataflowAnalyzer {
         const cond = evalConstExpr(pyIf[1], constMap);
         if (cond.known && cond.val === false) {
           skipDepth = indent;
+          skipKind = 'dead-if';
           continue;
+        }
+        if (cond.known && cond.val === true) {
+          elseDeadStack.push(indent);
         }
       }
       const pyMatch = trimmed.match(/^match\s+([A-Za-z_]\w*)\s*:$/);
@@ -838,12 +1042,26 @@ export class DataflowAnalyzer {
         }
       }
 
+      // ConfigParser-style store `conf.set('section', 'key', expr)` — tracked
+      // in the same container-key space as dict assignments so a later
+      // `conf.get('section', 'key')` resolves to the stored value's state.
+      const configSet = trimmed.match(/^([A-Za-z_]\w*)\.set\(\s*['"][^'"]*['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*(.+)\);?$/);
+      if (configSet) {
+        const [, cName, cKey, cValue] = configSet;
+        if (!containers.has(cName)) containers.set(cName, { keys: new Map(), items: [] });
+        const cPrev = containers.get(cName).keys.get(cKey);
+        const cState = evalExpr(cValue);
+        containers.get(cName).keys.set(cKey, inConditional && cPrev ? mergeStates(cPrev, cState) : cState);
+      }
+
       // Dict key assignment `d['k'] = expr`
       const dictAssign = trimmed.match(/^([A-Za-z_]\w*)\[\s*['"]([^'"]+)['"]\s*\]\s*=\s*(.+)$/);
       if (dictAssign) {
         const [, dName, kName, rhs] = dictAssign;
         if (!containers.has(dName)) containers.set(dName, { keys: new Map(), items: [] });
-        containers.get(dName).keys.set(kName, evalExpr(rhs));
+        const dPrev = containers.get(dName).keys.get(kName);
+        const dState = evalExpr(rhs);
+        containers.get(dName).keys.set(kName, inConditional && dPrev ? mergeStates(dPrev, dState) : dState);
       }
 
       // List append `lst.append(expr)` / `lst.push(expr)`
@@ -860,7 +1078,7 @@ export class DataflowAnalyzer {
         const items = containers.get(listPop[2]).items;
         const idx = listPop[3] ? Number(listPop[3]) : 0;
         const popped = items.splice(idx, 1)[0] || makeState();
-        env.set(listPop[1], popped);
+        setJoined(listPop[1], popped);
       }
 
       // Accumulative string append (`RESPONSE += expr` -> Flask route HTML XSS)
@@ -916,9 +1134,7 @@ export class DataflowAnalyzer {
             if (cont && cont.items[idx]) slotState = cont.items[idx];
           }
           if (!local) return;
-          env.set(local, slotState);
-          if (slotState.hasConst) constMap.set(local, slotState.constVal);
-          else constMap.delete(local);
+          setJoined(local, slotState);
         });
       }
 
@@ -926,9 +1142,7 @@ export class DataflowAnalyzer {
       else if (assignM && !trimmed.startsWith('if ') && !trimmed.startsWith('elif ') && !trimmed.startsWith('return ')) {
         const [, lhs, rhs] = assignM;
         const st = evalExpr(rhs);
-        env.set(lhs, st);
-        if (st.hasConst) constMap.set(lhs, st.constVal);
-        else constMap.delete(lhs);
+        setJoined(lhs, st);
 
         // Weak PRNG assigned to security/cookie/token variable (or in non-ML web handler)
         if (!isMlContext && RANDOM_CALL_RE.test(rhs) && (SECURITY_RANDOM_NAME_RE.test(lhs) || inWebHandler)) {
@@ -986,7 +1200,7 @@ export class DataflowAnalyzer {
           // Track provably constant/sanitized sink lines so coarse regex rules don't FP on them
           const firstArg = splitCallArgs(sm[1])[0] || '';
           const argState = evalExpr(firstArg);
-          if (argState.hasConst || argState.sanitized) {
+          if (argState.hasConst || argState.sanitized || spec.guardSafe?.(sm[1], codeAround)) {
             safeCallLines.add(lineNo);
           }
         }

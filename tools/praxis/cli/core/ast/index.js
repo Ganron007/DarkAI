@@ -3,7 +3,7 @@
  * =============================
  *
  * Unified export surface for:
- * - ASTParser (fast JavaScript/TypeScript & Python tokenizer and parser)
+ * - ASTParser (Acorn ESTree for JS/TS with custom-parser fallback; custom tokenizer for Python)
  * - ScopeTree (lexical scope tree & symbol resolution)
  * - TaintTracker (source-to-sink dataflow analysis)
  * - GuardrailDetector (AI runtime defense & guardrail detection)
@@ -25,8 +25,16 @@ export {
 
 export default {
   ASTParser,
+  Tokenizer,
+  TokenType,
+  NodeType,
   ScopeTree,
+  Scope,
+  ScopeType,
   TaintTracker,
+  UNTRUSTED_SOURCES,
+  SANITIZERS,
   GuardrailDetector,
+  GUARDRAIL_FRAMEWORKS,
   DataflowAnalyzer,
 };

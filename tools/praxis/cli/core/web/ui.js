@@ -1154,6 +1154,9 @@ tr:hover td {
         <span>📁 Projects</span>
         <span class="nav-counter" id="nav-count-projects">0</span>
       </button>
+      <button class="nav-tab-btn" id="btn-tab-portfolio" onclick="switchTab('portfolio')">
+        <span>🧭 Portfolio</span>
+      </button>
       <button class="nav-tab-btn" id="btn-tab-scans" onclick="switchTab('scans')">
         <span>🔍 Scans</span>
         <span class="nav-counter" id="nav-count-scans">0</span>
@@ -1174,7 +1177,7 @@ tr:hover td {
     <div class="header-status-box">
       <div class="status-pill">
         <span class="status-dot"></span>
-        <span>Loopback &middot; Read-Only</span>
+        <span id="mode-badge">Loopback &middot; Read-Only</span>
       </div>
       <button onclick="switchTab('projects')"><span>+ Register</span></button>
     </div>
@@ -1458,6 +1461,10 @@ tr:hover td {
 
       <div id="standards-summary-strip" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:1rem"></div>
 
+      <div id="standards-empty-state" class="empty-state-box" style="display:none">
+        <div class="empty-state-title">No Scan Selected</div>
+        <div class="empty-state-sub">Run a scan first — standards mapping is computed per scan, per source.</div>
+      </div>
       <div class="standards-grid" id="standards-sections">
 ${standardsShells}
       </div>
@@ -1480,6 +1487,21 @@ ${standardsShells}
     </div>
   </div>
 
+  <!-- TAB 7: PORTFOLIO (multi-repo aggregates + ABOM heatmap) -->
+  <div id="pane-portfolio" class="tab-pane">
+    <div class="praxis-card">
+      <div class="card-header-row">
+        <div>
+          <div class="card-title"><span>Multi-Repo Portfolio</span></div>
+          <div class="card-subtitle">Aggregated baselines across registered projects. Cell intensity = findings in that category; click a cell to drill into its findings.</div>
+        </div>
+      </div>
+      <div id="portfolio-summary"></div>
+      <div id="portfolio-heatmap" style="overflow-x:auto"></div>
+      <div id="portfolio-projects" style="margin-top:1rem"></div>
+    </div>
+  </div>
+
 </main>
 
 <!-- Toast Container -->
@@ -1487,7 +1509,7 @@ ${standardsShells}
 
 <!-- Footer -->
 <footer class="footer-bar">
-  <div><strong>Praxis</strong> &middot; Autonomous AI-Security Audit Framework &middot; Read-Only Local Server</div>
+  <div><strong>Praxis</strong> &middot; Autonomous AI-Security Audit Framework &middot; <span id="mode-footer-label">Read-Only Local Server</span></div>
   <div class="muted" style="margin-top:0.35rem">Remediations are reviewed and applied in terminal via <code>praxis fix</code></div>
 </footer>
 
@@ -1619,6 +1641,7 @@ function switchTab(tabId) {
 
   if (tabId === 'standards') renderStandardsMatrix();
   if (tabId === 'agents') renderAgentRoster();
+  if (tabId === 'portfolio') renderPortfolio();
 }
 
 // Quick path input helper
@@ -2167,6 +2190,7 @@ function renderFindingsList() {
             <div style="font-size:0.76rem;margin-top:0.4rem;color:var(--purple-400)">
               &bull; Remediation patches can be generated and applied interactively in CLI via <code>praxis fix</code>
             </div>
+            \${state.config?.enableFix ? '<div style="margin-top:0.55rem"><button type="button" class="ghost" data-action="fix-preview" data-file="' + esc(f.file || '') + '" data-line="' + esc(f.line || '') + '" data-rule="' + esc(f.rule || '') + '">Preview fix…</button></div>' : ''}
           </div>
 
           \${f.verifierNote ? \`
@@ -2242,11 +2266,18 @@ function downloadReportJson() {
 function renderStandardsMatrix() {
   const sectionsEl = document.getElementById('standards-sections');
   if (!sectionsEl) return;
+  const emptyEl = document.getElementById('standards-empty-state');
   const r = state.selectedReport;
   if (!r || !r.result) {
-    setHtml(sectionsEl, '<div class="empty-state-box"><div class="empty-state-title">No Scan Selected</div><div class="empty-state-sub">Run a scan first — standards mapping is computed per scan, per source.</div></div>');
+    // Toggle visibility only — replacing #standards-sections innerHTML would
+    // destroy the server-rendered shell cards irreversibly, leaving the
+    // matrix permanently empty after the first scan completes (final-QA defect).
+    if (emptyEl) emptyEl.style.display = '';
+    sectionsEl.style.display = 'none';
     return;
   }
+  if (emptyEl) emptyEl.style.display = 'none';
+  sectionsEl.style.display = '';
 
   const allFindings = r.result.findings || [];
   const job = r.job || {};
@@ -2389,6 +2420,11 @@ async function refreshAll() {
       if (note && cfg.defaultResultsRoot) {
         setHtml(note, 'Default results folder: <code>' + esc(cfg.defaultResultsRoot) + '</code>');
       }
+      const modeLabel = cfg.mode === 'fix-enabled' ? 'Fix Enabled (Loopback)' : cfg.mode === 'remote-auth' ? 'Remote Auth' : 'Loopback · Read-Only';
+      const badge = document.getElementById('mode-badge');
+      if (badge) badge.textContent = modeLabel;
+      const footerLabel = document.getElementById('mode-footer-label');
+      if (footerLabel) footerLabel.textContent = cfg.mode === 'fix-enabled' ? 'Local Server · Fix Enabled (Loopback)' : cfg.mode === 'remote-auth' ? 'Remote Server · Auth Required' : 'Read-Only Local Server';
     }
 
     // Update Counters
@@ -2561,6 +2597,113 @@ async function cancelJobAction(jobId) {
   }
 }
 
+// ── Portfolio (FEAT-05): cross-project aggregates + heatmap ───────────────
+async function renderPortfolio() {
+  const summaryEl = document.getElementById('portfolio-summary');
+  const heatEl = document.getElementById('portfolio-heatmap');
+  const listEl = document.getElementById('portfolio-projects');
+  if (!summaryEl || !heatEl || !listEl) return;
+  let data;
+  try { data = await api('GET', '/api/portfolio'); }
+  catch (err) { summaryEl.innerHTML = '<p style="color:var(--text-dim)">Failed to load portfolio: ' + esc(err.message) + '</p>'; return; }
+  const t = data.totals || { projects: 0, scanned: 0, stale: 0, findings: 0, critical: 0, avgScore: null };
+  summaryEl.innerHTML = '<div style="display:flex;gap:1.4rem;flex-wrap:wrap;margin-bottom:1rem">'
+    + '<div><div style="font-size:1.4rem;font-weight:700">' + t.scanned + '/' + t.projects + '</div><div style="color:var(--text-dim);font-size:.75rem">PROJECTS WITH BASELINES' + (t.stale ? ' (' + t.stale + ' stale)' : '') + '</div></div>'
+    + '<div><div style="font-size:1.4rem;font-weight:700">' + (t.avgScore === null ? '—' : t.avgScore) + '</div><div style="color:var(--text-dim);font-size:.75rem">AVG SCORE</div></div>'
+    + '<div><div style="font-size:1.4rem;font-weight:700">' + t.findings + '</div><div style="color:var(--text-dim);font-size:.75rem">TOTAL FINDINGS</div></div>'
+    + '<div><div style="font-size:1.4rem;font-weight:700;color:#ff5d73">' + t.critical + '</div><div style="color:var(--text-dim);font-size:.75rem">CRITICAL</div></div></div>';
+  const cats = (data.heatmap && data.heatmap.categories) || [];
+  const max = Math.max(1, (data.heatmap && data.heatmap.max) || 0);
+  let heat = '<table style="border-collapse:separate;border-spacing:3px"><thead><tr><th style="text-align:left;color:var(--text-dim);font-size:.75rem;padding-right:.5rem">Project</th>';
+  for (const c of cats) heat += '<th style="color:var(--text-dim);font-size:.72rem;font-weight:600">' + esc(c) + '</th>';
+  heat += '</tr></thead><tbody>';
+  for (const p of data.projects || []) {
+    const badge = p.status === 'no-baseline' ? ' <span class="sev-badge sev-low">no baseline</span>' : p.stale ? ' <span class="sev-badge sev-medium">stale</span>' : '';
+    heat += '<tr><td style="padding-right:.5rem;white-space:nowrap"><strong>' + esc(p.name) + '</strong>' + badge + '</td>';
+    for (const c of cats) {
+      const n = ((data.heatmap.cells || {})[p.id] || {})[c] || 0;
+      const intensity = n / max;
+      const bg = n === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(255,70,90,' + (0.18 + intensity * 0.72).toFixed(2) + ')';
+      heat += p.jobId
+        ? '<td><button type="button" class="heatmap-cell" data-action="portfolio-drill" data-project-id="' + esc(p.id) + '" data-job-id="' + esc(p.jobId) + '" data-category="' + esc(c) + '" title="' + esc(p.name) + ' · ' + esc(c) + ': ' + n + '" style="min-width:44px;width:100%;height:30px;border:none;border-radius:6px;background:' + bg + ';color:#fff;font-weight:700;cursor:pointer">' + n + '</button></td>'
+        : '<td><span class="heatmap-cell" title="' + esc(p.name) + ' · ' + esc(c) + ': ' + n + ' (no baseline scan yet)" style="display:block;min-width:44px;width:100%;height:30px;line-height:30px;text-align:center;border-radius:6px;background:' + bg + ';color:#fff;font-weight:700;opacity:.55">' + n + '</span></td>';
+    }
+    heat += '</tr>';
+  }
+  heat += '</tbody></table>';
+  heatEl.innerHTML = heat;
+  listEl.innerHTML = '<div style="display:flex;flex-direction:column;gap:.4rem">' + (data.projects || []).map(p => {
+    const meta = p.status === 'no-baseline' ? 'No completed scan yet — run one from Projects'
+      : 'Score ' + (p.score === null ? '—' : p.score) + ' · ' + p.findings + ' findings · ' + Object.keys(p.bySource).length + ' sources · last scan ' + esc(p.lastScanAt || 'unknown') + (p.stale ? ' (stale)' : '');
+    return '<div style="display:flex;justify-content:space-between;gap:1rem;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:.5rem .8rem"><span><strong>' + esc(p.name) + '</strong> <span style="color:var(--text-dim)">' + esc(meta) + '</span></span>' + (p.jobId ? '<button type="button" class="ghost" data-action="portfolio-drill" data-project-id="' + esc(p.id) + '" data-job-id="' + esc(p.jobId) + '" data-category="">View findings</button>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
+// ── Fix approval (FEAT-01, only when server started with --enable-fix) ────
+// Preview first (server returns diff + single-use nonce), then a deliberate
+// Approve click applies. The nonce is consumed server-side on use.
+let pendingFixNonce = null;
+
+function closeFixModal() {
+  // Remove every preview modal, not just the first id match: a slow preview
+  // resolving after a second click can leave a duplicate-id modal behind,
+  // which getElementById-based removal would strand on screen (final-QA).
+  document.querySelectorAll('#fix-modal').forEach(m => m.remove());
+  pendingFixNonce = null;
+}
+
+async function requestFixPreview(el) {
+  const projectId = state.selectedReport?.projectId;
+  if (!projectId) { toast('Load a scan report first', 'error'); return; }
+  try {
+    const preview = await api('POST', '/api/projects/' + projectId + '/fix-preview', {
+      file: el.dataset.file || '',
+      line: Number(el.dataset.line || 0),
+      rule: el.dataset.rule || '',
+    });
+    pendingFixNonce = preview.nonce;
+    const filesHtml = (preview.files || []).map(f => {
+      const edits = (f.edits || []).map(e =>
+        '<div style="margin:.35rem 0"><div style="color:#e08a8a">− ' + esc(e.find) + '</div><div style="color:#7ee2a0">+ ' + esc(e.replace) + '</div></div>').join('');
+      const create = f.create ? '<pre style="white-space:pre-wrap;font-size:.8rem">' + esc(f.content || '') + '</pre>' : '';
+      const append = f.append ? '<div style="color:#7ee2a0">+ append: ' + esc(f.append) + '</div>' : '';
+      return '<div style="margin-bottom:1rem"><strong>' + esc(f.path) + '</strong>' + create + append + edits + '</div>';
+    }).join('');
+    const modal = document.createElement('div');
+    modal.id = 'fix-modal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:flex-start;justify-content:center;z-index:9999;overflow:auto;padding:2rem 1rem';
+    modal.innerHTML = '<div style="background:#17131f;border:1px solid #3b2d5c;border-radius:12px;max-width:780px;width:100%;padding:1.2rem">'
+      + '<h3 style="margin-top:0">Preview fix — ' + esc(preview.file) + ':' + esc(preview.line) + ' (' + esc(preview.rule) + ')</h3>'
+      + '<p style="color:var(--text-dim);font-size:.82rem">' + esc(preview.summary || '') + ' · risk: ' + esc(preview.risk || 'unknown') + ' · preview expires ' + esc(preview.expiresAt || '') + '</p>'
+      + filesHtml
+      + '<div style="display:flex;gap:.6rem;justify-content:flex-end;margin-top:1rem">'
+      + '<button type="button" class="ghost" data-action="fix-cancel">Cancel</button>'
+      + '<button type="button" data-action="fix-apply">Approve &amp; apply</button>'
+      + '</div></div>';
+    closeFixModal(); // drop any stale preview modal before appending this one
+    pendingFixNonce = preview.nonce;
+    document.body.appendChild(modal);
+  } catch (err) {
+    toast('Fix preview failed: ' + err.message, 'error');
+  }
+}
+
+async function applyFixPreview() {
+  const projectId = state.selectedReport?.projectId;
+  if (!pendingFixNonce || !projectId) { toast('No pending fix preview', 'error'); return; }
+  const applyBtn = document.querySelector('[data-action="fix-apply"]');
+  if (applyBtn) { applyBtn.disabled = true; applyBtn.textContent = 'Applying…'; }
+  try {
+    const res = await api('POST', '/api/projects/' + projectId + '/fix', { nonce: pendingFixNonce });
+    closeFixModal();
+    toast('Fix applied to ' + res.file + ' — ledgered in .praxis/fixes.jsonl (undo via CLI: praxis fix undo <projectRoot>). Re-run the scan to refresh findings.', 'success');
+    refreshAll();
+  } catch (err) {
+    closeFixModal();
+    toast('Fix apply failed: ' + err.message, 'error');
+  }
+}
+
 // Delegated click handler — keeps untrusted strings in data-* attributes rather than JS-in-HTML onclicks
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-action]');
@@ -2571,6 +2714,26 @@ document.addEventListener('click', ev => {
     copyText(el.dataset.file || '', 'File path');
   } else if (action === 'toggle-drawer') {
     toggleDrawer(el.dataset.drawerId);
+  } else if (action === 'portfolio-drill') {
+    ev.stopPropagation();
+    const pid = el.dataset.projectId;
+    const jid = el.dataset.jobId || '';
+    const cat = el.dataset.category || '';
+    if (!jid) {
+      toast('This project has no in-memory scan this session — run a scan from Projects to drill down.', 'info');
+    } else {
+      state.filters.category = cat || 'all';
+      const catSel = document.getElementById('category-filter-select');
+      if (catSel) catSel.value = cat || 'all';
+      loadReport(pid, jid);
+    }
+  } else if (action === 'fix-preview') {
+    ev.stopPropagation();
+    requestFixPreview(el);
+  } else if (action === 'fix-apply') {
+    applyFixPreview();
+  } else if (action === 'fix-cancel') {
+    closeFixModal();
   } else if (action === 'edit-output-dir') {
     editProjectOutputDir(el.dataset.projectId, el.dataset.outputDir);
   } else if (action === 'scan-project') {

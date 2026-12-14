@@ -73,6 +73,40 @@ describe('InjectionTester', async () => {
     } finally { cleanup(dir); }
   });
 
+  it('does not flag Python model.eval() method calls as code injection (final-QA FP)', async () => {
+    const { dir, file } = writeTempFile('model.eval()\npolicy.eval()\nreference.eval()\n', '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(!findings.some(f => f.rule === 'CODE_INJECTION_EVAL_GENERIC'), 'model.eval() is a method call, not builtin eval');
+      assert.ok(!findings.some(f => f.rule === 'CODE_INJECTION_EVAL'));
+    } finally { cleanup(dir); }
+  });
+
+  it('still flags bare Python eval()', async () => {
+    const { dir, file } = writeTempFile('result = eval(user_input)\n', '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(findings.some(f => f.rule === 'CODE_INJECTION_EVAL_GENERIC'));
+    } finally { cleanup(dir); }
+  });
+
+  it('does not flag English Delete/Update f-string prompts as SQL injection (final-QA FP)', async () => {
+    const code = 'typer.confirm(f"Delete {len(case_dirs)} case folder(s)?")\ntyper.echo(f"Update available: {head[:8]}")\n';
+    const { dir, file } = writeTempFile(code, '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(!findings.some(f => f.rule === 'PYTHON_SQL_FSTRING'));
+    } finally { cleanup(dir); }
+  });
+
+  it('detects DELETE FROM f-string SQL injection', async () => {
+    const { dir, file } = writeTempFile('cursor.execute(f"DELETE FROM cases WHERE id = {case_id}")', '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(findings.some(f => f.rule === 'PYTHON_SQL_FSTRING'));
+    } finally { cleanup(dir); }
+  });
+
   it('detects Python subprocess shell=True', async () => {
     const { dir, file } = writeTempFile('subprocess.run(cmd, shell=True)', '.py');
     try {
@@ -221,9 +255,9 @@ describe('SSRFProber', async () => {
 // LLM RED TEAM
 // =============================================================================
 
-describe('LLMRedTeam', async () => {
-  const { LLMRedTeam } = await import('../agents/llm-redteam.js');
-  const agent = new LLMRedTeam();
+describe('LLMIntegrationScanner', async () => {
+  const { LLMIntegrationScanner } = await import('../agents/llm-redteam.js');
+  const agent = new LLMIntegrationScanner();
 
   it('detects LLM output to eval', async () => {
     const { dir, file } = writeTempFile('eval(completion.content);');
@@ -429,6 +463,11 @@ describe('CacheManager', async () => {
       const cache = new CacheManager(dir);
       const finding = { file: '/test.js', line: 1, rule: 'TEST', matched: 'x' };
       const key = cache.getLLMCacheKey(finding);
+      assert.equal(cache.getLLMCacheKey(finding, 'OpenAI:gpt-x'), cache.getLLMCacheKey(finding, 'OpenAI:gpt-x'), 'same model tag must produce the same key');
+      assert.notEqual(cache.getLLMCacheKey(finding, 'OpenAI:gpt-x'), cache.getLLMCacheKey(finding, 'Ollama:llama3.2:1b'), 'different models must not share verdict cache entries (final-QA)');
+      const rawSecretFinding = { file: '/a.js', line: 1, rule: 'OpenAI API Key', category: 'secrets', matched: 'sk-qa9f8e7d6c5b4a39281706f5e4d3c2b1a' };
+      const cachedForm = { ...rawSecretFinding, matched: 'sk-***' };
+      assert.equal(cache.getLLMCacheKey(rawSecretFinding, 'Ollama:llama3.2:1b'), cache.getLLMCacheKey(cachedForm, 'Ollama:llama3.2:1b'), 'warm-cache secret findings must hit despite redacted matched (v2.0.1)');
 
       cache.saveLLMClassifications({
         [key]: { classification: 'true_positive', reason: 'test', fix: 'fix it', cachedAt: new Date().toISOString() },
@@ -437,6 +476,22 @@ describe('CacheManager', async () => {
       const loaded = cache.loadLLMClassifications();
       assert.ok(loaded[key]);
       assert.equal(loaded[key].classification, 'true_positive');
+    } finally { cleanup(dir); }
+  });
+
+  it('corpus hash tracks data-file content so cache invalidates on corpus updates (final-QA)', async () => {
+    const { dataCorpusHash } = await import('../utils/cache-manager.js');
+    const { pathToFileURL } = await import('url');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-corpus-'));
+    try {
+      const f = path.join(dir, 'corpus.json');
+      fs.writeFileSync(f, '{"examples":1}');
+      const asUrl = [pathToFileURL(f).href];
+      const h1 = dataCorpusHash(asUrl);
+      assert.notEqual(h1, 'nodata');
+      fs.writeFileSync(f, '{"examples":2}');
+      const h2 = dataCorpusHash(asUrl);
+      assert.notEqual(h1, h2, 'corpus content change must change the hash (cache version)');
     } finally { cleanup(dir); }
   });
 });
@@ -450,7 +505,7 @@ describe('ReDoS Safety', async () => {
   const { default: InjectionTester } = await import('../agents/injection-tester.js');
   const { default: AuthBypassAgent } = await import('../agents/auth-bypass-agent.js');
   const { default: APIFuzzer } = await import('../agents/api-fuzzer.js');
-  const { default: LLMRedTeam } = await import('../agents/llm-redteam.js');
+  const { default: LLMIntegrationScanner } = await import('../agents/llm-redteam.js');
   const { default: SSRFProber } = await import('../agents/ssrf-prober.js');
   const { default: ConfigAuditor } = await import('../agents/config-auditor.js');
 
@@ -470,7 +525,7 @@ describe('ReDoS Safety', async () => {
       new InjectionTester(),
       new AuthBypassAgent(),
       new APIFuzzer(),
-      new LLMRedTeam(),
+      new LLMIntegrationScanner(),
       new SSRFProber(),
       new ConfigAuditor(),
     ];
@@ -906,6 +961,23 @@ describe('AgenticSecurityAgent', async () => {
     } finally { cleanup(dir); }
   });
 
+  it('does not flag disabled auto-approve defaults (final-QA FP)', async () => {
+    const code = 'auto_approve_non_critical: bool = False\n"auto_approved": 0,\nauto_approved_count = 0\n';
+    const { dir, file } = writeTempFile(code, '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(!findings.some(f => f.rule === 'AGENT_TOOL_NO_CONFIRMATION'), 'False/0 defaults are the remediation, not the bug');
+    } finally { cleanup(dir); }
+  });
+
+  it('detects Python auto_execute=True', async () => {
+    const { dir, file } = writeTempFile('runner = Agent(auto_execute=True)\n', '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(findings.some(f => f.rule === 'AGENT_TOOL_NO_CONFIRMATION'));
+    } finally { cleanup(dir); }
+  });
+
   it('detects user input in agent memory', async () => {
     const { dir, file } = writeTempFile(`
       memory.push(userMessage);
@@ -1092,10 +1164,12 @@ describe('Vibe Code Detection', async () => {
   const { InjectionTester } = await import('../agents/injection-tester.js');
   const agent = new InjectionTester();
 
-  it('detects TODO to add authentication', async () => {
+  it('detects TODO to add authentication (canonical owner: VibeCodingAgent)', async () => {
+    const { VibeCodingAgent } = await import('../agents/vibe-coding-agent.js');
+    const vibe = new VibeCodingAgent();
     const { dir, file } = writeTempFile('// TODO: add authentication\napp.post("/api/admin", handler);');
     try {
-      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      const findings = await vibe.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
       assert.ok(findings.some(f => f.rule === 'VIBE_TODO_AUTH'), 'Should detect TODO auth');
     } finally { cleanup(dir); }
   });
@@ -2043,11 +2117,13 @@ describe('scan-mcp Hermes patterns', async () => {
     const { dir, file } = makeManifestFile([tool]);
     const output = [];
     const origLog = console.log;
+    const prevExit = process.exitCode;
     console.log = (...args) => output.push(args.join(' '));
     try {
       await scanMcpCommand(file, { json: true });
     } catch { /* may throw on critical */ } finally {
       console.log = origLog;
+      process.exitCode = prevExit;
       cleanup(dir);
     }
     const raw = output.find(l => l.startsWith('{'));
@@ -2492,6 +2568,12 @@ describe('MCP trust registry', async () => {
     const t = trust.lookupTrust('@modelcontextprotocol/server-filesystem');
     assert.equal(t.tier, 'verified');
     assert.equal(t.trust, 90);
+  });
+
+  it('listKnown enforces the same integrity gate as lookupTrust', () => {
+    const src = fs.readFileSync(path.resolve('cli/utils/mcp-trust.js'), 'utf8');
+    assert.match(src, /export function listKnown\(\) \{[\s\S]*?if \(!verified\) return \[\]/);
+    assert.ok(trust.listKnown().includes('@modelcontextprotocol/server-filesystem'));
   });
 
   it('returns unknown tier + zero trust for unlisted packages', () => {
@@ -3149,6 +3231,24 @@ describe('ExceptionHandlerAgent (positive detection)', async () => {
       assert.ok(findings.some(f => f.rule === 'EXCEPTION_EMPTY_CATCH'));
     } finally { cleanup(dir); }
   });
+
+  it('does not flag `with open(...)` blocks as unclosed resources (final-QA FP)', async () => {
+    const code = `with open("train_log.json", "w") as f:  # ${'x'.repeat(260)}\n    f.write("{}")\n`;
+    const { dir, file } = writeTempFile(code, '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(!findings.some(f => f.rule === 'EXCEPTION_OPEN_WITHOUT_CLOSE'), 'with-blocks close deterministically');
+    } finally { cleanup(dir); }
+  });
+
+  it('still flags bare open() with no close/finally in sight', async () => {
+    const code = `data = open("big.txt").read()  # ${'y'.repeat(260)}\n`;
+    const { dir, file } = writeTempFile(code, '.py');
+    try {
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      assert.ok(findings.some(f => f.rule === 'EXCEPTION_OPEN_WITHOUT_CLOSE'));
+    } finally { cleanup(dir); }
+  });
 });
 
 describe('VibeCodingAgent (positive detection)', async () => {
@@ -3291,7 +3391,7 @@ describe('CORE-05 compileExtraSecretPatterns curation gates', async () => {
       { id: 'redos-bomb', regex: '(a+)+$', source: 'gitleaks' },
       { id: 'oversized', regex: 'sk-' + 'a'.repeat(600), source: 'gitleaks' },
     ]);
-    const names = compiled.map(p => p.name);
+    const names = compiled.map(p => p.rule);
     assert.ok(!names.some(n => n.includes('GENERIC')), `generic must be excluded: ${names}`);
     assert.ok(!names.some(n => n.includes('SOURCEGRAPH')), `bare-hex-branch rule must be excluded: ${names}`);
     assert.ok(names.includes('INTEL_ANTHROPIC_API_KEY'), `anchored provider rule must compile: ${names}`);
@@ -3408,6 +3508,19 @@ describe('CORE-07 SwarmOrchestrator roles + budget', async () => {
       assert.equal(calls, 0);
       assert.equal(swarm.budgetExceeded, true);
       assert.deepEqual(findings, []);
+    } finally { cleanup(dir); }
+  });
+
+  it('clamps free-form LLM severities instead of throwing in createFinding', () => {
+    const swarm = new SwarmOrchestrator({ provider: null });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-swarm-sev-'));
+    try {
+      const mapped = swarm._mapFindings([
+        { agentId: 'injection', file: 'a.js', line: 1, severity: 'SEVERE!!', rule: 'R1', title: 't', description: 'd' },
+        { agentId: 'injection', file: 'a.js', line: 2, severity: 'bogus', rule: 'R2', title: 't', description: 'd' },
+        { agentId: 'injection', file: 'a.js', line: 3, severity: 'High', rule: 'R3', title: 't', description: 'd' },
+      ], dir);
+      assert.deepEqual(mapped.map(f => f.severity), ['critical', 'medium', 'high']);
     } finally { cleanup(dir); }
   });
 });

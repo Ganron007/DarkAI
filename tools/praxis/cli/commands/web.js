@@ -1,11 +1,12 @@
 /**
  * `praxis web` — local web UI for driving scans and managing scan projects.
  *
- * Read-only by design: it orchestrates scans and shows results, and deliberately does
- * NOT expose fix application. See docs/design/WEB-UI.md for the threat model.
+ * Modes: read-only (default, loopback), fix-enabled (loopback-only with
+ * --enable-fix: preview + single-use nonce approval), remote-auth
+ * (--allow-remote + --token). See docs/design/WEB-UI.md for the threat model.
  */
 
-import { createServer, resolveBind, isLoopback } from '../core/web/server.js';
+import { createServer, resolveBind, isLoopback, isStrictLoopback } from '../core/web/server.js';
 import { runScanWithOrchestrator, JobQueue } from '../core/web/jobs.js';
 import { listProjects } from '../core/web/projects.js';
 import * as output from '../utils/output.js';
@@ -21,6 +22,14 @@ export async function webCommand(options = {}) {
   }
   const allowRemote = Boolean(options.allowRemote);
   const token = options.token || process.env.PRAXIS_WEB_TOKEN || null;
+  const enableFix = Boolean(options.enableFix);
+
+  // FEAT-01: fix approval is loopback-only, hard refusal before any bind.
+  if (enableFix && !isStrictLoopback(host)) {
+    output.error(`Refusing --enable-fix on non-loopback bind ${host}: fix approval is restricted to loopback (127.0.0.1, ::1, localhost).`);
+    process.exitCode = 1;
+    return;
+  }
 
   const bind = resolveBind(host, { allowRemote, token });
   if (!bind.ok) {
@@ -34,6 +43,7 @@ export async function webCommand(options = {}) {
     port,
     token: bind.remote ? token : null,
     queue: new JobQueue({ runScan: runScanWithOrchestrator }),
+    enableFix,
   });
 
   await new Promise((resolve, reject) => {
@@ -54,7 +64,11 @@ export async function webCommand(options = {}) {
     ? `${registered.length} project(s) already registered.`
     : 'No projects registered yet — add one from the UI, or POST /api/projects.');
 
-  output.info('This UI is read-only: it cannot apply fixes. Use `praxis fix` for remediation.');
+  if (enableFix) {
+    output.warning('Fix approval ENABLED (loopback-only, preview + single-use nonce). Applied fixes are ledgered for `praxis fix undo`.');
+  } else {
+    output.info('This UI is read-only: it cannot apply fixes. Use `praxis fix` for remediation.');
+  }
 
   const shutdown = () => {
     output.info('\nShutting down…');

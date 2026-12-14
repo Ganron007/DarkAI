@@ -22,6 +22,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { displayPath } from '../core/paths.js';
 import { buildOrchestratorAsync } from '../agents/index.js';
+import { deduplicateFindings } from '../agents/base-agent.js';
 import { SwarmOrchestrator } from '../agents/swarm-orchestrator.js';
 import { ReconAgent } from '../agents/recon-agent.js';
 import { ScoringEngine } from '../agents/scoring-engine.js';
@@ -106,7 +107,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
     if (reconSpinner) reconSpinner.succeed(chalk.green('Attack surface mapped'));
 
     const providerLabel = swarm.provider?.name || 'AI';
-    const swarmSpinner = machineOutput ? null : ora({ text: `Deploying ${chalk.cyan('23 swarm agents')} via ${providerLabel}...`, color: 'cyan' }).start();
+    const swarmSpinner = machineOutput ? null : ora({ text: `Deploying ${chalk.cyan('28 swarm agents')} via ${providerLabel}...`, color: 'cyan' }).start();
     try {
       findings = await swarm.run(absolutePath, recon, files);
       if (swarmSpinner) swarmSpinner.succeed(chalk.green(`Swarm complete — ${findings.length} finding(s)`));
@@ -179,6 +180,11 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
   // Dedupe unconditionally (orchestrator already does; swarm findings are
   // not deduped upstream and must not reach scoring duplicated).
   let filteredFindings = deduplicateFindings(policy.applyPolicy(findings));
+  // Normalize to project-relative paths once (swarm findings carry resolved
+  // absolute paths) so JSON/SARIF output and LLM cache keys match scan full.
+  for (const f of filteredFindings) {
+    if (f && f.file) f.file = displayPath(f.file, absolutePath);
+  }
   if (options.swarm) {
     for (const f of filteredFindings) {
       if (f && !f.source) f.source = 'SwarmOrchestrator';
@@ -202,6 +208,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
       provider: options.provider,
       baseUrl:  options.baseUrl,
       model:    options.model,
+      local:    options.local,
     });
     if (provider) {
       aiStats.mode = 'llm';
@@ -214,6 +221,9 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
       aiStats.reviewStats = reviewRes.stats;
       if (reviewRes.findings.length > 0) {
         filteredFindings = deduplicateFindings([...filteredFindings, ...policy.applyPolicy(reviewRes.findings)]);
+        for (const f of filteredFindings) {
+          if (f && f.file) f.file = displayPath(f.file, absolutePath);
+        }
       }
       if (reviewSpinner) {
         reviewSpinner.succeed(chalk.green(`Whole-file review complete (${reviewRes.stats.filesReviewed} file(s), ${reviewRes.findings.length} finding(s))`));
@@ -225,6 +235,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
       // silently skipping classification above 50. Findings without
       // file/line (possible swarm records) cannot be matched back by id and
       // are excluded from classification rather than colliding.
+      const llmTag = `${provider.name}:${provider.model || ''}`;
       let cachedCount = 0;
       let uncachedFindings = filteredFindings;
       if (options.cache !== false) {
@@ -232,7 +243,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
           const llmCache = cache.loadLLMClassifications();
           uncachedFindings = [];
           for (const finding of filteredFindings) {
-            const cached = llmCache[cache.getLLMCacheKey(finding)];
+            const cached = llmCache[cache.getLLMCacheKey(finding, llmTag)];
             if (cached) {
               finding.aiClassification = cached.classification;
               finding.aiReason = cached.reason;
@@ -251,10 +262,12 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
       const prioritized = [...uncachedFindings].sort((a, b) => (SEV_RANK[a.severity] ?? 5) - (SEV_RANK[b.severity] ?? 5));
       const toClassify = prioritized.slice(0, aiLimit).filter(f => f.file && f.line);
       aiStats.skippedDueToLimit = Math.max(0, prioritized.length - toClassify.length);
-      aiStats.evaluatedCount = cachedCount + toClassify.length;
+      // evaluatedCount is only advanced after classification actually
+      // succeeds (below); failures record classificationError instead.
       const aiSpinner = machineOutput ? null : ora({ text: `Classifying ${toClassify.length} finding(s) with ${provider.name}...`, color: 'cyan' }).start();
       try {
-        const classifications = toClassify.length > 0 ? await provider.classify(toClassify) : [];
+        const rawClassifications = toClassify.length > 0 ? await provider.classify(toClassify) : [];
+        const classifications = Array.isArray(rawClassifications) ? rawClassifications : [];
         const newCacheEntries = {};
         for (const cl of classifications) {
           const finding = toClassify.find(f => `${f.file}:${f.line}` === cl.id);
@@ -263,7 +276,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
             finding.aiReason = cl.reason;
             finding.aiFix = cl.fix;
             if (options.cache !== false) {
-              newCacheEntries[cache.getLLMCacheKey(finding)] = {
+              newCacheEntries[cache.getLLMCacheKey(finding, llmTag)] = {
                 classification: cl.classification,
                 reason: cl.reason,
                 fix: cl.fix,
@@ -275,8 +288,10 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
         if (options.cache !== false && Object.keys(newCacheEntries).length > 0) {
           try { cache.saveLLMClassifications(newCacheEntries); } catch { /* best-effort */ }
         }
+        aiStats.evaluatedCount = cachedCount + toClassify.filter(f => f.aiClassification).length;
         if (aiSpinner) aiSpinner.succeed(chalk.green(`AI classification complete (${provider.name})`));
       } catch (err) {
+        aiStats.classificationError = err.message;
         if (aiSpinner) aiSpinner.fail(chalk.yellow(`AI classification failed: ${err.message}`));
       }
     }
@@ -320,6 +335,9 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
   scoreResult.scanWarnings = intelStalenessRt.stale
     ? [{ code: 'intel-stale', message: intelStalenessRt.neverUpdated ? 'Threat-intel feed has never been updated (seed-only enrichment) — run: praxis intel update' : `Threat-intel feed is ${Math.max(0, Math.round(intelStalenessRt.ageMs / 86_400_000))}d old — run: praxis intel update` }]
     : [];
+  // FEAT-03: surface rejected remote ThreatPack signatures (parity with audit.js).
+  const tpWarningRt = ThreatIntel.getThreatPackSignatureWarning();
+  if (tpWarningRt) scoreResult.scanWarnings.push(tpWarningRt);
   scoreResult.scanErrors = [
     ...failedAgents.map(a => ({ stage: 'agent', agent: a.agent, message: a.error || 'Agent failed' })),
     ...(depError ? [{ stage: 'deps', message: depError }] : []),
@@ -382,7 +400,7 @@ export async function redTeamCommand(targetPath = '.', options = {}) {
   }
 
   // ── 9. Trend ────────────────────────────────────────────────────────────────
-  // Suppressed for machine output. `scan redteam . --sarif > results.sarif` must
+  // Suppressed for machine output. `scan ai . --sarif > results.sarif` must
   // produce a parseable file; printing a trend line after the SARIF document
   // corrupts it, and `audit.js` already guards the same way via `machineOutput`.
   if (!machineOutput) {
@@ -483,15 +501,7 @@ function printResults(scoreResult, findings, recon, agentResults, depVulns, root
   console.log(chalk.cyan('  ' + '═'.repeat(58)));
 }
 
-function deduplicateFindings(findings) {
-  const seen = new Set();
-  return findings.filter(f => {
-    const key = `${f.file}:${f.line}:${f.rule}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
+// deduplicateFindings imported from base-agent.js (DES-06: file+line+CWE family).
 
 function outputJSON(scoreResult, findings, recon, agentResults) {
   const failedAgents = (agentResults || []).filter(a => a && a.success === false);
@@ -511,20 +521,12 @@ function outputJSON(scoreResult, findings, recon, agentResults) {
         counts: v.counts,
       }])
     ),
-    findings: findings.map(f => redactFinding({
-      file: f.file,
-      line: f.line,
-      matched: f.matched,
-      severity: f.severity,
-      category: f.category,
-      rule: f.rule,
-      title: f.title,
-      description: f.description,
-      fix: f.fix,
-      aiClassification: f.aiClassification,
-      aiFix: f.aiFix,
-      source: f.source,
-    })),
+    // Spread (not whitelist) so enrichment attached by ScoringEngine —
+    // standards, agenticRisk, confidence, cwe — reaches JSON consumers,
+    // matching the full-audit formatter (cli/core/output/json.js). A
+    // field whitelist here silently dropped `standards` from scan-ai JSON
+    // while SARIF/HTML kept it (E2E defect, 2026-12-12).
+    findings: findings.map(f => redactFinding({ ...f })),
     recon,
     agents: agentResults,
     skippedAgents: scoreResult.skippedAgents || [],

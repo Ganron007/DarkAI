@@ -15,10 +15,12 @@
  *   const results = await orchestrator.runAll(rootPath, options);
  */
 
+import { logSwallowed } from '../core/errors.js';
 import path from 'path';
 import ora from 'ora';
 import chalk from 'chalk';
 import { normalizeFindingPaths } from '../core/paths.js';
+import { deduplicateFindings } from './base-agent.js';
 import { ReconAgent } from './recon-agent.js';
 import { VerifierAgent } from './verifier-agent.js';
 import { DeepAnalyzer } from './deep-analyzer.js';
@@ -188,7 +190,7 @@ export class Orchestrator {
                 total: relevantAgents.length,
                 findingCount: findings.length,
               });
-            } catch { /* a progress listener must never break a scan */ }
+            } catch (err) { logSwallowed(err, 'orchestrator:progress'); /* a progress listener must never break a scan */ }
           }
         } else {
           agentResults.push({
@@ -208,7 +210,7 @@ export class Orchestrator {
                 findingCount: 0,
                 success: false,
               });
-            } catch { /* a progress listener must never break a scan */ }
+            } catch (err) { logSwallowed(err, 'orchestrator:progress'); /* a progress listener must never break a scan */ }
           }
         }
       }
@@ -322,7 +324,7 @@ export class Orchestrator {
         if (f && typeof f === 'object' && !f.source) f.source = 'Governance Audits';
       }
       allFindings = allFindings.concat(governance);
-    } catch { /* governance audits are additive — never break a scan */ }
+    } catch (err) { logSwallowed(err, 'orchestrator:governance'); /* governance audits are additive — never break a scan */ }
 
     // ── 10. Sort by severity ──────────────────────────────────────────────────
     const sevOrder = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -395,16 +397,10 @@ export class Orchestrator {
   }
 
   /**
-   * Remove duplicate findings (same file + line + rule).
+   * Remove duplicate findings (same file + line + CWE/rule family — DES-06).
    */
   deduplicate(findings) {
-    const seen = new Set();
-    return findings.filter(f => {
-      const key = `${f.file}:${f.line}:${f.rule}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    return deduplicateFindings(findings);
   }
 }
 

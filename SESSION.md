@@ -42,6 +42,12 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-12-14 — Batch 1: Praxis v2.0.1 sync (major) + plugin .mjs migration (user-approved "go")
+- **Sync (P1.9):** standalone `a929a9c` → `7446396` (84 commits, v1.3.0 → v2.0.1 incl. breaking v2.0.0: `praxis redteam`/`scan redteam` removed → `scan ai`; `LLMRedTeam` agent renamed `LLMIntegrationScanner` — D0-plan updated). Standalone gate **833/833**; in-tree **833/833** after redaction restore (legal-risk 4, agent-config 4, gitleaks 1, lockfile 30 sponsor URLs; `agents.test.js` none needed) and DES-06 strip (release scripts out, determinism kept). New deps acorn/acorn-typescript installed in-tree.
+- **Plugins:** migrated `.js` → `.mjs` (upstream scaffold direction; loader accepts both); container `scan full --trust-plugins` fired all 8 `DARKAI_*` rules under v2.0.1.
+- **Ops:** rebuilt, doctor all-pass (v2.0.1, 28 agents); baseline SARIF `p0-baseline-20261214.sarif` (699 findings, score 13 — expected). Action inputs unchanged for our CI gate (+optional inline-suggestions, left default).
+- **Policy:** +1 ignoreRule (seed-gitea canary templates, EX-P7-016) → 17 rules; counts synced in map/review.
+
 ### 2026-12-14 — Post-push pending batch A: tracker DOC/CODE quick fixes (learner execution skipped by user decision)
 - **Learner execution (249 exercises) explicitly skipped for now** per user decision — remains learner-owned work, checkboxes unticked.
 - **Docs closed:** DOC-01 (README layout), DOC-04 (INSTALL paths/8080→8001/vector-service/headings renumbered 11↔12 into order), DOC-05 (deployv1_plan placeholder/cache/still-open/resources), DOC-06 (D0-plan §7 tree: p13/scripts/triage), DOC-08 (forensics `modules/`→`artifacts/`), DOC-09 (evidence-model service list complete), DOC-13 (loki garble + triage path), DOC-14 (python-app Dockerfile APP_DIR comment; apps/README done in G4). DOC-03 (.cursor local rule) fixed locally — gitignored, not committed.

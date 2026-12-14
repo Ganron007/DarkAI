@@ -27,8 +27,8 @@ import ora from 'ora';
 import chalk from 'chalk';
 import {
   SECRET_PATTERNS,
-  SECURITY_PATTERNS
 } from '../utils/patterns.js';
+import { getLightweightCodePatterns } from '../utils/lightweight-patterns.js';
 import * as output from '../utils/output.js';
 import { CacheManager } from '../utils/cache-manager.js';
 import { isGitUrl, cloneGitRepo } from '../core/git-clone.js';
@@ -64,11 +64,14 @@ function loadCustomPatterns(rootPath) {
     const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
     if (!Array.isArray(config.patterns)) return [];
 
+    // The .praxis.json config shape ({name, pattern: string}) is a user-facing
+    // file format and stays as-is; entries are canonicalized at this boundary.
     return config.patterns
       .filter(p => p.name && p.pattern)
       .map(p => ({
-        name: `[custom] ${p.name}`,
-        pattern: new RegExp(p.pattern, 'g'),
+        rule: `[custom] ${p.name}`,
+        title: `[custom] ${p.name}`,
+        regex: new RegExp(p.pattern, 'g'),
         severity: p.severity || 'high',
         description: p.description || `Custom pattern: ${p.name}`,
         custom: true,
@@ -128,7 +131,7 @@ export async function scanCommand(targetPath = '.', options = {}) {
 
   // Load custom patterns from .praxis.json
   const customPatterns = loadCustomPatterns(absolutePath);
-  const allPatterns = [...SECRET_PATTERNS, ...SECURITY_PATTERNS, ...customPatterns];
+  const allPatterns = [...SECRET_PATTERNS, ...getLightweightCodePatterns(), ...customPatterns];
 
   let scanDirs;
   try {
@@ -353,7 +356,7 @@ function outputPretty(results, filesScanned, rootPath) {
       console.log(chalk.red('  ' + '─'.repeat(58)));
 
       for (const { file, findings } of secretResults) {
-        const relPath = path.relative(rootPath, file);
+        const relPath = displayPath(file, rootPath);
         for (const f of findings) {
           output.finding(relPath, f.line, f.patternName, f.severity, f.matched, f.description, f.confidence);
         }
@@ -367,7 +370,7 @@ function outputPretty(results, filesScanned, rootPath) {
       console.log(chalk.yellow('  ' + '─'.repeat(58)));
 
       for (const { file, findings } of vulnResults) {
-        const relPath = path.relative(rootPath, file);
+        const relPath = displayPath(file, rootPath);
         for (const f of findings) {
           output.vulnerabilityFinding(relPath, f.line, f.patternName, f.severity, f.matched, f.description);
         }

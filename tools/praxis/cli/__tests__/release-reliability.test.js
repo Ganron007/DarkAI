@@ -150,6 +150,10 @@ describe('release scan completeness and write targeting', () => {
       assert.equal(isDocumentedSecretExample('AWS Access Key ID', known), true);
       assert.equal(isDocumentedSecretExample('AWS Access Key ID', unknown), false);
       assert.equal(isDocumentedSecretExample('Other pattern', known), false);
+      const awsSecret = catalog.examples.find(e => e.pattern === 'AWS Secret Access Key')?.value;
+      assert.ok(awsSecret, 'AWS documented secret example must be catalogued');
+      assert.equal(isDocumentedSecretExample('AWS Secret Access Key', awsSecret), true);
+      assert.equal(isDocumentedSecretExample('AWS Secret Access Key', awsSecret.slice(0, -1) + 'F'), false, 'near-miss secret must not be exempted');
       const git = args => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
       git(['init']); git(['config', 'user.name', 'Fixture']); git(['config', 'user.email', 'fixture@example.invalid']);
       const file = path.join(root, 'app.js');
@@ -614,6 +618,27 @@ describe('scanner discovery boundary', () => {
       assert.equal(fs.readFileSync(marker, 'utf8'), 'executed');
       assert.deepEqual(await trusted.agents.at(-1).analyze({ rootPath: root }), []);
       assert.equal(fs.readFileSync, originalRead, 'plugins must not patch shared filesystem functions');
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('scaffolded and rule-imported plugins produce valid findings with legal categories', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-plugin-e2e-'));
+    try {
+      const { scaffoldPlugin } = await import('../utils/plugin-loader.js');
+      const { writePlugin } = await import('../utils/rule-import.js');
+      const { LEGAL_FINDING_CATEGORIES } = await import('../agents/base-agent.js');
+      scaffoldPlugin(root, 'EvalCheck');
+      writePlugin([{ id: 'QA_PORTABLE', title: 'QA portable', jsPattern: 'QA_PORTABLE_MARKER', jsFlags: 'g', severity: 'high', description: 'd', fix: 'f', cwe: null, owasp: null }], path.join(root, '.praxis/agents'));
+      const fixture = path.join(root, 'fixture.js');
+      fs.writeFileSync(fixture, 'const x = eval(userInput);\nconst m = "QA_PORTABLE_MARKER";\n');
+      const plugins = await loadPlugins(root, { quiet: true, trustPlugins: true });
+      assert.equal(plugins.length, 2, `expected 2 plugins, got ${plugins.length}`);
+      for (const p of plugins) assert.ok(LEGAL_FINDING_CATEGORIES.includes(p.category), `${p.name} category ${p.category} must be legal`);
+      const all = [];
+      for (const p of plugins) all.push(...await p.analyze({ rootPath: root, files: [fixture], recon: {}, options: {} }));
+      assert.ok(all.some(f => f.rule === 'QA_PORTABLE'), 'portable rule must fire');
+      assert.ok(all.some(f => /EVALCHECK/.test(f.rule)), 'scaffold eval rule must fire');
+      for (const f of all) assert.ok(LEGAL_FINDING_CATEGORIES.includes(f.category), `finding ${f.rule} category ${f.category} must be legal`);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 

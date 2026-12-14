@@ -13,12 +13,14 @@ import path from 'path';
 import { createHash } from 'crypto';
 import { BaseAgent, createFinding } from './base-agent.js';
 import { SECRET_PATTERNS, TEST_FILE_PATTERNS } from '../utils/patterns.js';
+import { isPraxisIgnored } from '../core/scanner.js';
 import { isDocumentedSecretExample } from '../utils/entropy.js';
 
 // Compile a fast combined regex from all secret patterns
 const FAST_SECRET_PATTERNS = SECRET_PATTERNS.map(p => ({
-  name: p.name,
-  pattern: p.pattern,
+  rule: p.rule,
+  title: p.title,
+  regex: p.regex,
   severity: p.severity,
 }));
 
@@ -34,6 +36,11 @@ export class GitHistoryScanner extends BaseAgent {
 
     // Check if this is a git repository
     if (!this.isGitRepo(rootPath)) return [];
+
+    // DES-08 follow-up: honor .praxisignore for diff paths, same as the
+    // current-tree scanner — ignored trees (e.g. test fixtures with fake
+    // secrets) must not resurface as history findings.
+    const ignorePatterns = this._loadIgnorePatterns(rootPath);
 
     try {
       // Get recent commits (default: last 50, configurable)
@@ -71,15 +78,16 @@ export class GitHistoryScanner extends BaseAgent {
 
         if (!line.startsWith('+') || line.startsWith('+++')) return;
         if (line.length > 8192) return;
+        if (currentFile && ignorePatterns.length && isPraxisIgnored(path.join(rootPath, currentFile), rootPath, ignorePatterns)) return;
         if (options?.excludeTests && currentFile && TEST_FILE_PATTERNS.some(p => p.test(currentFile))) return;
 
         const addedLine = line.slice(1);
         for (const p of FAST_SECRET_PATTERNS) {
-          p.pattern.lastIndex = 0;
+          p.regex.lastIndex = 0;
           let match;
-          while ((match = p.pattern.exec(addedLine)) !== null) {
-            if (isDocumentedSecretExample(p.name, match[0])) continue;
-            const key = `${p.name}:${createHash('sha256').update(match[0]).digest('hex')}`;
+          while ((match = p.regex.exec(addedLine)) !== null) {
+            if (isDocumentedSecretExample(p.rule, match[0])) continue;
+            const key = `${p.rule}:${createHash('sha256').update(match[0]).digest('hex')}`;
             if (seen.has(key)) continue;
             seen.add(key);
             const stillExists = this.existsInWorkingTree(rootPath, match[0]);
@@ -90,7 +98,7 @@ export class GitHistoryScanner extends BaseAgent {
               severity: stillExists ? p.severity : this.elevateSeverity(p.severity),
               category: 'history',
               rule: 'GIT_HISTORY_SECRET',
-              title: `Historical Secret: ${p.name}`, // praxis-ignore AGENT_LOG_SECRET_KV — title template of a finding this scanner emits, not an agent definition
+              title: `Historical Secret: ${p.title}`, // praxis-ignore AGENT_LOG_SECRET_KV — title template of a finding this scanner emits, not an agent definition
               description: stillExists
                 ? `Secret found in current code AND in git history (commit ${currentCommit}).`
                 : `Secret was removed from code but still exists in git history (commit ${currentCommit}, ${currentDate}). Anyone with repo access can retrieve it.`,

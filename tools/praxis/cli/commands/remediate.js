@@ -9,10 +9,10 @@
  *   4. Updating .env.example with safe placeholders
  *
  * USAGE:
- *   praxis remediate .              Interactive — shows diff, confirms per file
- *   praxis remediate . --dry-run    Preview only, writes nothing
- *   praxis remediate . --yes        Apply all without prompting (CI use)
- *   praxis remediate . --stage      Also run git add on modified files
+ *   praxis fix quick .              Interactive — shows diff, confirms per file
+ *   praxis fix quick . --dry-run    Preview only, writes nothing
+ *   praxis fix quick . --yes        Apply all without prompting (CI use)
+ *   praxis fix quick . --stage      Also run git add on modified files
  *
  * SAFETY GUARANTEES:
  *   - Dry-run by default shows full diff before any write
@@ -26,7 +26,7 @@
  *
  * RECOMMENDED ORDER:
  *   1. praxis rotate   — revoke the exposed key first
- *   2. praxis remediate — fix source code
+ *   2. praxis fix quick — fix source code
  *   3. Use git filter-repo if secrets were committed to git history
  */
 
@@ -132,8 +132,16 @@ function computeReplacement(matched, envRef) {
  * Uses column index to avoid regex issues with special characters.
  */
 function replaceInLine(line, matched, colIndex, replacement) {
-  const before = line.substring(0, colIndex);
-  const after = line.substring(colIndex + matched.length);
+  let before = line.substring(0, colIndex);
+  let after = line.substring(colIndex + matched.length);
+  // Raw-secret case: the secret sits inside quotes (`k = "AKIA..."`) and the
+  // replacement is a bare env reference — drop the wrapping quotes or the
+  // result is the literal string "process.env.X" (E2E defect, 2026-12-12).
+  const quote = before.slice(-1);
+  if ((quote === '"' || quote === "'") && after.startsWith(quote)) {
+    before = before.slice(0, -1);
+    after = after.slice(1);
+  }
   return before + replacement + after;
 }
 
@@ -175,7 +183,18 @@ function buildPlan(scanResults, framework, _rootPath) {
       let lineContent = modifiedLines[lineNum - 1];
       const originalLine = originalLines[lineNum - 1];
 
+      const keptSpans = [];
       for (const f of lineFinders) {
+        const spanStart = f.column - 1;
+        const spanEnd = spanStart + (f.matched?.length || 0);
+        // Overlapping matches on one line (provider-specific + generic secret
+        // patterns hitting the same assignment) must yield ONE edit: applying
+        // both overwrites the first replacement and breaks `fix undo`, which
+        // cannot reverse a span its neighbour already replaced (final-QA defect).
+        // lineFinders is column-descending, so the innermost/rightmost (most
+        // specific) match is kept and wider overlapping matches are skipped.
+        if (keptSpans.some(([s, e]) => spanStart < e && s < spanEnd)) continue;
+        keptSpans.push([spanStart, spanEnd]);
         const baseVarName = patternToEnvVar(f.patternName);
         const varName = uniqueVarName(baseVarName, seenVarNames);
         seenVarNames.add(varName);
@@ -232,17 +251,47 @@ function maskLine(line, rawSecret = null) {
 // CONFIRMATION PROMPT
 // =============================================================================
 
-async function confirm(question) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => {
-    rl.question(chalk.yellow(`\n  ${question} `), (answer) => {
-      rl.close();
-      const a = answer.trim().toLowerCase();
-      if (a === 'y' || a === 'yes') resolve('yes');
-      else if (a === 's' || a === 'skip') resolve('skip');
-      else resolve('no');
+// Command-scoped shared line reader (see agent-fix.js): per-question
+// interfaces drop piped answers arriving between questions.
+let sharedRl = null;
+const confirmLineQueue = [];
+const confirmLineWaiters = [];
+let confirmInputClosed = false;
+
+function ensureConfirmReader() {
+  if (!sharedRl) {
+    confirmInputClosed = false;
+    sharedRl = createInterface({ input: process.stdin, output: process.stdout });
+    sharedRl.on('line', (line) => {
+      if (confirmLineWaiters.length > 0) confirmLineWaiters.shift()(line);
+      else confirmLineQueue.push(line);
     });
-  });
+    sharedRl.on('close', () => {
+      confirmInputClosed = true;
+      while (confirmLineWaiters.length > 0) confirmLineWaiters.shift()('');
+    });
+  }
+  return sharedRl;
+}
+
+function closeConfirmReader() {
+  if (sharedRl) { sharedRl.close(); sharedRl = null; }
+  confirmLineQueue.length = 0;
+  confirmInputClosed = false;
+}
+
+async function confirm(question) {
+  ensureConfirmReader();
+  process.stdout.write(chalk.yellow(`\n  ${question} `));
+  let answer;
+  if (confirmLineQueue.length > 0) answer = confirmLineQueue.shift();
+  else if (confirmInputClosed) answer = '';
+  else answer = await new Promise((resolve) => confirmLineWaiters.push(resolve));
+  if (!process.stdin.isTTY) console.log(answer);
+  const a = answer.trim().toLowerCase();
+  if (a === 'y' || a === 'yes') return 'yes';
+  if (a === 's' || a === 'skip') return 'skip';
+  return 'no';
 }
 
 // =============================================================================
@@ -565,6 +614,11 @@ async function autoFixAgentFindings(rootPath, _options) { // praxis-ignore — f
 // =============================================================================
 
 export async function remediateCommand(targetPath = '.', options = {}) {
+  try { return await remediateCommandInner(targetPath, options); }
+  finally { closeConfirmReader(); }
+}
+
+async function remediateCommandInner(targetPath = '.', options = {}) {
   const absolutePath = path.resolve(targetPath);
 
   if (!fs.existsSync(absolutePath)) {
@@ -587,7 +641,18 @@ export async function remediateCommand(targetPath = '.', options = {}) {
   spinner.stop();
 
   if (scanResults.length === 0) {
-    output.success('No secrets found — nothing to remediate!');
+    output.success('No secrets found - nothing to remediate!');
+    if (options.all) {
+      const autoFixResults = await autoFixAgentFindings(absolutePath, options);
+      if (autoFixResults.length > 0) {
+        console.log();
+        output.success(`Auto-fixed ${autoFixResults.length} additional issue(s):`);
+        for (const r of autoFixResults) console.log(chalk.gray(`    ✓ ${r}`));
+        if (options.stage) {
+          stageFiles(autoFixResults.map(r => r.split(' — ')[0]).filter(f => fs.existsSync(path.resolve(absolutePath, f))), absolutePath);
+        }
+      }
+    }
     console.log(chalk.gray('\n  Run praxis scan . to double-check.'));
     return;
   }
@@ -699,6 +764,45 @@ export async function remediateCommand(targetPath = '.', options = {}) {
   if (addedVars.length > 0) {
     output.success(`.env updated with ${addedVars.length} variable(s)`);
   }
+
+  // ── 9b. Undo ledger ─────────────────────────────────────────────────────
+  // Record applied edits in .praxis/fixes.jsonl (same FixPlan shape the
+  // interactive fixer writes) so `praxis fix undo` can reverse quick fixes
+  // too. Previously quick fixes left only .praxis-backup/ copies and undo
+  // reported "No fix log found" (E2E defect, 2026-12-12). Best-effort: the
+  // backup directory remains as fallback if the ledger write fails.
+  try {
+    const ledgerDir = path.join(absolutePath, '.praxis');
+    fs.mkdirSync(ledgerDir, { recursive: true });
+    const entries = modifiedFiles.map(f => {
+      const item = plan.find(p => p.file === f);
+      const relPath = path.relative(absolutePath, f);
+      return {
+        timestamp: new Date().toISOString(),
+        file: relPath,
+        findings: item.changes.map(c => ({ title: 'Hardcoded secret removed (fix quick)', line: c.lineNum, severity: 'high', rule: 'SECRET_REMEDIATION' })),
+        plan: {
+          summary: 'fix quick: secrets moved to environment variables',
+          files: [{
+            path: relPath,
+            // Chain edits per line: each step's find is the previous step's
+            // cumulative result, so undo can reverse multi-secret lines.
+            edits: (() => {
+              const prevByLine = new Map();
+              return item.changes.map(c => {
+                const find = prevByLine.get(c.lineNum) ?? c.originalLine;
+                prevByLine.set(c.lineNum, c.newLine);
+                return { find, replace: c.newLine };
+              });
+            })(),
+          }],
+        },
+        verified: true,
+        verificationClass: 'quick',
+      };
+    });
+    fs.appendFileSync(path.join(ledgerDir, 'fixes.jsonl'), entries.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+  } catch { /* best-effort ledger; .praxis-backup/ remains the fallback */ }
 
   // ── 10. Update .env.example ───────────────────────────────────────────────
   updateEnvExample(absolutePath, allEnvVars);

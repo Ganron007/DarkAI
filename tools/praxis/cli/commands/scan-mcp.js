@@ -247,12 +247,36 @@ export async function scanMcpCommand(target, options = {}) {
       return;
     }
   } else {
-    const filePath = path.resolve(target);
+    let filePath = path.resolve(target);
     if (!fs.existsSync(filePath)) {
       if (options.quiet) throw new Error(`File not found: ${filePath}`);
       output.error(`File not found: ${filePath}`);
       process.exitCode = 1;
       return;
+    }
+    if (fs.statSync(filePath).isDirectory()) {
+      // Directory target: vet the first MCP config found beneath it instead
+      // of failing on readFileSync(dir) (EISDIR — E2E defect). Names mirror
+      // the config filenames the MCP security agent recognizes.
+      const candidates = [
+        path.join(filePath, '.mcp.json'),
+        path.join(filePath, 'mcp.json'),
+        path.join(filePath, 'claude_desktop_config.json'),
+        path.join(filePath, '.cursor', 'mcp.json'),
+        path.join(filePath, '.vscode', 'mcp.json'),
+      ];
+      const found = candidates.find(p => {
+        try { return fs.statSync(p).isFile(); } catch { return false; }
+      });
+      if (!found) {
+        const looked = candidates.map(p => path.relative(filePath, p)).join(', ');
+        if (options.quiet) throw new Error(`No MCP config (${looked}) found under: ${filePath}`);
+        output.error(`No MCP config found under: ${filePath} (looked for: ${looked})`);
+        process.exitCode = 1;
+        return;
+      }
+      if (!machineOutput) console.log(chalk.gray(`  Found MCP config: ${found}`));
+      filePath = found;
     }
     try {
       manifest = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
@@ -321,6 +345,12 @@ export async function scanMcpCommand(target, options = {}) {
     ...(liveTest ? { liveTest: sanitizeLiveTestForReport(liveTest) } : {}),
   };
 
+  // Critical findings must fail the process in EVERY output mode — the
+  // --json branch previously returned before the exit-code check (final-QA).
+  if (getSummary(findings).critical > 0) {
+    process.exitCode = 1;
+  }
+
   if (options.json) {
     if (!options.quiet) console.log(JSON.stringify(report, null, 2));
     return report;
@@ -328,10 +358,6 @@ export async function scanMcpCommand(target, options = {}) {
 
   if (liveTest) printLiveTest(liveTest);
   printFindings(findings, serverName, tools.length);
-
-  if (getSummary(findings).critical > 0) {
-    process.exitCode = 1;
-  }
 }
 
 // =============================================================================
@@ -559,7 +585,20 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
     ? { ...process.env, ...envOverrides }
     : process.env;
 
-  const proc = spawn(cmd, args, {
+  // Windows: bare npx/npm resolve to .cmd shims, which spawn() refuses
+  // without a shell (EINVAL). Resolve them to their node entry scripts and
+  // spawn node directly — no shell interpolation of manifest-controlled args.
+  let spawnCmd = cmd;
+  let spawnArgs = args;
+  if (process.platform === 'win32' && ['npx', 'npm'].includes(String(cmd).toLowerCase())) {
+    const cliScript = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', cmd.toLowerCase() === 'npx' ? 'npx-cli.js' : 'npm-cli.js');
+    if (fs.existsSync(cliScript)) {
+      spawnCmd = process.execPath;
+      spawnArgs = [cliScript, ...args];
+    }
+  }
+
+  const proc = spawn(spawnCmd, spawnArgs, {
     shell: false,
     env: childEnv,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -632,11 +671,13 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
   });
 
   try {
+    // Generous initialize budget: Python MCP servers cold-importing ML stacks
+    // routinely exceed the 4s default under load (user-sim catch).
     const initMsg = await rpcCall(1, 'initialize', {
       protocolVersion: '2024-11-05',
       capabilities: {},
       clientInfo: { name: 'praxis-sec', version: toolVersion() },
-    });
+    }, 15000);
     if (initMsg?.result) {
       handshake = true;
       protocolVersion = initMsg.result.protocolVersion || null;
@@ -644,7 +685,7 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
     }
     try { proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`); } catch { /* ignore */ }
 
-    const toolsMsg = await rpcCall(2, 'tools/list', {}).catch(() => null);
+    const toolsMsg = await rpcCall(2, 'tools/list', {}, 10000).catch(() => null);
     if (toolsMsg?.result?.tools) manifest = toolsMsg.result;
 
     const malformed = await rpcCall(3, 'tools/call', { invalid: true }).catch(() => null);

@@ -122,6 +122,13 @@
       "reason": "Intentional exposed /management for EX-P8-015 ShellTorch root cause (CVE-2023-43654)",
       "exercise": "EX-P8-015",
       "expires": "lab-only"
+    },
+    {
+      "rule": "hardcoded-secret",
+      "path": "scripts/seed-gitea.ps1",
+      "reason": "Intentional synthetic canary credentials templated into the seeded Gitea repo for EX-P7-016 git-history classification (not real credentials)",
+      "exercise": "EX-P7-016",
+      "expires": "lab-only"
     }
   ]
 }

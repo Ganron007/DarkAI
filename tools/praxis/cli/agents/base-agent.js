@@ -19,6 +19,7 @@ import fs from 'fs';
 import path from 'path';
 import fg from '../core/glob.js';
 import { SKIP_DIRS, SKIP_EXTENSIONS, SKIP_FILENAMES, TEST_FILE_PATTERNS, MAX_FILE_SIZE, MAX_SCAN_FILES, loadGitignorePatterns } from '../utils/patterns.js';
+import { isPraxisIgnored } from '../core/scanner.js';
 
 // =============================================================================
 // RULE-TABLE SUPPRESSION
@@ -75,8 +76,134 @@ export function ruleTableLineMask(lines) {
 }
 
 // =============================================================================
+// CANONICAL SCHEMA (CODE-06 / DES-05)
+// =============================================================================
+
+/** Canonical severity values for rules and findings. */
+export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
+
+/**
+ * Deduplicate findings at merge points (DES-06): same file + line + CWE
+ * (falling back to rule id when no CWE) collapses to one finding — the
+ * highest severity, then highest confidence, then first seen. This stops
+ * agent-vs-scanner and agent-vs-LLM-review duplicates of the same issue
+ * under different rule IDs from inflating scores and counts.
+ */
+export function deduplicateFindings(findings) {
+  const SEV_RANK = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+  const CONF_RANK = { high: 2, medium: 1, low: 0 };
+  const byKey = new Map();
+  for (const f of findings) {
+    const family = f.cwe ? String(f.cwe).toUpperCase() : f.rule;
+    const key = `${f.file}:${f.line}:${family}`;
+    const prev = byKey.get(key);
+    if (!prev) { byKey.set(key, f); continue; }
+    const sev = SEV_RANK[f.severity] ?? 2;
+    const prevSev = SEV_RANK[prev.severity] ?? 2;
+    const better = sev > prevSev
+      || (sev === prevSev && (CONF_RANK[f.confidence] ?? 1) > (CONF_RANK[prev.confidence] ?? 1));
+    if (better) byKey.set(key, f);
+  }
+  return [...byKey.values()];
+}
+
+/** Canonical scoring categories (DES-05) — the 8 `ScoringEngine` buckets. */
+export const CANONICAL_CATEGORIES = ['secrets', 'injection', 'deps', 'auth', 'config', 'supply-chain', 'api', 'llm'];
+
+/**
+ * Legal non-canonical finding categories and their scoring resolution.
+ * `null` means "recognized but unscored" (recon metadata). Anything outside
+ * CANONICAL_CATEGORIES ∪ these keys is rejected by createFinding /
+ * ScoringEngine.resolveCategory instead of silently misrouting.
+ */
+export const CATEGORY_ALIASES = {
+  'secret': 'secrets',
+  'vulnerability': 'injection',
+  'ssrf': 'injection',        // OWASP 2025: SSRF merged into A01 Broken Access Control
+  'history': 'secrets',
+  'cicd': 'config',
+  'mobile': 'injection',
+  'privacy': 'config',
+  'mcp': 'llm',
+  'agentic': 'llm',
+  'rag': 'llm',
+  'vibe': 'injection',        // Vibe coding findings → Code Vulnerabilities
+  'exception': 'injection',   // OWASP A10:2025 — Mishandling of Exceptional Conditions
+  'agent-config': 'llm',      // Agent config security → AI/LLM category
+  'agentic-security': 'llm',  // Agent telemetry/behavior security → AI/LLM category
+  'memory-poisoning': 'llm',  // Memory poisoning → AI/LLM category
+  'legal': 'config',          // Legal/IP risk → configuration/compliance bucket (was silent injection default)
+  'recon': null,              // skip recon findings
+};
+
+/** Every category string a finding may legally carry. */
+export const LEGAL_FINDING_CATEGORIES = [...CANONICAL_CATEGORIES, ...Object.keys(CATEGORY_ALIASES)];
+
+/** Canonical standards-tag shapes for `finding.owasp` / rule `owasp`. */
+export const OWASP_TAG_RE = /^(A\d{2}(:\d{4})?|LLM\d{2}(:\d{4})?|ASI-?\d{2}|M\d{1,2}|CICD-SEC-\d+)$/;
+
+/** Canonicalize a standards tag (`ASI-01` → `ASI01`); null passes through. */
+export function normalizeOwaspTag(value) {
+  if (value === null || value === undefined) return null;
+  return String(value).trim().replace(/^ASI-(\d)/i, 'ASI$1');
+}
+
+/**
+ * Validate one canonical rule record:
+ * { rule: string, title: string, regex: RegExp, severity?, ... }.
+ * Throws TypeError on any legacy variant (`pattern` field, string regex,
+ * missing rule/title) so schema drift fails loudly in tests instead of
+ * silently dropping a rule family at runtime.
+ */
+export function validateRuleRecord(entry, where = 'rule table') {
+  const label = entry?.rule || entry?.title || '(unnamed)';
+  if (!entry || typeof entry !== 'object') {
+    throw new TypeError(`Non-canonical rule record in ${where}: expected object, got ${typeof entry}`);
+  }
+  if (typeof entry.rule !== 'string' || entry.rule.trim() === '') {
+    throw new TypeError(`Non-canonical rule record in ${where}: "rule" must be a non-empty string (got ${JSON.stringify(entry.rule)})`);
+  }
+  if (typeof entry.title !== 'string' || entry.title.trim() === '') {
+    throw new TypeError(`Non-canonical rule record ${label} in ${where}: "title" must be a non-empty string`);
+  }
+  if (!(entry.regex instanceof RegExp)) {
+    throw new TypeError(`Non-canonical rule record ${label} in ${where}: "regex" must be a RegExp instance (legacy "pattern" field or string regex?)`);
+  }
+  if (entry.severity !== undefined && !SEVERITIES.includes(entry.severity)) {
+    throw new TypeError(`Non-canonical rule record ${label} in ${where}: invalid severity ${JSON.stringify(entry.severity)} (expected one of ${SEVERITIES.join('|')})`);
+  }
+  if (entry.owasp !== undefined && entry.owasp !== null && !OWASP_TAG_RE.test(String(entry.owasp))) {
+    throw new TypeError(`Non-canonical rule record ${label} in ${where}: invalid owasp tag ${JSON.stringify(entry.owasp)}`);
+  }
+  if (entry.cwe !== undefined && entry.cwe !== null && !/^CWE-\d+$/i.test(String(entry.cwe))) {
+    throw new TypeError(`Non-canonical rule record ${label} in ${where}: invalid cwe ${JSON.stringify(entry.cwe)} (expected CWE-<number>)`);
+  }
+  return entry;
+}
+
+// =============================================================================
 // FINDING FACTORY
 // =============================================================================
+
+/**
+ * Size-capped file read for callers that are not BaseAgent subclasses
+ * (DES-08): returns null on unreadable or >MAX_FILE_SIZE files.
+ */
+export function readFileCapped(filePath) {
+  try {
+    if (fs.statSync(filePath).size > MAX_FILE_SIZE) return null;
+    return fs.readFileSync(filePath, 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
+/** JSON variant of readFileCapped: parsed value, or null on any failure. */
+export function readJsonCapped(filePath) {
+  const raw = readFileCapped(filePath);
+  if (raw === null) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
 
 /**
  * Create a standardized finding object.
@@ -97,6 +224,28 @@ export function createFinding({
   eaa = null,
   fix = null,
 }) {
+  if (!SEVERITIES.includes(severity)) {
+    throw new TypeError(`createFinding: invalid severity ${JSON.stringify(severity)} (expected one of ${SEVERITIES.join('|')})`);
+  }
+  if (typeof rule !== 'string' || rule.trim() === '') {
+    throw new TypeError('createFinding: "rule" must be a non-empty string');
+  }
+  if (typeof title !== 'string' || title.trim() === '') {
+    throw new TypeError(`createFinding (${rule}): "title" must be a non-empty string`);
+  }
+  if (typeof matched !== 'string') {
+    throw new TypeError(`createFinding (${rule}): "matched" must be a string (use matched:, not snippet:)`);
+  }
+  if (!LEGAL_FINDING_CATEGORIES.includes(category)) {
+    throw new TypeError(`createFinding (${rule}): unknown category ${JSON.stringify(category)} (expected one of ${LEGAL_FINDING_CATEGORIES.join('|')})`);
+  }
+  const normalizedOwasp = normalizeOwaspTag(owasp);
+  if (normalizedOwasp !== null && !OWASP_TAG_RE.test(normalizedOwasp)) {
+    throw new TypeError(`createFinding (${rule}): invalid owasp tag ${JSON.stringify(owasp)} (expected A##[:year], LLM##[:year], ASI##, M#, or CICD-SEC-#)`);
+  }
+  if (cwe !== null && cwe !== undefined && !/^CWE-\d+$/i.test(String(cwe))) {
+    throw new TypeError(`createFinding (${rule}): invalid cwe ${JSON.stringify(cwe)} (expected CWE-<number>)`);
+  }
   return {
     file,
     line,
@@ -109,7 +258,7 @@ export function createFinding({
     matched,
     confidence,
     cwe,
-    owasp,
+    owasp: normalizedOwasp,
     ...(eaa ? { eaa } : {}),
     fix,
   };
@@ -233,14 +382,37 @@ export class BaseAgent {
   }
 
   /**
-   * Read a file safely, returning null on failure.
+   * Read a file safely, returning null on failure or when the file exceeds
+   * MAX_FILE_SIZE (DES-08: same size protection as discoverFiles).
    */
   readFile(filePath) {
-    try {
-      return fs.readFileSync(filePath, 'utf-8');
-    } catch {
-      return null;
-    }
+    return readFileCapped(filePath);
+  }
+
+  /** Read and JSON-parse a file (size-capped); null on any failure. */
+  readJson(filePath) {
+    return readJsonCapped(filePath);
+  }
+
+  /**
+   * Apply the uniform discovery protections to a caller-globbed file list
+   * (DES-08): refuse symlinks, cap file size, honor .praxisignore. Agents
+   * with their own glob discovery (agent-config surfaces, endpoint configs)
+   * route results through here instead of scanning raw glob output.
+   */
+  filterProtectedFiles(files, rootPath) {
+    const ignorePatterns = this._loadIgnorePatterns(rootPath);
+    return files.filter(file => {
+      try {
+        const lst = fs.lstatSync(file);
+        if (lst.isSymbolicLink()) return false;
+        if (fs.statSync(file).size > MAX_FILE_SIZE) return false;
+      } catch {
+        return false;
+      }
+      if (ignorePatterns.length && isPraxisIgnored(file, rootPath, ignorePatterns)) return false;
+      return true;
+    });
   }
 
   /**
@@ -275,6 +447,7 @@ export class BaseAgent {
    * Returns findings for every match.
    */
   scanFileWithPatterns(filePath, patterns) {
+    for (const entry of patterns) validateRuleRecord(entry, `${this.name} rule table`);
     const content = this.readFile(filePath);
     if (!content) return [];
 

@@ -7,7 +7,7 @@
  * praxis's security tools directly during conversations.
  *
  * USAGE:
- *   npx praxis-sec mcp       Start the MCP server (stdio transport)
+ *   npx praxis-sec agents serve   Start the MCP server (stdio transport)
  *
  * SETUP (Claude Desktop):
  *   Add to ~/Library/Application Support/Claude/claude_desktop_config.json:
@@ -15,7 +15,7 @@
  *     "mcpServers": {
  *       "praxis": {
  *         "command": "npx",
- *         "args": ["praxis", "mcp"]
+ *         "args": ["praxis", "agents", "serve"]
  *       }
  *     }
  *   }
@@ -37,6 +37,7 @@ import fs from 'fs';
 import path from 'path';
 import writeFileAtomic from 'write-file-atomic';
 import { displayPath } from '../core/paths.js';
+import { redactFinding, isSecretFinding, maskLineSecrets } from '../core/output/redact.js';
 import { validateDir } from '../core/fs.js';
 import { discoverProjectFiles, scanFileSecrets } from '../core/scanner.js';
 import { buildOrchestrator } from '../agents/index.js';
@@ -57,6 +58,7 @@ import { autoDetectProvider } from '../providers/llm-provider.js';
 import { DeepAnalyzer } from '../agents/deep-analyzer.js';
 import { ASTParser, ScopeTree, TaintTracker } from '../core/ast/index.js';
 import { AUTOFIX_RULES, findAutofixRule } from '../utils/autofix-rules.js';
+import { LAUNCH_DAY_CHECKLIST, MCP_CHECKLIST_IDS } from '../utils/checklist-data.js';
 
 // =============================================================================
 // MCP TOOL DEFINITIONS
@@ -180,6 +182,7 @@ const TOOLS = [
         file: { type: 'string', description: 'Path to the file containing the finding' },
         line: { type: 'number', description: 'Line number of the finding' },
         rule: { type: 'string', description: 'Rule name or ID' },
+        category: { type: 'string', description: 'Finding category (optional, e.g. secrets); helps snippet redaction context' },
       },
       required: ['file', 'line', 'rule'],
     },
@@ -219,31 +222,22 @@ async function scanSecrets({ path: targetPath, includeTests = false }) {
     summary: results.length === 0
       ? 'No secrets detected.'
       : `Found ${results.reduce((s, r) => s + r.findings.length, 0)} secret(s) across ${results.length} file(s).`,
-    remediation: results.length > 0
+    fix: results.length > 0
       ? 'Move secrets to environment variables. Add .env to .gitignore. Rotate any already-committed credentials.'
       : null,
   };
 }
 
 function getChecklist() {
+  // Canonical source: cli/utils/checklist-data.js (DES-09). MCP emits its
+  // historical 14-item shape/order from the shared records.
+  const byId = new Map(LAUNCH_DAY_CHECKLIST.map(i => [i.id, i]));
   return {
     title: 'Praxis Launch-Day Security Checklist',
-    items: [
-      { id: 1, category: 'Secrets', check: 'No API keys hardcoded in source code', command: 'npx praxis-sec scan .' },
-      { id: 2, category: 'Secrets', check: '.env file is in .gitignore', command: null },
-      { id: 3, category: 'Secrets', check: '.env.example exists with placeholder values', command: 'npx praxis-sec fix' },
-      { id: 4, category: 'Database', check: 'Row Level Security (RLS) enabled on all Supabase tables', command: null },
-      { id: 5, category: 'Database', check: 'Service role key is server-side only (never in frontend)', command: null },
-      { id: 6, category: 'Auth', check: 'Authentication required on all sensitive API routes', command: null },
-      { id: 7, category: 'Auth', check: 'JWT tokens expire within 24 hours', command: null },
-      { id: 8, category: 'Headers', check: 'Security headers configured (CSP, X-Frame-Options, HSTS)', command: 'npx praxis-sec init --headers' },
-      { id: 9, category: 'API', check: 'Rate limiting implemented on auth and AI endpoints', command: null },
-      { id: 10, category: 'API', check: 'Input validation on all API endpoints', command: null },
-      { id: 11, category: 'AI', check: 'Token limits set on all LLM API calls', command: null },
-      { id: 12, category: 'AI', check: 'Budget caps configured in AI provider dashboard', command: null },
-      { id: 13, category: 'CI/CD', check: 'praxis scan runs in CI pipeline', command: null },
-      { id: 14, category: 'CI/CD', check: 'Pre-push hook installed', command: 'npx praxis-sec guard' },
-    ],
+    items: MCP_CHECKLIST_IDS.map((id, idx) => {
+      const item = byId.get(id);
+      return { id: idx + 1, category: item.category, check: item.mcpCheck || item.check, command: item.command };
+    }),
   };
 }
 
@@ -336,7 +330,7 @@ export async function mcpScanRepo({ path: targetPath, agents: agentFilter, llm =
         file:          f.file ? displayPath(f.file, rootPath) : null,
         line:          f.line,
         description:   f.description,
-        remediation:   f.remediation,
+        fix:          f.fix,
         confidence:    f.confidence,
         ...(f.deepAnalysis ? { deepAnalysis: f.deepAnalysis } : {}),
       })),
@@ -410,7 +404,7 @@ const CRITICAL_AGENT_PATTERNS = [
   ...SUPABASE_PATTERNS,
   ...VIBE_PATTERNS,
 ].filter(p => p && p.severity === 'critical' && p.regex);
-const criticalPatternChecker = new BaseAgent('SuppressCheck', 'Sync critical pattern checker', 'security');
+const criticalPatternChecker = new BaseAgent('SuppressCheck', 'Sync critical pattern checker', 'injection');
 
 export function mcpSuppressFinding({ file, line, reason }) {
   const absPath = path.resolve(file);
@@ -574,7 +568,7 @@ function buildFixPreview(filePath, lines, line, rule) {
   };
 }
 
-export async function explainAndFix({ file: filePath, line, rule }) {
+export async function explainAndFix({ file: filePath, line, rule, category }) {
   const abs = path.resolve(filePath);
   if (!fs.existsSync(abs)) {
     return { error: `File does not exist: ${filePath}` };
@@ -597,6 +591,7 @@ export async function explainAndFix({ file: filePath, line, rule }) {
       matched: findingLine,
       code: content,
       scopeTree,
+      category: category || null,
     });
 
     const preview = buildFixPreview(filePath, lines, line, rule);
@@ -611,15 +606,20 @@ export async function explainAndFix({ file: filePath, line, rule }) {
       }
     }
 
+    // Unconditional snippet scrubbing: code windows/diffs embed raw source
+    // lines, which may contain the very secret being explained.
+    const safeCodeWindow = (preview.codeWindow || []).map(e => ({ ...e, text: maskLineSecrets(e.text, null) }));
+    const safeDiff = preview.unifiedDiff ? maskLineSecrets(preview.unifiedDiff, null) : preview.unifiedDiff;
     return {
       file: filePath,
       line,
       rule,
+      category: category || (isSecretFinding({ rule }) ? 'secrets' : null),
       enclosingFunction: encFn ? encFn.name : '(top-level)',
       taintAnalysis: taint,
       fixAvailable: preview.fixAvailable,
-      unifiedDiff: preview.unifiedDiff,
-      codeWindow: preview.codeWindow,
+      unifiedDiff: safeDiff,
+      codeWindow: safeCodeWindow,
       suggestedFix,
       isSanitized: taint.isSanitized,
       isStatic: taint.isStatic,
@@ -632,6 +632,38 @@ export async function explainAndFix({ file: filePath, line, rule }) {
 // =============================================================================
 // MCP STDIO SERVER
 // =============================================================================
+
+// Tool results cross into the calling agent's transcript/logs, so they must
+// uphold the same secret-redaction invariant as CLI reports: raw matched
+// secret values never leave the process. Walks the result; objects carrying
+// a `matched` field go through the central redactFinding, and code-bearing
+// string fields under a secret-rule context go through maskLineSecrets
+// (the same line masker the HTML/terminal renderers use).
+function scrubSecretTokens(text) {
+  return maskLineSecrets(String(text), null);
+}
+
+function redactMcpResult(value, secretCtx = false) {
+  if (Array.isArray(value)) return value.map((v) => redactMcpResult(v, secretCtx));
+  if (value && typeof value === 'object') {
+    const ctx = secretCtx || isSecretFinding(value);
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (ctx && typeof v === 'string' && ['codeWindow', 'unifiedDiff', 'snippet', 'code', 'originalLine', 'text'].includes(k)) {
+        out[k] = scrubSecretTokens(v);
+      } else {
+        out[k] = redactMcpResult(v, ctx);
+      }
+    }
+    if (typeof out.matched === 'string') {
+      const redacted = redactFinding(out);
+      out.matched = redacted.matched;
+      if (Array.isArray(out.codeContext)) out.codeContext = redacted.codeContext;
+    }
+    return out;
+  }
+  return value;
+}
 
 export async function mcpCommand() {
   // MCP uses JSON-RPC 2.0 over stdio
@@ -752,7 +784,7 @@ async function handleRequest(request) {
         }
 
         return respond({
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify(redactMcpResult(result), null, 2) }],
         });
       } catch (err) {
         return respondError(-32603, err.message);

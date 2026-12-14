@@ -6,10 +6,9 @@
  *
  * Canonical entry point. Commands are organized into eight verb-led groups
  * (`scan`, `fix`, `agents`, `intel`, `report`, `project`, `rules`, `web`)
- * plus top-level shortcuts (`vibe`, `score`, `hooks`, and no-arg REPL;
- * `redteam <endpoint>` is a deprecated hidden compatibility shim — live
- * runtime testing belongs in RedStrike), with legacy flat aliases kept for
- * backward compatibility:
+ * plus top-level shortcuts (`vibe`, `score`, `hooks`, and no-arg REPL),
+ * with legacy flat aliases kept for backward compatibility. Live runtime
+ * testing belongs in RedStrike (`praxis redteam` was removed in v2.0.0):
  *
  *   praxis scan       run security scans
  *   praxis fix        apply remediations
@@ -81,7 +80,6 @@ import { runLiveAdvisories } from '../commands/live-advisories.js';
 import { envAuditCommand } from '../commands/env-audit.js';
 import { autofixCommand } from '../commands/autofix.js';
 import { teamReportCommand } from '../commands/team-report.js';
-import { redteamCommand } from '../commands/redteam.js';
 import { memoryCommand } from '../utils/security-memory.js';
 import { playbookCommand } from '../utils/scan-playbook.js';
 import { listPluginFiles, scaffoldPlugin } from '../utils/plugin-loader.js';
@@ -104,10 +102,6 @@ function parseIntArg(flagName) {
     }
     return parsed;
   };
-}
-
-function collectHeader(value, previous = []) {
-  return previous.concat([value]);
 }
 
 program
@@ -276,7 +270,6 @@ scan
 
 scan
   .command('ai [path]')
-  .alias('redteam')
   .description('AI/LLM/ML & agentic static risk assessment pack (28 agents)')
   .option('--agents <list>', 'Comma-separated list of agents to run')
   .option('--json', 'Output results as JSON')
@@ -287,6 +280,7 @@ scan
   .option('--results-dir <dir>', 'Alias for --out-dir')
   .option('--no-deps', 'Skip dependency audit')
   .option('--no-ai', 'Skip AI classification')
+  .option('--no-cache', 'Force full rescan')
   .option('--ai-limit <n>', 'Max findings to send to AI classification, severity-prioritized (default: 100)', parseIntArg('--ai-limit'))
   .option('--keep-ai-fp', 'Keep findings marked FALSE_POSITIVE by AI in scored output')
   .option('--deep', 'LLM-powered taint analysis')
@@ -301,6 +295,18 @@ scan
   .option('--budget <cents>', 'Max spend in cents', parseIntArg('--budget'))
   .option('-v, --verbose', 'Verbose output')
   .action(redTeamCommand);
+
+// CORE-10 (v2.0.0): `scan redteam` was removed. Without this hidden stub the
+// default `full` subcommand silently swallows 'redteam' as a path argument;
+// the stub makes the old spelling fail with a clear unknown-command error.
+scan
+  .command('redteam', { hidden: true })
+  .description('Removed in v2.0.0 — use `praxis scan ai`')
+  .action(() => {
+    console.error(`error: unknown command 'scan redteam'`);
+    console.error(`Did you mean 'scan ai'? The deprecated 'scan redteam' alias was removed in v2.0.0 (use RedStrike for active runtime red-team testing).`);
+    process.exitCode = 1;
+  });
 
 scan
   .command('standard [name] [path]')
@@ -325,6 +331,7 @@ scan
   .option('--results-dir <dir>', 'Alias for --out-dir')
   .option('--json', 'JSON output')
   .option('--no-deps', 'Skip dependency audit')
+  .option('--no-cache', 'Force full rescan')
   .option('--baseline', 'Only check new findings (not in baseline)')
   .option('--github-pr', 'Post findings as a GitHub PR comment')
   .option('--strict-intel', 'Fail if threat-intel feed is stale')
@@ -346,6 +353,7 @@ fix
   .option('--severity <level>', 'Minimum severity to fix', 'low')
   .option('--provider <name>', 'LLM provider')
   .option('--model <model>', 'Specific model name')
+  .option('--base-url <url>', 'Custom base URL for the LLM provider (e.g. local Ollama endpoint)')
   .option('--think', 'Enable extended thinking')
   .option('--allow-dirty', 'Allow running with uncommitted changes')
   .option('--branch [name]', 'Create a branch and commit one fix per file')
@@ -393,6 +401,7 @@ fix
   .command('env-template')
   .description('Generate a .env.example with placeholder values from found secrets')
   .option('--dry-run', 'Preview without writing')
+  .option('--force', 'Overwrite existing .env.example')
   .action(legacyFixCommand);
 
 // =============================================================================
@@ -440,14 +449,6 @@ agents
   .command('serve')
   .description('Start praxis as an MCP server (Claude Desktop, Cursor, Windsurf)')
   .action(mcpCommand);
-
-program
-  .command('redteam [endpoint]', { hidden: true })
-  .description('[Deprecated — use RedStrike for runtime red-teaming] Minimal endpoint probe')
-  .option('--header <header>', 'Custom HTTP header (can specify multiple)', collectHeader, [])
-  .option('--timeout <ms>', 'Timeout in ms (default: 10000)', parseIntArg('--timeout'))
-  .option('--json', 'Output results as JSON')
-  .action(redteamCommand);
 
 // =============================================================================
 // intel — threat-intelligence operations
@@ -715,11 +716,12 @@ rules
 
 program
   .command('web')
-  .description('Local web UI for scans and scan projects (read-only; loopback by default)')
+  .description('Local web UI for scans and scan projects (loopback by default; --enable-fix opts into loopback-only fix approval)')
   .option('--port <port>', 'Port to listen on', '7317')
   .option('--host <host>', 'Host to bind (non-loopback requires --allow-remote and --token)', '127.0.0.1')
   .option('--allow-remote', 'Permit a non-loopback bind (requires --token)', false)
   .option('--token <token>', 'Bearer token required for every request when remotely bound')
+  .option('--enable-fix', 'Enable loopback-only fix approval: previewed, nonce-gated applies (refused on non-loopback binds)', false)
   .action(webCommand);
 
 program
@@ -766,6 +768,7 @@ legacy('ci [path]', 'CI/CD mode: scan, score, exit 1 on failure (alias of `scan 
   ['--results-dir <dir>', 'Alias for --out-dir'],
   ['--json', 'JSON output'],
   ['--no-deps', 'Skip dependency audit'],
+  ['--no-cache', 'Force full rescan'],
   ['--baseline', 'Only check new findings (not in baseline)'],
   ['--github-pr', 'Post findings as a GitHub PR comment'],
   ['--strict-intel', 'Fail if threat-intel feed is stale'],
@@ -773,9 +776,9 @@ legacy('ci [path]', 'CI/CD mode: scan, score, exit 1 on failure (alias of `scan 
 ]).action(ciCommand);
 
 legacy('audit [path]', 'Audit agent configs (CLAUDE.md, .cursorrules, MCP, skills) — alias of `agents audit`', [
-  ['--trust-plugins', 'Execute trusted local .praxis/agents plugins with your permissions'],
   ['--fix', 'Auto-harden agent configurations'],
   ['--preflight', 'Exit non-zero on critical findings (for CI)'],
+  ['--self-test', 'Run synthetic prompt-injection self-tests against agent configs'],
   ['--red-team', 'Simulate adversarial attacks against agent configs'],
   ['--json', 'Output results as JSON'],
 ]).action(openclawCommand);
@@ -783,6 +786,7 @@ legacy('audit [path]', 'Audit agent configs (CLAUDE.md, .cursorrules, MCP, skill
 legacy('openclaw [path]', 'Agent-config security audit (alias of `agents audit`)', [
   ['--fix', 'Auto-harden agent configurations'],
   ['--preflight', 'Exit non-zero on critical findings (for CI)'],
+  ['--self-test', 'Run synthetic prompt-injection self-tests against agent configs'],
   ['--red-team', 'Simulate adversarial attacks against agent configs'],
   ['--json', 'Output results as JSON'],
 ]).action(openclawCommand);
@@ -805,7 +809,7 @@ legacy('scan-standard [name] [path]', 'Filter findings by AI-security standard (
   ['--control <id>', 'Filter to a single control within the standard'],
   ['--json', 'Output results as JSON'],
   ['--sarif', 'Output results in SARIF format'],
-  ['--format <name>', 'Output format from the registry (json, sarif)'],
+  ['--format <name>', 'Output format from the registry (json, sarif, compliance)'],
 ]).action((name, targetPath, options) => scanStandardCommand(name, targetPath, options));
 
 legacy('update-intel', 'Refresh threat intel feeds (alias of `intel update`)', [
@@ -882,33 +886,13 @@ legacy('undo [path]', 'Revert the last fix (alias of `fix undo`)', [
 
 legacy('env-template', 'Generate .env.example from found secrets (alias of `fix env-template`)', [
   ['--dry-run', 'Preview without writing'],
+  ['--force', 'Overwrite existing .env.example'],
 ]).action(legacyFixCommand);
-
-legacy('red-team [path]', 'AI/agent risk pack scan (alias of `scan ai`)', [
-  ['--agents <list>', 'Comma-separated list of agents to run'],
-  ['--json', 'Output results as JSON'],
-  ['--sarif', 'Output results in SARIF format'],
-  ['--html [file]', 'Generate HTML security report'],
-  ['--sbom [file]', 'Generate CycloneDX SBOM'],
-  ['--no-deps', 'Skip dependency audit'],
-  ['--no-ai', 'Skip AI classification'],
-  ['--ai-limit <n>', 'Max findings to send to AI classification, severity-prioritized (default: 100)', parseIntArg('--ai-limit')],
-  ['--keep-ai-fp', 'Keep findings marked FALSE_POSITIVE by AI in scored output'],
-  ['--deep', 'LLM-powered taint analysis'],
-  ['--review', 'LLM whole-file review for AI orchestration, RAG, MCP, and authz modules'],
-  ['--review-limit <n>', 'Max files sent to whole-file LLM review (default: 6)', parseIntArg('--review-limit')],
-  ['--swarm', 'AI swarm mode via DeepSeek/Kimi'],
-  ['--think', 'Enable extended thinking mode'],
-  ['--local', 'Use local Ollama model'],
-  ['--model <model>', 'LLM model'],
-  ['--provider <name>', 'LLM provider'],
-  ['--base-url <url>', 'Custom OpenAI-compatible endpoint'],
-  ['--budget <cents>', 'Max spend in cents', parseIntArg('--budget')],
-  ['-v, --verbose', 'Verbose output'],
-]).action(redTeamCommand);
 
 legacy('abom [path]', 'Generate Agent Bill of Materials (alias of `agents bom`)', [
   ['-o, --output <file>', 'Output file path', undefined],
+  ['--out-dir <dir>', 'Report/scan-results output directory'],
+  ['--results-dir <dir>', 'Alias for --out-dir'],
   ['--json', 'Output to stdout as JSON'],
 ]).action(abomCommand);
 
@@ -987,8 +971,8 @@ if (process.argv.length === 2 && process.stdin.isTTY) {
   console.log(chalk.white('  praxis vibe .          ') + chalk.gray('# Emoji-graded score'));
   console.log(chalk.white('  praxis --help          ') + chalk.gray('# Show all groups'));
   console.log();
-  console.log(chalk.gray('Migrating from `praxis`? Any legacy command (audit, ci, mcp, ...) still —'));
-  console.log(chalk.gray('the `praxis` binary continues to work with full back-compat.'));
+  console.log(chalk.gray('Migrating from v1? Legacy commands (audit, ci, mcp, …) still work —'));
+  console.log(chalk.gray('the `praxis` binary continues with full back-compat.'));
   console.log();
   process.exit(0);
 } else {

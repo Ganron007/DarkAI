@@ -249,7 +249,9 @@ export class AgenticSupplyChainAgent extends BaseAgent {
       const p = path.join(rootPath, vercelConfig);
       if (!fs.existsSync(p)) continue;
       try {
-        const cfg = JSON.parse(fs.readFileSync(p, 'utf-8'));
+        const raw = this.readFile(p);
+        if (raw === null) continue;
+        const cfg = JSON.parse(raw);
         this._auditVercelIntegrations(p, cfg, findings);
       } catch { /* skip parse errors */ }
     }
@@ -336,8 +338,13 @@ export class AgenticSupplyChainAgent extends BaseAgent {
       findings.push(...this.scanFileWithPatterns(file, TOKEN_FORWARD_PATTERNS));
     }
 
-    // Also scan workflow files for token forwarding to external MCP servers
+    // Also scan workflow files for token forwarding to external MCP servers —
+    // only when the workflow actually references MCP/agent tooling. A plain
+    // `GITHUB_TOKEN: ${{ secrets... }}` env in ordinary CI is not forwarding
+    // to a third-party tool server (QUAL-02 demonstrated false positive).
     for (const file of ciFiles) {
+      const raw = this.readFile(file);
+      if (!raw || !/(?:\bmcp\b|model[-\s]?context|agent[-\s]?tool)/i.test(raw)) continue;
       findings.push(...this.scanFileWithPatterns(file, [TOKEN_FORWARD_PATTERNS[0]]));
     }
 

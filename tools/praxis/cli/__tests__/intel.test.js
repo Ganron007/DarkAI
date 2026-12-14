@@ -92,6 +92,16 @@ describe('intel merge', async () => {
     knownVulnerableConfigs: [],
   };
 
+  it('preserves existing nvdDetails on --only nvd merges (union, not replace)', () => {
+    const withNvd = { ...seed, nvdDetails: { 'CVE-OLD-1': { id: 'CVE-OLD-1' } } };
+    const merged = mergeIntel(withNvd, [{
+      name: 'nvd', ok: true, fetchedAt: new Date().toISOString(),
+      payload: { details: { 'CVE-NEW-1': { id: 'CVE-NEW-1' } }, fetchedCount: 1, requestedCount: 1, complete: true },
+    }]);
+    assert.ok(merged.nvdDetails['CVE-OLD-1'], 'previously enriched CVE must survive a subset update');
+    assert.ok(merged.nvdDetails['CVE-NEW-1'], 'newly enriched CVE must be present');
+  });
+
   it('bumps version and timestamps the merge', () => {
     const merged = mergeIntel(seed, []);
     assert.equal(merged.version, '1.0.1');
@@ -381,6 +391,19 @@ describe('NVD enrichment crawl', async () => {
     assert.equal(checkpoints[0].requestedCount, 60);
     assert.ok(checkpoints[0].fetchedCount >= 50);
     assert.equal(Object.keys(checkpoints[0].details).length, checkpoints[0].fetchedCount);
+  });
+
+  it('time-boxes the crawl and returns a resumable partial instead of hanging', async () => {
+    const requested = mockNvd();
+    const nvd = await import('../utils/intel/sources/nvd.js');
+    const result = await nvd.fetchAll({
+      cveList: ['CVE-2024-2001', 'CVE-2024-2002', 'CVE-2024-2003'],
+      delayMs: 0,
+      maxEnrichMs: -1,
+    });
+    assert.equal(result.complete, false);
+    assert.equal(requested.length, 0, 'expired budget must not start new requests');
+    assert.match(result.lastError, /time-boxed/);
   });
 
   it('resumes from existingDetails without re-requesting fetched CVEs', async () => {

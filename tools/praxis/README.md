@@ -30,7 +30,7 @@ praxis --version
 
 Requires Node.js 18 or newer. The npm package is **`praxis-sec`**; it installs the **`praxis`** command. Static scanning needs no account or API key. LLM features require a configured cloud or local provider.
 
-GitHub releases and npm publication are separate. The [1.3.0 release notes](docs/RELEASE-1.3.0.md) describe this release; the npm badge shows the version currently published to npm. To use a GitHub release before npm publication, install its attached package tarball, or check out the tag and run `npm ci` followed by `node cli/bin/praxis.js --version`.
+GitHub releases and npm publication are separate. The [2.0.1 release notes](docs/RELEASE-2.0.1.md) describe this release; the npm badge shows the version currently published to npm. To use a GitHub release before npm publication, install its attached package tarball, or check out the tag and run `npm ci` followed by `node cli/bin/praxis.js --version`.
 
 ## Quick start
 
@@ -53,18 +53,20 @@ Scan roots must be directories. Use `praxis --help` and each command's `--help` 
 | Capability | Coverage |
 | --- | --- |
 | AI and agent scanning | Prompt injection, MCP tool abuse, agent memory, model deserialization, RAG, telemetry, agent configuration, and infrastructure inventory |
-| Code analysis | Patterns, token/regex JS/TS and Python parsing, lexical scope tracking, and guardrail detection |
+| Code analysis | Patterns, Acorn ESTree JS/TS and custom Python parsing, lexical scope tracking, cross-file and MCP tool-handler taint analysis, and guardrail detection |
 | Fix workflow | Proposed diffs, approval, atomic writes, available project checks, complete re-scans, failed-fix rollback, and an undo ledger |
 | Live testing | `praxis agents mcp <target> --test-live` for MCP server manifest/fuzzing checks (runtime pentesting lives in RedStrike) |
-| Threat intelligence | Cached advisory and exploit data, a bundled AI threatpack, and optional keyed providers |
+| Threat intelligence | Cached advisory and exploit data, a bundled AI threatpack with Ed25519-signed remote overlays (fail-closed), and optional keyed providers |
 | Standards mapping | OWASP LLM/ML/Agentic, MITRE ATLAS, NIST AI 600-1, AVID, EU AI Act, ISO 42001, and Google SAIF references |
 | Reports | JSON, SARIF, HTML, Markdown, CSV, and print-rendered PDF |
-| CI integration | Severity/score gates, baseline and net-new PR comparison, SARIF upload, and PR summaries |
+| CI integration | Severity/score gates, baseline and net-new PR comparison, SARIF upload, PR summaries, and inline autofix suggestions |
 | Portable rules | Pattern exports with a manifest describing features that cannot be represented as Semgrep rules |
 
 <p align="center">
   <img src="assets/praxis-architecture.svg" alt="Praxis architecture" width="100%">
 </p>
+
+Measured on public benchmarks at 2.0.1: OWASP BenchmarkPython precision 81.5%, recall 63.3% (FPR 8.4%, Youden J 54.9, off-category 288); CyberSecEval prompt-injection recall 33.1% at 0% benign false-positive rate. See the [2.0.1 release notes](docs/RELEASE-2.0.1.md#measured-impact) for the full record.
 
 ## Commands
 
@@ -82,7 +84,7 @@ praxis score      numeric 0–100 score
 praxis hooks      install | remove | status for Claude Code hooks
 ```
 
-`praxis scan ai <directory>` runs the full 28-agent static AI/LLM/ML and supporting code risk assessment pack (legacy `praxis scan redteam` and deprecated `praxis redteam` remain compatibility aliases; use RedStrike for active runtime red-teaming).
+`praxis scan ai <directory>` runs the full 28-agent static AI/LLM/ML and supporting code risk assessment pack (the deprecated `praxis redteam` endpoint prober was removed in v2.0.0; use RedStrike for active runtime red-teaming).
 
 ## Scan status and interpretation
 
@@ -119,7 +121,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Ganron007/Praxis@v1.3.0
+      - uses: Ganron007/Praxis@v2.0.1
         with:
           threshold: '80'
           net-new: 'true'
@@ -131,7 +133,7 @@ jobs:
 
 On pull requests, `net-new` compares the base and head scans. Existing findings are excluded from the introduced-finding gate, but `always-fail-on` and scan failures still fail the job. On other events, the regular gate applies. SARIF and PR comments need their respective write permissions; repository settings and fork PR restrictions can limit them. Disable either integration if those permissions are unavailable.
 
-Pin a release tag or commit for reproducibility. The floating `v1` tag tracks the maintained release line. See [CI integration](docs/USAGE.md#cicd-integration) for inputs, outputs, and plain CLI examples.
+Pin a release tag or commit for reproducibility. The floating `v2` tag tracks the maintained 2.x release line (`v1` remains pinned at 1.6.0 for 1.x consumers). See [CI integration](docs/USAGE.md#cicd-integration) for inputs, outputs, and plain CLI examples.
 
 ## Portable rules
 
@@ -147,7 +149,7 @@ The export manifest identifies pattern rules and explains limitations for AST/ta
 ## Documentation
 
 - [Usage guide](docs/USAGE.md): commands, options, configuration, and reports
-- [1.3.0 release notes](docs/RELEASE-1.3.0.md): AI/LLM/ML core alignment, standards depth, and targeted SAST
+- [2.0.1 release notes](docs/RELEASE-2.0.1.md): stabilization patch — post-2.0.0 audit fixes, no breaking changes
 - [Release procedure](docs/RELEASING.md): versioning, gates, tags, and npm handoff
 - [Threat intelligence](docs/THREAT_INTEL.md): sources, caching, and freshness
 - [Third-party notices](docs/THIRD_PARTY_NOTICES.md): vendored data attribution
@@ -156,7 +158,7 @@ The export manifest identifies pattern rules and explains limitations for AST/ta
 
 ## Scope and limitations
 
-Praxis combines static heuristics, intra-file analysis, optional LLM judgments, and live probes. Findings need review; a completed scan can miss vulnerabilities and can report false positives. Standards tags provide control references and evidence, not compliance certification. LLM verdicts are advisory, and verification depends on the available checks in the target project.
+Praxis combines static heuristics, intra- and cross-file taint analysis (including MCP tool-handler flows), optional LLM judgments, and live probes. Findings need review; a completed scan can miss vulnerabilities and can report false positives. Standards tags provide control references and evidence, not compliance certification. LLM verdicts are advisory, and verification depends on the available checks in the target project.
 
 ## License
 

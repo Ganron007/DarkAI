@@ -151,7 +151,7 @@ For operators beginning this study track:
 | [docs/DARKAI-CURRICULUM-MAP.md](DARKAI-CURRICULUM-MAP.md) | Curriculum ↔ Praxis integration alignment |
 | [tools/PRAXIS-DARKAI.md](../tools/PRAXIS-DARKAI.md) | Praxis commands, MCP mode, plugins, interactive checklist |
 | [tools/PRAXIS-INTEGRATION-IMPROVEMENTS.md](../tools/PRAXIS-INTEGRATION-IMPROVEMENTS.md) | Integration improvement history (all items ✅ done) |
-| [.praxis.policy.json](../.praxis.policy.json) | Policy-as-code — 16 intentional-vuln allowlists with exercise IDs |
+| [.praxis.policy.json](../.praxis.policy.json) | Policy-as-code — 17 intentional-vuln allowlists with exercise IDs |
 | [Deploy_v1_docker/INSTALL.md](../Deploy_v1_docker/INSTALL.md) | Windows + Docker Desktop install guide |
 | [Deploy_v1_docker/deployv1_plan.md](../Deploy_v1_docker/deployv1_plan.md) | Docker v1 deploy reference |
 

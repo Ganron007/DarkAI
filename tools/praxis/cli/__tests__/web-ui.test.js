@@ -46,7 +46,7 @@ after(() => {
 
 const { resolveProject, addProject, getProject, listProjects, removeProject, MAX_PROJECTS } =
   await import('../core/web/projects.js');
-const { resolveBind, isLoopback, createServer } = await import('../core/web/server.js');
+const { resolveBind, isLoopback, isStrictLoopback, createServer } = await import('../core/web/server.js');
 const { JobQueue } = await import('../core/web/jobs.js');
 
 // =============================================================================
@@ -87,6 +87,20 @@ describe('web — bind guard (T4)', () => {
     const r = resolveBind('0.0.0.0', { allowRemote: true, token: 'a'.repeat(32) });
     assert.equal(r.ok, true);
     assert.equal(r.remote, true);
+  });
+
+  it('binds localhost as normalized loopback without token (enable-fix compatible)', () => {
+    const r = resolveBind('localhost', {});
+    assert.equal(r.ok, true);
+    assert.equal(r.host, '127.0.0.1');
+    assert.equal(r.remote, false);
+    assert.equal(isStrictLoopback('localhost'), true);
+  });
+
+  it('keeps strict loopback refusal for non-loopback enable-fix binds', () => {
+    assert.equal(isStrictLoopback('0.0.0.0'), false);
+    assert.equal(isStrictLoopback('192.168.1.5'), false);
+    assert.equal(isStrictLoopback('::'), false);
   });
 });
 
@@ -309,6 +323,46 @@ describe('web — HTTP guards and read-only guarantee', () => {
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   });
 
+  it('reports accurate mode in /api/config (read-only default)', async () => {
+    const res = await call('GET', '/api/config');
+    const cfg = await res.json();
+    assert.equal(cfg.mode, 'read-only');
+    assert.equal(cfg.enableFix, false);
+  });
+
+  it('reports fix-enabled and remote-auth modes', async () => {
+    for (const [opts, mode] of [[{ enableFix: true }, 'fix-enabled'], [{ token: 'a'.repeat(32) }, 'remote-auth']]) {
+      const created = createServer({ host: '127.0.0.1', port: 0, queue: new JobQueue({ runScan: async () => ({}) }), ...opts });
+      const srv = created.server;
+      await new Promise(r => srv.listen(0, '127.0.0.1', r));
+      try {
+        const headers = opts.token ? { Authorization: `Bearer ${opts.token}` } : {};
+        const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/config`, { headers });
+        const cfg = await res.json();
+        assert.equal(cfg.mode, mode);
+      } finally { srv.close(); }
+    }
+  });
+
+  it('plan file hashes cover companion files (TOCTOU across all plan files)', async () => {
+    const { computePlanFileHashes, verifyPlanFileHashes } = await import('../core/web/server.js');
+    const dir = mkTmp();
+    fs.writeFileSync(path.join(dir, 'app.js'), 'secret\n');
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'x\n');
+    const plan = { files: [{ path: 'app.js' }, { path: '.gitignore' }, { path: '.env.example', create: true }] };
+    const hashes = computePlanFileHashes(dir, plan);
+    assert.equal(verifyPlanFileHashes(dir, plan, hashes).ok, true);
+    fs.appendFileSync(path.join(dir, '.gitignore'), 'tamper\n');
+    const bad = verifyPlanFileHashes(dir, plan, hashes);
+    assert.equal(bad.ok, false);
+    assert.equal(bad.file, '.gitignore');
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'x\n');
+    fs.writeFileSync(path.join(dir, '.env.example'), 'surprise\n');
+    const bad2 = verifyPlanFileHashes(dir, plan, hashes);
+    assert.equal(bad2.ok, false);
+    assert.equal(bad2.file, '.env.example');
+  });
+
   it('refuses a mutating request without the anti-CSRF header (T5)', async () => {
     const res = await call('POST', '/api/projects', { body: { path: mkTmp() } });
     assert.equal(res.status, 403);
@@ -398,6 +452,15 @@ describe('web — HTTP guards and read-only guarantee', () => {
     const html = renderFrontend();
     assert.equal(html.includes('>v1.0.0<'), false, 'must not hardcode v1.0.0');
     assert.ok(html.includes('id="nist-ai-controls-list"'));
+    assert.ok(html.includes('id="standards-owasp-llm-controls-list"'), 'standards shell cards must ship in the initial HTML');
+    assert.ok(html.includes('id="standards-empty-state"'), 'standards empty state must be a separate toggleable element, not a replacement for the shells');
+    assert.equal(html.includes('setHtml(sectionsEl,'), false, 'matrix must not destroy shell cards when no scan is selected (final-QA)');
+    assert.ok(html.includes("querySelectorAll('#fix-modal')"), 'fix modal close must remove ALL preview modals, not just the first id match (final-QA)');
+    assert.ok(html.includes('id="mode-badge"'), 'mode badge element must exist for dynamic mode text');
+    assert.ok(html.includes('Fix Enabled (Loopback)'), 'badge label for fix mode must exist');
+    assert.ok(html.includes('Remote Auth'), 'badge label for remote mode must exist');
+    assert.match(html, /p\.jobId\s*\?\s*'<td><button/, 'heatmap cells without a baseline job must render non-interactive');
+    assert.ok(html.includes('applyBtn.disabled = true'), 'approve button must disable while apply is in flight');
     assert.ok(html.includes('AML.T0034'));
     assert.ok(html.includes('AML.T0054'));
     assert.ok(html.includes('Git URL'));

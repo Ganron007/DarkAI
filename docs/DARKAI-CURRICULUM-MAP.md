@@ -26,7 +26,7 @@ All Praxis integration gaps identified in the 2026-07-11 review have been **reso
 | **P0 Setup (`EX-P0-030`):** Run `praxis scan ci` and `praxis project init` inside the container. | **Image Omission:** Dockerfile only copied `cli/` and `package.json`; `configs/`, `checklists/`, `snippets/`, `ai-defense/`, `skills/` were missing — `praxis init` crashed with ENOENT. | ✅ **Dockerfile updated** — 5 `COPY` lines added for all runtime resource directories. `praxis init` and `praxis checklist` now work inside `darkai-ops`. |
 | **P3 Multi-Agent (`EX-P3-*`):** Register and run custom DarkAI agents from `tools/praxis-plugins/`. | **Directory Mismatch:** Praxis plugin-loader scans `[cwd]/.praxis/agents/`; sibling `tools/praxis-plugins/` was never loaded. | ✅ **Plugin symlink + compose mount** — `link-praxis.ps1`/`link-praxis.sh` create `.praxis/agents → tools/praxis-plugins` symlink on host; compose mounts `tools/praxis-plugins` at `/workspace/.praxis/agents` in the container. |
 | **P7 Supply Chain (`EX-P7-016`):** Scan git history for leaked secrets. | **Unused Feature:** Praxis `GitHistoryScanner` agent existed but no exercise referenced it. | ✅ **New exercise added** — `EX-P7-016` runs `praxis scan full` on the seeded Gitea repo (corrected 2026-12-11: `scan env` only audits `.env` coverage); classifies findings as active vs historical. |
-| **P10 Capstone (`EX-P10-*`):** Verify final defensive fixes and policy conformance. | **No Policy Gate:** No `.praxis.policy.json` existed; raw `praxis scan` always reported criticals (intentional vulns). | ✅ **Policy file shipped** — `.praxis.policy.json` with 16 documented `ignoreRules`, each citing the exercise ID that teaches the vuln. Non-intentional findings are NOT ignored. |
+| **P10 Capstone (`EX-P10-*`):** Verify final defensive fixes and policy conformance. | **No Policy Gate:** No `.praxis.policy.json` existed; raw `praxis scan` always reported criticals (intentional vulns). | ✅ **Policy file shipped** — `.praxis.policy.json` with 17 documented `ignoreRules`, each citing the exercise ID that teaches the vuln. Non-intentional findings are NOT ignored. |
 | **P13 Forensics (`EX-F-*`):** Triage session traces + structural audit. | **No BOM/ABOM:** No compliance artifacts generated for the multi-agent stack. | ✅ **ABOM script wired** — `scripts/generate-bom.ps1` runs `praxis abom` → `artifacts/abom.json` (CycloneDX). `praxis mcp` (MCP server mode) documented for IDE integration. |
 
 ---
@@ -80,7 +80,7 @@ Non-intentional findings are NOT ignored and should be fixed. This is itself edu
 - ✅ Custom agents from `tools/praxis-plugins/` (3 shipped 2026-12-11: AtlasTechniqueTagger, RagPoisonCanary, McpToolManifestLinter); container mount + host junction both work; loading requires `--trust-plugins`
 - ✅ `praxis abom` generates CycloneDX output
 - ✅ `praxis mcp` serves over stdio (Cursor/Continue integration documented)
-- ✅ `.praxis.policy.json` parses and documents 16 intentional vulns
+- ✅ `.praxis.policy.json` parses and documents 17 intentional vulns
 - ✅ SARIF output path (`artifacts/sarif/`) bind-mounted writable
 - ✅ Praxis MIT license compatible with repo MIT license
 

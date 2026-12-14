@@ -32,10 +32,12 @@ const { SecurityMemory } = await import('../utils/security-memory.js');
 const threatpack = await import('../utils/intel/sources/threatpack.js');
 const { toolVersion } = await import('../core/version.js');
 const { mcpSuppressFinding, explainAndFix } = await import('../commands/mcp.js');
-const { evaluateAutoAccept, countResidualCriticals } = await import('../commands/agent-fix.js');
+const { evaluateAutoAccept, countResidualCriticals, normalizePlan } = await import('../commands/agent-fix.js');
 const { runRedTeam } = await import('../commands/openclaw.js');
 const { scanMcpCommand } = await import('../commands/scan-mcp.js');
 const { loadThreatPackState } = await import('../utils/threatpack-loader.js');
+const { signThreatPack } = await import('../utils/threatpack-signing.js');
+const { generateKeyPairSync } = await import('node:crypto');
 const { containsInjectionAttempt } = await import('../../ai-defense/prompt-injection-patterns.js');
 
 function mkTmpDir(prefix = 'praxis-bugfix-') {
@@ -285,7 +287,7 @@ describe('Bugfix Regressions', () => {
     assert.equal(lowRes.detected, true);
   });
 
-  it('BUG-12 & BUG-14: MCP server suppresses notification stdout and scan redteam --no-deps --json emits clean JSON', () => {
+  it('BUG-12 & BUG-14: MCP server suppresses notification stdout and scan ai --no-deps --json emits clean JSON', () => {
     const dir = mkTmpDir();
     try {
       fs.writeFileSync(path.join(dir, 'index.js'), 'export const x = 1;\n');
@@ -307,7 +309,7 @@ describe('Bugfix Regressions', () => {
 
       const rt = spawnSync(
         process.execPath,
-        [path.resolve('cli/bin/praxis.js'), 'scan', 'redteam', dir, '--no-deps', '--no-ai', '--json'],
+        [path.resolve('cli/bin/praxis.js'), 'scan', 'ai', dir, '--no-deps', '--no-ai', '--json'],
         { encoding: 'utf-8' }
       );
       const rtJson = JSON.parse(rt.stdout);
@@ -335,6 +337,42 @@ describe('Bugfix Regressions', () => {
       countResidualCriticals([{ verified: { allResolved: false }, findings: [{ severity: 'critical' }] }], []),
       1
     );
+    // Partial resolution: residualCriticals from the post-fix re-scan wins
+    // over original findings (production appliedEntry shape).
+    assert.equal(
+      countResidualCriticals([{ verified: { allResolved: false }, findings: [{ severity: 'critical' }, { severity: 'critical' }], residualCriticals: 1 }], []),
+      1
+    );
+    assert.equal(
+      countResidualCriticals([{ verified: { allResolved: false }, residualCriticals: 2 }], []),
+      2
+    );
+  });
+
+  it('E2E: normalizePlan coerces planner aliases into canonical FixPlan shape', () => {
+    // Weak-model shape: `file` instead of `path`, `oldText` instead of `find`
+    const plan = {
+      summary: 'fix it',
+      files: [{
+        file: 'app.js',
+        edits: [{ oldText: 'const k = "x";', replace: 'const k = process.env.X;' }],
+      }],
+    };
+    const out = normalizePlan(plan, 'app.js');
+    assert.equal(out.files[0].path, 'app.js');
+    assert.equal(out.files[0].edits[0].find, 'const k = "x";');
+
+    // Edit-bearing entry with no path at all defaults to the target file
+    const plan2 = { files: [{ edits: [{ find: 'a', replace: 'b' }] }] };
+    assert.equal(normalizePlan(plan2, 'target.js').files[0].path, 'target.js');
+
+    // Canonical shape untouched; companion entries keep their own path
+    const plan3 = { files: [{ path: '.env.example', create: true, content: 'X=1' }] };
+    assert.equal(normalizePlan(plan3, 'app.js').files[0].path, '.env.example');
+
+    // Non-plan shapes pass through untouched for the validator to reject
+    assert.equal(normalizePlan(null, 'app.js'), null);
+    assert.deepEqual(normalizePlan({ files: 'nope' }, 'app.js'), { files: 'nope' });
   });
 
   it('PEND-02: openclaw runRedTeam executes real scanners on synthetic probes and live configs', async () => {
@@ -423,23 +461,28 @@ describe('Bugfix Regressions', () => {
 
     const dir = mkTmpDir();
     try {
+      // FEAT-03: overlays must be signed; provision a throwaway test key.
+      const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+      const trustedKeys = [{ id: 'test-key', publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') }];
+      const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
       const feedPath = path.join(dir, 'feed.json');
       fs.writeFileSync(feedPath, JSON.stringify({
-        threatPack: {
+        threatPack: signThreatPack({
           version: '2.0',
           probes: [],
           eaa: [{ id: 'EAA-999', rule: 'EAA_TEST_RULE', regex: 'danger_override', severity: 'high' }],
           gateways: ['custom-gateway.internal'],
-        },
+        }, privPem, 'test-key'),
       }));
-      const newer = loadThreatPackState({ feedPath });
+      const newer = loadThreatPackState({ feedPath, trustedKeys });
       assert.ok(newer.eaa.some(e => e.rule === 'EAA_TEST_RULE'));
       assert.ok(newer.gateways.includes('custom-gateway.internal'));
+      assert.equal(newer.signatureStatus, 'valid');
 
       fs.writeFileSync(feedPath, JSON.stringify({
-        threatPack: { version: '0.1', eaa: [{ id: 'EAA-OLD', rule: 'OLD_RULE', regex: 'x' }], gateways: ['old.example'] },
+        threatPack: signThreatPack({ version: '0.1', eaa: [{ id: 'EAA-OLD', rule: 'OLD_RULE', regex: 'x' }], gateways: ['old.example'] }, privPem, 'test-key'),
       }));
-      const older = loadThreatPackState({ feedPath });
+      const older = loadThreatPackState({ feedPath, trustedKeys });
       assert.equal(older.feedIsOlder, true);
       assert.ok(!older.eaa.some(e => e.rule === 'OLD_RULE'));
     } finally {

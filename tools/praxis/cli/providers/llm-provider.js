@@ -51,6 +51,39 @@ class BaseLLMProvider {
     throw new Error(`${this.name}.complete() not implemented`);
   }
 
+  /** Whether this provider guarantees schema-shaped structured output. */
+  get supportsStructuredOutput() { return false; }
+
+  /**
+   * Complete with JSON matching `schema` (DES-04 unified contract).
+   * Providers with native structured output (Anthropic tool-use,
+   * OpenAI-compatible function calling on supported models) delegate to
+   * completeWithTools; everyone else falls back to a jsonMode completion
+   * parsed and required-key-validated here.
+   *
+   * @returns {Promise<object|null>} parsed object, or null on parse/validation failure
+   */
+  async completeStructured(systemPrompt, userPrompt, schema, options = {}) {
+    if (this.supportsStructuredOutput && typeof this.completeWithTools === 'function') {
+      return this.completeWithTools(systemPrompt, userPrompt, options.toolName || 'structured_output', schema, options);
+    }
+    const schemaText = schema ? `\n\nRespond with JSON matching this schema:\n${JSON.stringify(schema)}` : '';
+    const text = await this.complete(`${systemPrompt}${schemaText}`, userPrompt, { ...options, jsonMode: true });
+    const cleaned = String(text || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return null;
+    }
+    if (schema?.required?.length && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const key of schema.required) {
+        if (!(key in parsed)) return null;
+      }
+    }
+    return parsed;
+  }
+
   /**
    * Stream a completion as an async iterable of text chunks.
    * Default implementation falls back to complete() and yields the whole
@@ -65,13 +98,62 @@ class BaseLLMProvider {
    * Classify security findings using the LLM.
    */
   async classify(findings, context) {
-    const prompt = this.buildClassificationPrompt(findings, context);
-    const response = await this.complete(
-      'You are a security expert. Respond with JSON only, no markdown.',
-      prompt,
-      { maxTokens: 4096, think: this.think, thinkLevel: this.thinkLevel }
-    );
-    return this.parseJSON(response);
+    const system = 'You are a security expert. Classify each finding as REAL or FALSE_POSITIVE. For REAL findings, provide a specific fix.';
+    const schema = {
+      type: 'object',
+      required: ['classifications'],
+      properties: {
+        classifications: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['id', 'classification'],
+            properties: {
+              id: { type: 'string' },
+              classification: { type: 'string', enum: ['REAL', 'FALSE_POSITIVE'] },
+              reason: { type: 'string' },
+              fix: { type: ['string', 'null'] },
+            },
+          },
+        },
+      },
+    };
+    const attemptBatch = async (batch) => {
+      const prompt = this.buildClassificationPrompt(batch, context);
+      const structured = await this.completeStructured(system, prompt, schema, {
+        maxTokens: 4096, think: this.think, thinkLevel: this.thinkLevel, toolName: 'classify_findings',
+      });
+      let results = this.normalizeClassifications(structured);
+      if (!results.length) {
+        const response = await this.complete(system, prompt, { maxTokens: 4096, jsonMode: true, think: this.think, thinkLevel: this.thinkLevel });
+        results = this.parseJSON(response);
+      }
+      return results;
+    };
+
+    let results = await attemptBatch(findings);
+    // Id-less verdicts from a multi-finding batch cannot be matched back to
+    // a finding — drop them (coverage repair below re-asks per finding).
+    // For a single-finding batch, assign that finding's id instead.
+    if (findings.length === 1) {
+      const onlyId = `${findings[0].file}:${findings[0].line}`;
+      results = results.map(r => (r && !r.id) ? { ...r, id: onlyId } : r);
+    } else {
+      results = results.filter(r => r && r.id);
+    }
+    // Coverage repair: weak models ignore batch instructions and return one
+    // verdict (or none) for many findings. Re-classify uncovered findings
+    // one at a time — single-finding prompts reliably yield one verdict.
+    const covered = new Set(results.map(r => r && r.id));
+    const missing = findings.filter(f => !covered.has(`${f.file}:${f.line}`));
+    for (const f of missing) {
+      try {
+        const singles = await attemptBatch([f]);
+        const one = singles.find(r => r && (r.id === `${f.file}:${f.line}` || !r.id)) || singles[0];
+        if (one) results.push({ ...one, id: one.id || `${f.file}:${f.line}` });
+      } catch { /* best effort per finding; batch verdicts already collected */ }
+    }
+    return results;
   }
 
   buildClassificationPrompt(findings, _context) {
@@ -93,13 +175,33 @@ Findings:
 ${JSON.stringify(items, null, 2)}`;
   }
 
+  /**
+   * Normalize a parsed classify() payload to an array. Models asked for a
+   * bare JSON array frequently wrap it (`{"classifications":[...]}`,
+   * `{"results":[...]}`); returning the raw object made callers throw
+   * "classifications is not iterable" and silently lose every verdict
+   * (E2E defect, 2026-12-12). Contract: classify() always returns an array.
+   */
+  normalizeClassifications(parsed) {
+    if (Array.isArray(parsed)) return parsed;
+    if (parsed && typeof parsed === 'object') {
+      for (const key of ['classifications', 'results', 'items', 'findings', 'data']) {
+        if (Array.isArray(parsed[key])) return parsed[key];
+      }
+      // Single-verdict object (weak models answering a batch with one
+      // object) — wrap so callers iterate one verdict instead of throwing.
+      if (typeof parsed.classification === 'string') return [parsed];
+    }
+    return [];
+  }
+
   parseJSON(text) {
     const cleaned = text
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```\s*$/i, '')
       .trim();
     try {
-      return JSON.parse(cleaned);
+      return this.normalizeClassifications(JSON.parse(cleaned));
     } catch {
       return [];
     }
@@ -280,6 +382,7 @@ class OpenAIProvider extends BaseLLMProvider {
         'Accept':        'text/event-stream',
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
     });
 
     if (!response.ok) {
@@ -330,7 +433,8 @@ class GoogleProvider extends BaseLLMProvider {
 
   async complete(systemPrompt, userPrompt, options = {}) {
     const model = options.model || this.model;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const apiBase = (this.baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
+    const url = `${apiBase}/models/${model}:generateContent`;
     const generationConfig = { maxOutputTokens: options.maxTokens || 2048 };
     if (options.jsonMode) generationConfig.responseMimeType = 'application/json';
 
@@ -366,6 +470,7 @@ class OllamaProvider extends BaseLLMProvider {
     super('Ollama', null, options);
     this.model = options.model || 'gemma4:e4b';
     this.baseUrl = options.baseUrl || 'http://localhost:11434/api/chat';
+    this.contextWindow = options.contextWindow || options.numCtx || options.num_ctx || null;
   }
 
   async complete(systemPrompt, userPrompt, options = {}) {
@@ -378,6 +483,8 @@ class OllamaProvider extends BaseLLMProvider {
       stream: false,
     };
     if (options.jsonMode) body.format = 'json';
+    const numCtx = options.numCtx ?? options.num_ctx ?? this.contextWindow;
+    if (numCtx) body.options = { num_ctx: Number(numCtx) };
     const response = await fetch(this.baseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -452,6 +559,7 @@ class GemmaProvider extends OllamaProvider {
           { role: 'user',   content: prompt },
         ],
       }),
+      signal: AbortSignal.timeout(60_000),
     });
 
     if (!response.ok) {
@@ -463,7 +571,7 @@ class GemmaProvider extends OllamaProvider {
 
     try {
       const parsed = JSON.parse(text);
-      return parsed.results ?? [];
+      return this.normalizeClassifications(parsed);
     } catch {
       // Fallback: schema enforcement failed (old Ollama version) — try regex parse
       return this.parseJSON(text);
@@ -527,27 +635,42 @@ class OpenAICompatibleProvider extends OpenAIProvider {
       body.max_tokens = options.maxTokens || 16384;
     }
 
-    const response = await fetch(this.baseUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
-    });
+    const send = async (maxTokens) => {
+      const response = await fetch(this.baseUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ...body, max_tokens: maxTokens }),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
+      });
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => '');
-      throw new Error(`${this.name} API error: HTTP ${response.status} ${errBody.slice(0, 200)}`);
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        throw new Error(`${this.name} API error: HTTP ${response.status} ${errBody.slice(0, 200)}`);
+      }
+      return response.json();
+    };
+
+    const extract = (data) => {
+      const msg = data.choices?.[0]?.message;
+      // Kimi K2.6 thinking mode: actual answer in `content`; `reasoning_content` is internal thinking only
+      // With jsonMode, rely only on content (json_object format guarantees it); otherwise fall back to reasoning
+      if (options.jsonMode) return msg?.content || '';
+      return msg?.content || msg?.reasoning_content || '';
+    };
+
+    const data = await send(body.max_tokens);
+    let content = extract(data);
+    // Mirror OpenAIProvider: reasoning models can finish_reason==='length'
+    // with empty visible content; retry once with expanded headroom.
+    const choice = data.choices?.[0];
+    if (!content.trim() && choice?.finish_reason === 'length' && body.max_tokens < 16384) {
+      const expanded = Math.min(Math.max(body.max_tokens * 3, 8192), 16384);
+      content = extract(await send(expanded));
     }
-
-    const data = await response.json();
-    const msg = data.choices?.[0]?.message;
-    // Kimi K2.6 thinking mode: actual answer in `content`; `reasoning_content` is internal thinking only
-    // With jsonMode, rely only on content (json_object format guarantees it); otherwise fall back to reasoning
-    if (options.jsonMode) return msg?.content || '';
-    return msg?.content || msg?.reasoning_content || '';
+    return content;
   }
 
   /**
@@ -700,6 +823,16 @@ export function autoDetectProvider(rootPath, options = {}) {
   if (opts.provider) {
     const apiKey = resolveApiKey(opts.provider, rootPath);
     return createProvider(opts.provider, apiKey, {
+      model:      opts.model,
+      baseUrl:    opts.baseUrl,
+      think:      opts.think,
+      thinkLevel: opts.thinkLevel,
+    });
+  }
+
+  // --local: local Ollama regardless of env keys (explicit --provider above wins)
+  if (opts.local) {
+    return createProvider('ollama', null, {
       model:      opts.model,
       baseUrl:    opts.baseUrl,
       think:      opts.think,
