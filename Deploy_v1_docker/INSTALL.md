@@ -115,11 +115,11 @@ Click **Apply & restart**.
 Open **PowerShell** and clone or navigate to the repo. For this guide we assume the repo is already at:
 
 ```
-C:\STUDY\Github\CADRE-Platform\DarkAI
+C:\path\to\DarkAI
 ```
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\DarkAI
+cd C:\path\to\DarkAI
 ```
 
 You should see folders: `apps/`, `tools/praxis/`, `tools/praxis-plugins/`, `Deploy_v1_docker/`, `docs/`.
@@ -386,7 +386,7 @@ docker compose -f docker-compose.darkai-v1.yml build --no-cache darkai-ops
 ```
 
 ### Praxis' `scan ci --sarif <file>` writes nothing
-Make sure `C:\STUDY\Github\CADRE-Platform\DarkAI\artifacts` exists on your host (it does by default). The compose file bind-mounts it writable; SARIF lands in `artifacts\sarif\`. Note: `--sarif` requires an explicit file argument, e.g. `--sarif /workspace/artifacts/sarif/p0-baseline.sarif`.
+Make sure `C:\path\to\DarkAI\artifacts` exists on your host (it does by default). The compose file bind-mounts it writable; SARIF lands in `artifacts\sarif\`. Note: `--sarif` requires an explicit file argument, e.g. `--sarif /workspace/artifacts/sarif/p0-baseline.sarif`.
 
 ### Docker Desktop is using too much RAM
 Set a `.wslconfig` cap (see §1.5) and `wsl --shutdown`. Or stop the stack with `docker compose ... stop` when not actively using it.
@@ -401,9 +401,9 @@ Install the WSL 2 kernel update: https://aka.ms/wsl2kernel — then `wsl --shutd
 ### On your host (Windows)
 | Path | What |
 |------|------|
-| `C:\STUDY\Github\CADRE-Platform\DarkAI\apps\chatbot\` | The vulnerable chatbot source (editable live) |
-| `C:\STUDY\Github\CADRE-Platform\DarkAI\artifacts\sarif\` | Praxis SARIF outputs land here |
-| `C:\STUDY\Github\CADRE-Platform\DarkAI\Deploy_v1_docker\.env` | Your local config (gitignored) |
+| `C:\path\to\DarkAI\apps\chatbot\` | The vulnerable chatbot source (editable live) |
+| `C:\path\to\DarkAI\artifacts\sarif\` | Praxis SARIF outputs land here |
+| `C:\path\to\DarkAI\Deploy_v1_docker\.env` | Your local config (gitignored) |
 | Docker Desktop's WSL 2 VM | Stores images and named volumes (managed for you) |
 
 ### Inside the containers
@@ -421,7 +421,7 @@ Install the WSL 2 kernel update: https://aka.ms/wsl2kernel — then `wsl --shutd
 
 ```powershell
 # --- One-time setup ---
-cd C:\STUDY\Github\CADRE-Platform\DarkAI\Deploy_v1_docker
+cd C:\path\to\DarkAI\Deploy_v1_docker
 Copy-Item .env.example .env
 
 # --- Daily flow ---
@@ -449,14 +449,14 @@ Investigate **attack + defense + API usage** from local evidence (critical for D
 ### 11.1 Install darkai-triage
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\DarkAI\tools\darkai-triage
+cd C:\path\to\DarkAI\tools\darkai-triage
 npm install
 ```
 
 ### 11.2 Start UI
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\DarkAI
+cd C:\path\to\DarkAI
 .\scripts\start-triage.ps1
 ```
 

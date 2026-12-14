@@ -72,3 +72,19 @@ docs/internal/
 
 # Generated Praxis HTML report (local artifact, kept under artifacts/reports/)
 praxis-report.html
+
+# Internal trackers (local-only, untracked 2026-12-14 — repo is public)
+# Local files remain on disk; only tracking stops.
+/CHECKLIST.md
+/SESSION.md
+
+# Test/tooling artifacts
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.db
+*.sqlite3
+garak_runs/
+artifacts/garak-runs/
+*.har

@@ -286,7 +286,7 @@ Each `phases/pX/modules/XX.Y-name.md` follows:
 ## 7. Repository layout (shipped)
 
 ```
-C:\STUDY\Github\CADRE-Platform\DarkAI\
+DarkAI\
 ├── CHECKLIST.md               # lab action items (not exercises)
 ├── README.md
 ├── SESSION.md
