@@ -12,6 +12,7 @@ import TabBar from './components/TabBar.vue'
 import SessionToolbar from './components/SessionToolbar.vue'
 import SearchBar from './components/SearchBar.vue'
 import FlagNavPanel from './components/FlagNavPanel.vue'
+import LiveTailPanel from './components/LiveTailPanel.vue'
 import GlobalActivityTimeline from './components/GlobalActivityTimeline.vue'
 import IngestOverlay from './components/IngestOverlay.vue'
 import RedactionSettingsModal from './components/RedactionSettingsModal.vue'
@@ -21,6 +22,7 @@ import Footer from './components/Footer.vue'
 const ws = useWorkspaceStore()
 const ui = useUiStore()
 const showFlags = ref(false)
+const showLive = ref(false)
 const showActivity = ref(false)
 const showRedaction = ref(false)
 
@@ -55,6 +57,14 @@ watch(
         @open-activity="showActivity = true"
         @open-redaction="showRedaction = true"
       />
+      <div class="flex justify-end px-3 py-1">
+        <button
+          class="rounded border border-border bg-surface2 px-2 py-1 text-[11px] text-fg hover:border-accentfg"
+          @click="showLive = !showLive"
+        >
+          {{ showLive ? 'Hide live audit' : 'Live audit tail' }}
+        </button>
+      </div>
 
       <div class="relative min-h-0 flex-1">
         <SessionPicker v-if="ws.mode === 'picker'" />
@@ -62,6 +72,7 @@ watch(
         <Workspace v-else />
         <!-- scoped to the content region: starts below the toolbar, stops above the SearchBar -->
         <FlagNavPanel v-if="showFlags" @close="showFlags = false" />
+        <LiveTailPanel v-if="showLive" @close="showLive = false" />
       </div>
 
       <SearchBar v-if="ws.mode === 'workspace' || ws.mode === 'super'" />

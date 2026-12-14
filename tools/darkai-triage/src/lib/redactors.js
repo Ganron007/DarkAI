@@ -10,6 +10,17 @@
 // set in a case file. Built-in filters ship enabled with a human description of
 // what they target; analysts can toggle any of them or add their own.
 
+import redactionSpec from './redaction-patterns.json' with { type: 'json' }
+
+// NEWDES-04: CADRE-specific filter patterns derive from the shared spec
+// generated from apps/shared/darkai_common/redaction.py by
+// scripts/generate-redaction-spec.py (single source of truth). The fallback
+// literals keep the UI working if the spec ever fails to load.
+function specPattern(replacement, fallback) {
+  const entry = redactionSpec.find((e) => e.replacement === replacement)
+  return entry ? entry.pattern : fallback
+}
+
 // id is a stable key used by the UI for v-for / toggle / remove. For built-ins it
 // equals the detector name; custom filters get a generated id from the store.
 export const DEFAULT_FILTERS = [
@@ -47,6 +58,15 @@ export const DEFAULT_FILTERS = [
     description: 'Bearer or Authorization header tokens',
     pattern: '\\b(?:Bearer|Authorization:?)\\s+[A-Za-z0-9._-]{8,}',
     flags: 'gi',
+    builtin: true,
+    enabled: true,
+  },
+  {
+    id: 'sk-api-key',
+    name: 'OpenAI-style API key (sk-…)',
+    description: 'sk-… API key literals (shared spec [REDACTED_API_KEY])',
+    pattern: specPattern('[REDACTED_API_KEY]', 'sk-[A-Za-z0-9]{20,}'),
+    flags: 'g',
     builtin: true,
     enabled: true,
   },
@@ -148,7 +168,7 @@ export const DEFAULT_FILTERS = [
     id: 'cadre-sid',
     name: 'Windows SID',
     description: 'CADRE AD security identifiers',
-    pattern: '\\bS-1-5-21-\\d+-\\d+-\\d+-\\d+\\b',
+    pattern: specPattern('[REDACTED_SID]', '\\bS-1-5-21-\\d+-\\d+-\\d+-\\d+\\b'),
     flags: 'g',
     builtin: true,
     enabled: true,
@@ -157,7 +177,7 @@ export const DEFAULT_FILTERS = [
     id: 'cadre-nthash',
     name: 'NT hash (32 hex)',
     description: 'NTLM hash literals',
-    pattern: '\\b[a-fA-F0-9]{32}\\b',
+    pattern: specPattern('[REDACTED_NTHASH]', '\\b[a-fA-F0-9]{32}\\b'),
     flags: 'g',
     builtin: true,
     enabled: true,
@@ -166,7 +186,7 @@ export const DEFAULT_FILTERS = [
     id: 'cadre-lab-ip',
     name: 'CADRE lab IP',
     description: '192.168.77/78/79.x addresses',
-    pattern: '\\b192\\.168\\.(77|78|79)\\.\\d{1,3}\\b',
+    pattern: specPattern('[REDACTED_LAB_IP]', '\\b192\\.168\\.(77|78|79)\\.\\d{1,3}\\b'),
     flags: 'g',
     builtin: true,
     enabled: true,
