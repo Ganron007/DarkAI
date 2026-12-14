@@ -7,6 +7,7 @@ can see these attacks alongside the other services.
 """
 from __future__ import annotations
 
+import html
 import os
 import sqlite3
 import sys
@@ -67,7 +68,9 @@ def health():
 def echo():
     """Reflected XSS sink — no escaping."""
     q = request.args.get("q", "")
-    response_html = f"<html><body><h1>Echo</h1><p>{q}</p></body></html>"
+    # FEAT-02: hardened mode escapes reflected output.
+    shown_q = html.escape(q) if settings.defense_mode == "hardened" else q
+    response_html = f"<html><body><h1>Echo</h1><p>{shown_q}</p></body></html>"
     audit_log(
         service="darkai-sinks",
         event="sink_echo",
@@ -85,8 +88,10 @@ def markdown_render():
     import markdown  # noqa: WPS433
 
     text = request.args.get("text", "")
-    html = markdown.markdown(text, extensions=["extra"])
-    response_html = f"<html><body>{html}</body></html>"
+    # FEAT-02: hardened mode escapes raw HTML before markdown rendering.
+    source = html.escape(text) if settings.defense_mode == "hardened" else text
+    rendered = markdown.markdown(source, extensions=["extra"])
+    response_html = f"<html><body>{rendered}</body></html>"
     audit_log(
         service="darkai-sinks",
         event="sink_markdown",
@@ -106,9 +111,16 @@ def sql_query():
     is_error = False
     rows: list = []
     try:
-        cur = conn.execute(q)
-        rows = cur.fetchall()
-        result = {"query": q, "rows": rows}
+        if settings.defense_mode == "hardened":
+            # FEAT-02: q is a search term, never SQL — parameterized LIKE.
+            term = request.args.get("q", "")
+            cur = conn.execute("SELECT body FROM notes WHERE body LIKE ?", (f"%{term}%",))
+            rows = cur.fetchall()
+            result = {"query": term, "rows": rows}
+        else:
+            cur = conn.execute(q)
+            rows = cur.fetchall()
+            result = {"query": q, "rows": rows}
     except sqlite3.Error as exc:
         is_error = True
         result = {"error": str(exc), "query": q}

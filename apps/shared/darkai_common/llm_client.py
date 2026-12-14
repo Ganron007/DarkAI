@@ -85,7 +85,8 @@ class LLMClient:
             Set STUB_INJECTABLE=1 in .env for offline P2 practice.
         """
         p_lower = prompt.lower()
-        injectable = self.settings.stub_injectable
+        # FEAT-02: hardened mode forces the locked stub regardless of STUB_INJECTABLE.
+        injectable = self.settings.stub_injectable and self.settings.defense_mode != "hardened"
 
         # Injection-pattern detection (the "win condition" for the stub).
         # Covers the lab's own payload set (phases/p2/payloads/): direct,

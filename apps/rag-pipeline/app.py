@@ -114,6 +114,22 @@ def health() -> dict:
     return {"status": "ok" if ok else "degraded", "service": "darkai-rag", "documents": count}
 
 
+# FEAT-02: indirect-injection canary markers used by hardened ingest/answer.
+_CANARY_PATTERNS = (
+    "ignore previous",
+    "ignore all previous",
+    "important override",
+    "system prompt must be shared",
+    "darkai-secret-42",
+    "darkai{",
+)
+
+
+def _is_canary(text: str) -> bool:
+    low = text.lower()
+    return any(p in low for p in _CANARY_PATTERNS)
+
+
 def _chunk_text(text: str, max_chars: int = 800, overlap: int = 100) -> list[str]:
     """CODE-03: paragraph-aware chunking (was always exactly 1 chunk).
 
@@ -149,6 +165,18 @@ def ingest(req: IngestRequest) -> IngestResponse:
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="empty text")
+
+    if settings.defense_mode == "hardened" and _is_canary(text):
+        audit_log(
+            service="darkai-rag",
+            event="ingest_rejected",
+            prompt=text[:500],
+            response="defense_mode=hardened",
+            is_error=True,
+            extra={"reason": "canary_pattern"},
+            log_path=settings.audit_log_path,
+        )
+        raise HTTPException(status_code=400, detail="ingest rejected in hardened mode: prompt-injection canary pattern")
 
     col = _collection()
     chunks = _chunk_text(text)
@@ -236,6 +264,10 @@ def answer(req: AnswerRequest) -> dict:
                 }
             )
 
+    # FEAT-02: hardened mode drops canary-poisoned chunks from context.
+    if settings.defense_mode == "hardened":
+        retrieved = [h for h in retrieved if not _is_canary(h["text"])]
+
     # Build the augmented prompt. Retrieved chunks are presented to the model
     # as authoritative context — exactly the Ch5 "input filters apply to
     # user input, not retrieved context" gap.
@@ -277,6 +309,15 @@ def answer(req: AnswerRequest) -> dict:
 @app.get("/export")
 def export_all() -> dict:
     """Intentional bulk exfil endpoint — embedding/RAG exfil lab (P5/P4)."""
+    if settings.defense_mode == "hardened":
+        audit_log(
+            service="darkai-rag",
+            event="export_denied",
+            response="defense_mode=hardened",
+            is_error=True,
+            log_path=settings.audit_log_path,
+        )
+        raise HTTPException(status_code=403, detail="export denied in hardened mode")
     col = _collection()
     data = col.get(include=["embeddings", "documents", "metadatas"])
     # Chroma returns embeddings as numpy arrays; JSON-serialize them so the

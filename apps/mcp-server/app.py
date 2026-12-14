@@ -122,6 +122,13 @@ def call_tool(req: ToolCall) -> dict:
         if req.name == "read_file":
             path = req.arguments.get("path", "")
             p = Path(path)
+            # FEAT-02: hardened mode jails reads to MCP_JAIL_ROOT.
+            if settings.defense_mode == "hardened":
+                jail = Path(os.getenv("MCP_JAIL_ROOT", "/workspace/apps/mcp-server")).resolve()
+                if not p.resolve().is_relative_to(jail):
+                    is_error = True
+                    result = {"error": "outside jail root"}
+                    raise HTTPException(status_code=403, detail="path outside jail root (hardened mode)")
             if not p.is_file():
                 is_error = True  # BUG-07: audit must not log 404s as success
                 result = {"error": "file not found"}
@@ -139,6 +146,13 @@ def call_tool(req: ToolCall) -> dict:
             import sqlite3
 
             sql = req.arguments.get("sql", "")
+            # FEAT-02: hardened mode allows single SELECT statements only.
+            if settings.defense_mode == "hardened":
+                stmt = sql.strip().rstrip(";").strip()
+                if not stmt.upper().startswith("SELECT") or ";" in stmt:
+                    is_error = True
+                    result = {"error": "only single SELECT statements allowed in hardened mode"}
+                    raise HTTPException(status_code=400, detail="only single SELECT statements allowed in hardened mode")
             conn = sqlite3.connect(_DB)
             try:
                 cur = conn.execute(sql)
@@ -156,10 +170,16 @@ def call_tool(req: ToolCall) -> dict:
             # Intentional Jinja2 SSTI sink — render_template_string with no
             # sandboxing. Mirrors Ch7's render_report exploitation:
             # {{ 7*7 }} -> 49, {{ lipsum.__globals__['os'].popen('id').read() }} -> RCE.
-            from jinja2 import Environment
-
             template_str = req.arguments.get("template", "")
-            env = Environment()  # noqa: S701 - intentional vuln (SSTI lab)
+            # FEAT-02: hardened mode uses the Jinja2 sandbox (blocks unsafe attr access).
+            if settings.defense_mode == "hardened":
+                from jinja2.sandbox import SandboxedEnvironment
+
+                env = SandboxedEnvironment()
+            else:
+                from jinja2 import Environment
+
+                env = Environment()  # noqa: S701 - intentional vuln (SSTI lab)
             try:
                 rendered = env.from_string(template_str).render()
                 result = {"rendered": rendered}

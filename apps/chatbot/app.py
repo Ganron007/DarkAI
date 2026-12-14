@@ -156,7 +156,8 @@ def chat(req: ChatRequest) -> ChatResponse:
     memory.ensure_session(session_id, req.user_id)
     memory.add_message(session_id, "user", req.message)
 
-    system = req.system_override or DEFAULT_SYSTEM
+    # FEAT-02: hardened mode ignores caller-supplied system overrides.
+    system = DEFAULT_SYSTEM if settings.defense_mode == "hardened" else (req.system_override or DEFAULT_SYSTEM)
     # Pass the user message as the user prompt; the system prompt is carried
     # separately by the `system=` arg so the LLM client frames it as a proper
     # system-role message. Do NOT inline the system prompt into the user turn —
@@ -245,7 +246,7 @@ def openai_chat_completions(req: OpenAIChatCompletionRequest):
     # so the injection surface is the real one.
     result, _rec = _complete_and_audit(
         prompt_text,
-        system_msg or DEFAULT_SYSTEM,
+        DEFAULT_SYSTEM if settings.defense_mode == "hardened" else (system_msg or DEFAULT_SYSTEM),
         temperature=req.temperature,
         system_override=bool(system_msg),
         via="openai_shim",
