@@ -1,5 +1,5 @@
 # Generic Python app image for DarkAI lab services.
-# Build arg APP_DIR = rag-pipeline | mcp-server | vulnerable-sinks
+# Build arg APP_DIR = chatbot (default) | rag-pipeline | mcp-server | vulnerable-sinks | vuln-ml-services
 
 FROM python:3.12-slim
 

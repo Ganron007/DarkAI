@@ -229,6 +229,7 @@ class DarkAgentTraceParser:
         if not db_path.exists():
             return events
 
+        conn = None
         try:
             conn = sqlite3.connect(str(db_path))
             cursor = conn.cursor()
@@ -265,6 +266,13 @@ class DarkAgentTraceParser:
             conn.close()
         except Exception as e:
             logger.error(f"Error querying Cursor SQLite database {db_path}: {e}")
+        finally:
+            # CODE-04: always release the connection (double-close is safe)
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
         return events
 

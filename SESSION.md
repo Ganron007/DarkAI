@@ -42,6 +42,12 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-12-14 — Post-push pending batch A: tracker DOC/CODE quick fixes (learner execution skipped by user decision)
+- **Learner execution (249 exercises) explicitly skipped for now** per user decision — remains learner-owned work, checkboxes unticked.
+- **Docs closed:** DOC-01 (README layout), DOC-04 (INSTALL paths/8080→8001/vector-service/headings renumbered 11↔12 into order), DOC-05 (deployv1_plan placeholder/cache/still-open/resources), DOC-06 (D0-plan §7 tree: p13/scripts/triage), DOC-08 (forensics `modules/`→`artifacts/`), DOC-09 (evidence-model service list complete), DOC-13 (loki garble + triage path), DOC-14 (python-app Dockerfile APP_DIR comment; apps/README done in G4). DOC-03 (.cursor local rule) fixed locally — gitignored, not committed.
+- **Code closed:** CODE-04 (trace sqlite conn finally-close), CODE-05 (lab-up ports read from .env — verified 8001/8888 locally; ollama switch appends missing LLM_BACKEND), CODE-08 (seed-models now trains a real sklearn Pipeline pickle — verified spam/ham predictions; goodwords stale ref fixed).
+- **Tracker:** internal `PROJECT_TRACKER.md` updated (43 Resolved / 6 Partial / 11 Open; backup outside repo). Remaining: Praxis v2.x sync (standalone at `7446396`, ~53 commits/150 files past in-tree v1.3.0 — major, breaking changes), DES-02/08, CODE-01/02/03/06, NEWDES-04/05, FEAT-01/02/04, partials DES-04/PEND-08/NEWDES-01/02/FEAT-03.
+
 ### 2026-12-11 — Tracker re-audit: PROJECT_TRACKER status updated + DOC-07 remainders fixed
 - Re-verified all 60 tracker items (BUG/DES/CODE/DOC/PEND/NEWDES/FEAT) against current code: **31 Resolved, 11 Partial, 18 Open** — no High/Critical functional defects remain. Internal tracker (`docs/internal/`, gitignored) updated in place with §0 approach/status summary; remaining opens are maintainability/docs/test-coverage/future features (DES-02/08, CODE-01/02/03/05/06/08, DOC-01/03/04/05/09, NEWDES-04/05, FEAT-01/02/04 + partials).
 - Fixed last DOC-07 inaccuracies in `D0-learning-exercises.md`: pip `--break-system-packages` (×2), Chroma `darkai-llm`→`darkai-rag`, exfil `?data=leak`→`?leak=secret_token` (matches Observe), EX-P8-015 rule comment (`cadre-darkai-015`→018/019), and 11 fictional chapter-filename Read lines → public-reference pointers.

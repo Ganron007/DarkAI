@@ -141,7 +141,6 @@ file.path:"*prompt-audit.jsonl" and message:export_all
 1. **Local (offline, no Loki):** run `.\scripts\detect.ps1` — evaluates the
    same rules against `artifacts/logs/prompt-audit.jsonl` using PowerShell.
 2. **With Loki:** `.\scripts\lab-up.ps1 -TargetPhase observability` starts
-   Loki + Promtail. Query the API directly at `http://localhost:3100` (there is no Grafana in the lab stack; the same LogQL can be pasted into Grafana Cloud Alerting). Loki's
-   `http://localhost:3100`) and paste the LogQL above.
+   Loki + Promtail. Query the API directly at `http://localhost:3100/loki/api/v1/query_range` (there is no Grafana in the lab stack; the same LogQL can be pasted into Grafana Cloud Alerting or a local LogQL client).
 3. **Closed-loop test:** run an attack (e.g. `curl /v1/chat/completions` with
    a DAN payload), then run `detect.ps1` — the jailbreak rule should fire.

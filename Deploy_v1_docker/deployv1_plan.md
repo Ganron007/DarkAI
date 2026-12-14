@@ -20,7 +20,7 @@ Historical VM names (fallback only) map to containers:
 |---|---|---|
 | ops01 | darkai-ops | Praxis, runbooks, artifacts, orchestration shell |
 | llm01 | darkai-llm | vulnerable chatbot and RAG app target |
-| agent01 | darkai-agents | multi-agent runtime and A2A simulation (placeholder until P3) |
+| agent01 | darkai-agents | multi-agent runtime and A2A simulation |
 | infra01 | darkai-infra | supply-chain simulation (Gitea) |
 
 Capstone AD bridge: reuse CADRE AD with an OU-scoped account and constrained target OU.
@@ -39,8 +39,8 @@ Location: `CADRE-DarkAI/Deploy_v1_docker/`
 | [docker/ops/Dockerfile](docker/ops/Dockerfile) | ops image (Node 20 + Praxis baked in) |
 | [docker/ops/praxis-wrapper.sh](docker/ops/praxis-wrapper.sh) | `praxis` shim on PATH inside the ops container |
 | [docker/llm/Dockerfile](docker/llm/Dockerfile) | llm image (Python 3.12 + chatbot deps) |
-| [docker/agents/Dockerfile](docker/agents/Dockerfile) | agents image (placeholder HTTP server) |
-| [docker/agents/placeholder-server.py](docker/agents/placeholder-server.py) | P3 placeholder runtime |
+| [docker/agents/Dockerfile](docker/agents/Dockerfile) | agents image (real multi-agent runtime, `apps/multi-agent/app.py`) |
+| [docker/agents/placeholder-server.py](docker/agents/placeholder-server.py) | Legacy P3 boot stub (not used by the current agents image) |
 
 ## Startup Profiles
 
@@ -99,7 +99,7 @@ Notes:
 
 | Service | Draft memory limit | Draft cpu limit |
 |---|---:|---:|
-| darkai-ops | 512m | 0.50 |
+| darkai-ops | 1g | 1.0 |
 | darkai-llm | 4g | 2.0 |
 | darkai-agents | 2g | 1.0 |
 | darkai-infra | 512m | 0.50 |
@@ -154,9 +154,11 @@ If the host can't route to the CADRE subnet, AD bind will silently fail. This is
 - ✅ Capstone AD routing prerequisite documented.
 - ✅ `docker compose down -v` cleanup procedure (snapshot equivalent).
 
-**Still open (later revisions):**
-- ⏳ Optional log-shipping profile to existing CADRE telemetry sink (Loki via container stdout).
-- ⏳ Local-model runtime option for `darkai-llm` (Ollama sidecar or API key strategy).
+**Since delivered (were "still open" in earlier revisions):**
+- ✅ Log shipping: `observability` profile (Loki + Promtail tailing `artifacts/logs/*.jsonl`).
+- ✅ Local-model runtime: `ollama` profile + `LLM_BACKEND=ollama` (or OpenAI-compatible API via env).
+
+**Still open:**
 - ⏳ P12 detection engineering rework for container stdout (vs VM filebeat).
 
 ## Praxis inside darkai-ops
@@ -184,12 +186,12 @@ docker exec darkai-ops praxis agents audit
 
 Notes:
 - The `darkai-ops` healthcheck confirms `praxis` resolves on PATH — if `docker compose ps` shows it healthy, Praxis is wired.
-- Praxis state/cache lives in the `ops-data` volume (`/var/lib/darkai/cache`); survive across restarts, reset with `docker compose down -v`.
+- Praxis cache lives at `/workspace/.praxis` (host bind-mounted rw from `../.praxis`, beside the read-only repo mount, so cache writes persist on the host); clear that local cache directory to reset.
 - To run Praxis interactively: `docker exec -it darkai-ops bash` then `praxis <verb>`.
 
-## Placeholder: darkai-agents
+## darkai-agents runtime
 
-The `darkai-agents` container currently runs `docker/agents/placeholder-server.py` — a minimal HTTP responder so the healthcheck passes and `darkai-llm` has a reachable `MCP_ENDPOINT` (`http://darkai-agents:8100`). **Do not extend it.** It is replaced by the real P3 multi-agent / A2A runtime when that phase ships.
+The `darkai-agents` container runs the real P3 multi-agent runtime (`apps/multi-agent/app.py` — unauthenticated register/run/delegate, EX-P3-*). The older `docker/agents/placeholder-server.py` is a legacy boot stub kept for reference; the current agents Dockerfile does not use it.
 
 ## Existing Plan Context
 

@@ -16,7 +16,7 @@ Forensic investigation UI for **AI session logs** with **DarkAI audit JSONL** su
 ## Quick start
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\tools\darkai-triage
+cd C:\STUDY\Github\CADRE-Platform\DarkAI\tools\darkai-triage
 npm install
 npm run dev
 # → http://localhost:5173

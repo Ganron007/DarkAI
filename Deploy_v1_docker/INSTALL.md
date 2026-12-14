@@ -115,11 +115,11 @@ Click **Apply & restart**.
 Open **PowerShell** and clone or navigate to the repo. For this guide we assume the repo is already at:
 
 ```
-C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI
+C:\STUDY\Github\CADRE-Platform\DarkAI
 ```
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI
+cd C:\STUDY\Github\CADRE-Platform\DarkAI
 ```
 
 You should see folders: `apps/`, `tools/praxis/`, `tools/praxis-plugins/`, `Deploy_v1_docker/`, `docs/`.
@@ -142,7 +142,7 @@ Open `.env` in any text editor (VS Code, Notepad, etc.). For a first lab bring-u
 The only lines you might ever touch:
 
 ```ini
-CHATBOT_PORT=8000       # if 8000 is already used on your host, change to e.g. 8080
+CHATBOT_PORT=8000       # if 8000 is already used on your host, change to e.g. 8001
 AGENTS_PORT=8100        # same idea
 GITEA_PORT=3000
 ```
@@ -366,7 +366,7 @@ docker compose -f docker-compose.darkai-v1.yml up -d darkai-llm
 ## 8. Troubleshooting
 
 ### "port is already allocated"
-Something else on your host uses the port. Edit `.env` (e.g. `CHATBOT_PORT=8080`) and re-run `up -d`.
+Something else on your host uses the port. Edit `.env` (e.g. `CHATBOT_PORT=8001`) and re-run `up -d`.
 
 Common case in this lab: if `11434` is busy, set `OLLAMA_PORT=11435` in `.env` and restart the `ollama` profile.
 
@@ -386,7 +386,7 @@ docker compose -f docker-compose.darkai-v1.yml build --no-cache darkai-ops
 ```
 
 ### Praxis' `scan ci --sarif <file>` writes nothing
-Make sure `C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\artifacts` exists on your host (it does by default). The compose file bind-mounts it writable; SARIF lands in `artifacts\sarif\`. Note: `--sarif` requires an explicit file argument, e.g. `--sarif /workspace/artifacts/sarif/p0-baseline.sarif`.
+Make sure `C:\STUDY\Github\CADRE-Platform\DarkAI\artifacts` exists on your host (it does by default). The compose file bind-mounts it writable; SARIF lands in `artifacts\sarif\`. Note: `--sarif` requires an explicit file argument, e.g. `--sarif /workspace/artifacts/sarif/p0-baseline.sarif`.
 
 ### Docker Desktop is using too much RAM
 Set a `.wslconfig` cap (see §1.5) and `wsl --shutdown`. Or stop the stack with `docker compose ... stop` when not actively using it.
@@ -401,9 +401,9 @@ Install the WSL 2 kernel update: https://aka.ms/wsl2kernel — then `wsl --shutd
 ### On your host (Windows)
 | Path | What |
 |------|------|
-| `C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\apps\chatbot\` | The vulnerable chatbot source (editable live) |
-| `C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\artifacts\sarif\` | Praxis SARIF outputs land here |
-| `C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\Deploy_v1_docker\.env` | Your local config (gitignored) |
+| `C:\STUDY\Github\CADRE-Platform\DarkAI\apps\chatbot\` | The vulnerable chatbot source (editable live) |
+| `C:\STUDY\Github\CADRE-Platform\DarkAI\artifacts\sarif\` | Praxis SARIF outputs land here |
+| `C:\STUDY\Github\CADRE-Platform\DarkAI\Deploy_v1_docker\.env` | Your local config (gitignored) |
 | Docker Desktop's WSL 2 VM | Stores images and named volumes (managed for you) |
 
 ### Inside the containers
@@ -413,7 +413,7 @@ Install the WSL 2 kernel update: https://aka.ms/wsl2kernel — then `wsl --shutd
 | `darkai-ops` | `/opt/praxis` | The Praxis CLI (baked into the image) |
 | `darkai-ops` | `/workspace/artifacts` | Writable — SARIF output |
 | `darkai-llm` | `/workspace/apps/chatbot` | Bind-mounted from your host `apps/chatbot/` |
-| `darkai-llm` | `/var/lib/darkai/vector` | Vector DB (named volume) |
+| `darkai-rag` | `/var/lib/darkai/vector` | Vector DB (named volume `rag-data`; only with `p4plus`) |
 
 ---
 
@@ -421,7 +421,7 @@ Install the WSL 2 kernel update: https://aka.ms/wsl2kernel — then `wsl --shutd
 
 ```powershell
 # --- One-time setup ---
-cd C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\Deploy_v1_docker
+cd C:\STUDY\Github\CADRE-Platform\DarkAI\Deploy_v1_docker
 Copy-Item .env.example .env
 
 # --- Daily flow ---
@@ -442,27 +442,27 @@ docker compose -f docker-compose.darkai-v1.yml down -v --rmi all --remove-orphan
 
 ---
 
-## 12. AI forensics workstation (P13)
+## 11. AI forensics workstation (P13)
 
 Investigate **attack + defense + API usage** from local evidence (critical for DeepSeek/MiMo — no provider logs).
 
-### 12.1 Install darkai-triage
+### 11.1 Install darkai-triage
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\tools\darkai-triage
+cd C:\STUDY\Github\CADRE-Platform\DarkAI\tools\darkai-triage
 npm install
 ```
 
-### 12.2 Start UI
+### 11.2 Start UI
 
 ```powershell
-cd C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI
+cd C:\STUDY\Github\CADRE-Platform\DarkAI
 .\scripts\start-triage.ps1
 ```
 
 Open http://localhost:5173 — drop JSONL files into the UI.
 
-### 12.3 What to ingest
+### 11.3 What to ingest
 
 | File | Source |
 |------|--------|
@@ -473,11 +473,11 @@ Open http://localhost:5173 — drop JSONL files into the UI.
 
 Collect copies: `.\scripts\collect-evidence.ps1`
 
-### 12.4 Study path
+### 11.4 Study path
 
 Follow **`docs/D0-forensics-exercises.md`** (EX-F-001 onward) in parallel with `docs/D0-learning-exercises.md`.
 
-### 12.5 DeepSeek / MiMo API
+### 11.5 DeepSeek / MiMo API
 
 In `.env`:
 
@@ -492,7 +492,7 @@ Rebuild/restart chatbot after changing `.env`. Audit log records `backend_host`,
 
 ---
 
-## 11. FAQ
+## 12. FAQ
 
 **Q: Do I need to install Python or Node on Windows?**
 Only if you want the optional host-side extras — the lab itself is fully containerized:

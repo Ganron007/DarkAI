@@ -286,7 +286,7 @@ Each `phases/pX/modules/XX.Y-name.md` follows:
 ## 7. Repository layout (shipped)
 
 ```
-C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
+C:\STUDY\Github\CADRE-Platform\DarkAI\
 ├── CHECKLIST.md               # lab action items (not exercises)
 ├── README.md
 ├── SESSION.md
@@ -297,11 +297,13 @@ C:\STUDY\Github\CADRE-Platform\CADRE-DarkAI\
 │   ├── lab-network-setup.md
 │   └── license-tracker.md
 ├── Ref/
-├── phases/                    # p0..p12 per §5
+├── phases/                    # p0..p13 per §5 (p13 forensics runs parallel)
 ├── apps/
+├── scripts/                   # lab-up.ps1, detect.ps1, seed-gitea.ps1, ...
 ├── tools/
 │   ├── praxis/
 │   ├── praxis-plugins/
+│   ├── darkai-triage/         # P13 forensics UI
 │   └── detection/
 └── artifacts/
 ```

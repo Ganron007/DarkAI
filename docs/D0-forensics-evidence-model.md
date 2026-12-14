@@ -17,7 +17,7 @@
 |-------|---------|
 | `schema_version` | Currently `2` |
 | `ts_iso` | Timeline anchor (UTC) |
-| `service` | `darkai-chatbot`, `darkai-rag`, `darkai-mcp`, `darkai-agents` |
+| `service` | `darkai-chatbot`, `darkai-rag`, `darkai-mcp`, `darkai-agents`, `darkai-sinks`, `darkai-memory`, `darkai-torchserve`, `darkai-mlflow` |
 | `event` | `chat_completion`, `tool_call`, `ingest`, `export_all`, `a2a_delegate`, … |
 | `session_id` | Group user conversation |
 | `correlation_id` | Cross-service request chain (`X-Correlation-ID`) |

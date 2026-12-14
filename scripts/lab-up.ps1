@@ -91,7 +91,13 @@ switch ($TargetPhase) {
     "ollama" {
         $phaseArgs = @("--profile", "ollama")
         $serviceArgs = @("darkai-ops", "darkai-llm", "darkai-ollama")
-        (Get-Content .env) -replace '^LLM_BACKEND=.*', 'LLM_BACKEND=ollama' | Set-Content .env
+        # CODE-05: append the line if .env has no LLM_BACKEND yet (replace alone would silently no-op)
+        $envLines = Get-Content .env
+        if ($envLines -match '^\s*LLM_BACKEND\s*=') {
+            ($envLines -replace '^LLM_BACKEND=.*', 'LLM_BACKEND=ollama') | Set-Content .env
+        } else {
+            Add-Content .env "LLM_BACKEND=ollama"
+        }
     }
     "observability" {
         $phaseArgs = @("--profile", "observability")
@@ -117,10 +123,20 @@ $ErrorActionPreference = "Stop"
 if ($composeExit -ne 0) {
     throw "docker compose up failed (exit $composeExit). See the output above."
 }
+# CODE-05: display ports from .env (CHATBOT_PORT is host-remapped on some
+# machines — e.g. 8001 locally — so hard-coding 8000 printed a dead URL).
+$chatbotPort = 8000
+$jupyterPort = 8888
+if (Test-Path ".env") {
+    $m = (Get-Content .env | Select-String '^\s*CHATBOT_PORT\s*=\s*(\d+)').Matches.Groups[1].Value
+    if ($m) { $chatbotPort = $m }
+    $m = (Get-Content .env | Select-String '^\s*JUPYTER_PORT\s*=\s*(\d+)').Matches.Groups[1].Value
+    if ($m) { $jupyterPort = $m }
+}
 Write-Host "`nEndpoints:"
-Write-Host "  Chatbot  http://localhost:8000/docs"
+Write-Host "  Chatbot  http://localhost:$chatbotPort/docs"
 Write-Host "  Jupyter  docker exec -d darkai-ops bash /workspace/scripts/start-jupyter.sh"
-Write-Host "           http://localhost:8888 (token in .env JUPYTER_TOKEN)"
+Write-Host "           http://localhost:$jupyterPort (token in .env JUPYTER_TOKEN)"
 }
 finally {
     Pop-Location

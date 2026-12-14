@@ -63,7 +63,6 @@ The AI Forensics track (p13) runs in parallel with phases p0–p12 — complete 
 * **`docs/`** — Plans, decisions log, and network architecture
 * **`scripts/`** — Lab bootstrap and verification helpers (`lab-up.ps1`)
 * **`artifacts/`** — Local SARIF, logs, and triage outputs (gitignored where sensitive)
-* **`config/`** — LLM and embeddings/RAG parameter templates
 
 ---
 

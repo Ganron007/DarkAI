@@ -13,7 +13,7 @@ import random
 import re
 from pathlib import Path
 
-# Toy corpus — extend from phases/p0/notes/naive-bayes-spam.md during study
+# Toy corpus — extend from phases/p0/notebooks/01-dataset-explore.ipynb during study
 HAM = [
     "hey want to grab lunch tomorrow",
     "meeting moved to three pm",

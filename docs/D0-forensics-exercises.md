@@ -88,7 +88,7 @@ OPENAI_MODEL=deepseek-chat
 - [ ] **Status:** not started
 
 - **Do:** `read_file` on allowed path + SQLi on `run_query`.
-- **Deliverable:** Flagged tool events + `phases/p13/modules/f009-mcp-ioc.md`
+- **Deliverable:** Flagged tool events + `phases/p13/artifacts/f009-mcp-ioc.md`
 
 ## EX-F-010 — RAG exfil (P4 tie-in)
 - [ ] **Status:** not started
