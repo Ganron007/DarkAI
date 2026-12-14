@@ -42,6 +42,15 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-12-14 — Batch 2 code-quality: DES-02/04/08, CODE-01/02/03/06, NEWDES-05, FEAT-04, NEWDES-02 (user-approved "go")
+- **DES-02:** `ForensicsMiddleware` lazy-loaded via package `__getattr__` (Flask sinks no longer needs Starlette — removed from its requirements, rebuilt image verified starlette-free) + Flask correlation/session hooks (verified header + audit propagation). **DES-08:** `stub_injectable`/`audit_log_mirror` now Settings fields; llm_client/audit read settings, no direct `os.getenv` for those.
+- **CODE-01:** canonical `darkai_common/redaction.py` (audit + synthetic generator share it; generator output verified, tracked sample restored). NEWDES-04 left partial (JS triage spec unification pending).
+- **CODE-02:** chatbot complete+audit helper shared by /chat and shim; multi-turn transcript (single-turn bare preserved), `stream` SSE, `temperature` plumbing end-to-end (11/11 in-container checks; caught+fixed a FastAPI response-model startup bug pre-deploy).
+- **CODE-03:** RAG PersistentClient cached, health failures logged, paragraph chunking with full-text chunk IDs — live verified (chunks=3, bravo search hit, export chunk_index 0/1/2).
+- **DES-04:** agent registry persisted in MemoryStore SQLite (agents table) + TorchServe model list persisted to JSON (+ registration now actually appends) — restart-persistence verified live for both.
+- **CODE-06/PEND-08/NEWDES-02:** new `tests/` suite (21 tests: common + all app contracts incl. BUG-03/07 regressions) green host-side; CI gains a pytest job (full app deps incl. chromadb). **NEWDES-05:** `scripts/verify-curriculum.ps1` (live run: 8/8 health, payloads, detect, doctor — exit 0). **FEAT-04:** `scripts/lab-progress.ps1` (exact per-phase counts, 0/249).
+- Tracker: 54 Resolved / 4 Partial / 2 Open. Remaining: Batch 3 features (NEWDES-01 collector, FEAT-01 triage live-tail, FEAT-02 DEFENSE_MODE, FEAT-03 OpenLDAP) + learner execution (skipped by user).
+
 ### 2026-12-14 — Batch 1: Praxis v2.0.1 sync (major) + plugin .mjs migration (user-approved "go")
 - **Sync (P1.9):** standalone `a929a9c` → `7446396` (84 commits, v1.3.0 → v2.0.1 incl. breaking v2.0.0: `praxis redteam`/`scan redteam` removed → `scan ai`; `LLMRedTeam` agent renamed `LLMIntegrationScanner` — D0-plan updated). Standalone gate **833/833**; in-tree **833/833** after redaction restore (legal-risk 4, agent-config 4, gitleaks 1, lockfile 30 sponsor URLs; `agents.test.js` none needed) and DES-06 strip (release scripts out, determinism kept). New deps acorn/acorn-typescript installed in-tree.
 - **Plugins:** migrated `.js` → `.mjs` (upstream scaffold direction; loader accepts both); container `scan full --trust-plugins` fired all 8 `DARKAI_*` rules under v2.0.1.

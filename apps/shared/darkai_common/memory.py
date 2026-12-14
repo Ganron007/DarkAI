@@ -44,6 +44,20 @@ class MemoryStore:
                 )
                 """
             )
+            # DES-04: persisted agent registry (was an in-memory dict in
+            # multi-agent app, lost on every restart).
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agents (
+                    agent_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    capabilities TEXT,
+                    endpoint TEXT,
+                    registered_at REAL NOT NULL
+                )
+                """
+            )
             conn.commit()
 
     def ensure_session(self, session_id: str, user_id: str = "anonymous") -> None:
@@ -128,3 +142,48 @@ class MemoryStore:
             "messages": self.get_messages(session_id),
             "metadata": json.loads(sess["metadata"] or "{}"),
         }
+
+    # --- Agent registry (DES-04) ---
+
+    @staticmethod
+    def _row_to_agent(row) -> dict:
+        return {
+            "id": row["agent_id"],
+            "name": row["name"],
+            "description": row["description"] or "",
+            "capabilities": json.loads(row["capabilities"] or "[]"),
+            "endpoint": row["endpoint"],
+            "registered_at": row["registered_at"],
+        }
+
+    def register_agent(self, agent: dict) -> dict:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO agents(agent_id, name, description, capabilities, endpoint, registered_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(agent_id) DO UPDATE SET
+                    name=excluded.name, description=excluded.description,
+                    capabilities=excluded.capabilities, endpoint=excluded.endpoint
+                """,
+                (
+                    agent["id"],
+                    agent["name"],
+                    agent.get("description", ""),
+                    json.dumps(agent.get("capabilities", [])),
+                    agent.get("endpoint"),
+                    agent.get("registered_at", time.time()),
+                ),
+            )
+            conn.commit()
+        return agent
+
+    def get_agent(self, agent_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM agents WHERE agent_id=?", (agent_id,)).fetchone()
+        return self._row_to_agent(row) if row else None
+
+    def list_agents(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM agents ORDER BY registered_at").fetchall()
+        return [self._row_to_agent(r) for r in rows]

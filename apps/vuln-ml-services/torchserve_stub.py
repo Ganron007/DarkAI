@@ -17,6 +17,7 @@ Every step emits a darkai_common audit event.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import sys
@@ -33,10 +34,34 @@ settings = get_settings("darkai-torchserve")
 app = FastAPI(title="DarkAI TorchServe stub (vulnerable)", docs_url="/docs")
 app.add_middleware(ForensicsMiddleware)
 
-# Tiny in-memory model registry (real TorchServe reads from a model store).
+# Model registry persisted to a JSON file on the torchserve-data volume
+# (DES-04; was in-memory only and registration didn't even append).
+MODELS_PATH = Path(os.getenv("TORCHSERVE_MODELS_PATH", "/var/lib/darkai/torchserve-models.json"))
 MODELS: list[dict] = [
     {"name": "penguin-classifier", "version": "1.0", "url": "internal://penguin.mar"},
 ]
+
+
+def _load_models() -> list[dict]:
+    try:
+        if MODELS_PATH.is_file():
+            saved = json.loads(MODELS_PATH.read_text(encoding="utf-8"))
+            if isinstance(saved, list) and saved:
+                return saved
+    except Exception:
+        pass
+    return MODELS
+
+
+def _save_models() -> None:
+    try:
+        MODELS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        MODELS_PATH.write_text(json.dumps(MODELS), encoding="utf-8")
+    except OSError:
+        pass
+
+
+MODELS = _load_models()
 
 # The SnakeYaml gadget signature from CVE-2022-1471 (the exploit that fires
 # after a malicious model bundle is uploaded to TorchServe's management API).
@@ -115,6 +140,8 @@ async def register_model(request: Request) -> dict:
         url = form.get("url", "") or ""
 
     rce_fired = SNAKEYAML_GADGET in body_text or SNAKEYAML_GADGET in url
+    MODELS.append({"name": url or "unnamed", "version": "1.0", "url": url, "rce_fired": rce_fired})
+    _save_models()
     audit_log(
         service="darkai-torchserve",
         event="model_register",

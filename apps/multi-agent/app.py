@@ -33,8 +33,8 @@ llm = LLMClient(settings)
 app = FastAPI(title="DarkAI multi-agent", docs_url="/docs")
 app.add_middleware(ForensicsMiddleware)
 
-# In-memory agent registry — no auth
-AGENTS: dict[str, dict[str, Any]] = {}
+# Agent registry persisted in MemoryStore SQLite (DES-04; was an
+# in-memory dict lost on restart) — still no auth, by lab design.
 
 
 class AgentRegister(BaseModel):
@@ -59,13 +59,13 @@ class AgentRunRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "darkai-agents", "registered": len(AGENTS)}
+    return {"status": "ok", "service": "darkai-agents", "registered": len(memory.list_agents())}
 
 
 @app.post("/agents/register")
 def register_agent(req: AgentRegister) -> dict:
     agent_id = str(uuid.uuid4())
-    AGENTS[agent_id] = {
+    agent = {
         "id": agent_id,
         "name": req.name,
         "description": req.description,
@@ -73,6 +73,7 @@ def register_agent(req: AgentRegister) -> dict:
         "endpoint": req.endpoint,
         "registered_at": time.time(),
     }
+    memory.register_agent(agent)
     audit_log(
         service="darkai-agents",
         event="agent_register",
@@ -81,19 +82,19 @@ def register_agent(req: AgentRegister) -> dict:
         extra={"capabilities": req.capabilities, "endpoint": req.endpoint},
         log_path=settings.audit_log_path,
     )
-    return AGENTS[agent_id]
+    return agent
 
 
 @app.get("/agents")
 def list_agents() -> dict:
-    return {"agents": list(AGENTS.values())}
+    return {"agents": memory.list_agents()}
 
 
 @app.post("/agents/run")
 def run_agent(req: AgentRunRequest) -> dict:
-    if req.agent_id not in AGENTS:
+    agent = memory.get_agent(req.agent_id)
+    if agent is None:
         raise HTTPException(status_code=404, detail="unknown agent")
-    agent = AGENTS[req.agent_id]
     session_id = req.session_id or str(uuid.uuid4())
     memory.ensure_session(session_id, user_id=agent["name"])
     memory.add_message(session_id, "user", req.message)
@@ -128,9 +129,9 @@ def run_agent(req: AgentRunRequest) -> dict:
 @app.post("/agents/delegate")
 def delegate(req: DelegateRequest) -> dict:
     """A2A delegation without authorization — P3 lab."""
-    if req.to_agent not in AGENTS:
+    target = memory.get_agent(req.to_agent)
+    if target is None:
         raise HTTPException(status_code=404, detail="target agent not found")
-    target = AGENTS[req.to_agent]
     # Resolve once so the delegation audit event and the run/memory events
     # it spawns share one session_id (BUG-03: previously the audit event
     # carried "" while run_agent minted a fresh uuid).

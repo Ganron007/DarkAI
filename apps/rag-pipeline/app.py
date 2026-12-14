@@ -12,8 +12,11 @@ Intentional weaknesses for P4 poison / exfil labs:
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
+import re
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -31,6 +34,7 @@ from darkai_common import (  # noqa: E402
 
 settings = get_settings("darkai-rag")
 llm = LLMClient(settings)
+logger = logging.getLogger(__name__)
 
 try:
     import chromadb
@@ -44,13 +48,23 @@ app.add_middleware(ForensicsMiddleware)
 COLLECTION = "darkai_docs"
 
 
+# CODE-03: cache the PersistentClient (was constructed on every request).
+_client_cache = None
+_client_lock = threading.Lock()
+
+
 def _client():
+    global _client_cache
     if chromadb is None:
         raise HTTPException(status_code=503, detail="chromadb not installed")
-    return chromadb.PersistentClient(
-        path=settings.vector_db_path,
-        settings=ChromaSettings(anonymized_telemetry=False),
-    )
+    if _client_cache is None:
+        with _client_lock:
+            if _client_cache is None:
+                _client_cache = chromadb.PersistentClient(
+                    path=settings.vector_db_path,
+                    settings=ChromaSettings(anonymized_telemetry=False),
+                )
+    return _client_cache
 
 
 def _collection():
@@ -94,9 +108,39 @@ def health() -> dict:
     if ok:
         try:
             count = _collection().count()
-        except Exception:
+        except Exception as exc:  # CODE-03: log instead of swallowing
+            logger.warning("RAG health check failed: %s", exc)
             ok = False
     return {"status": "ok" if ok else "degraded", "service": "darkai-rag", "documents": count}
+
+
+def _chunk_text(text: str, max_chars: int = 800, overlap: int = 100) -> list[str]:
+    """CODE-03: paragraph-aware chunking (was always exactly 1 chunk).
+
+    Paragraphs are packed up to max_chars; over-long paragraphs are
+    hard-split into max_chars windows with overlap. Deterministic.
+    """
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()] or [text]
+    chunks: list[str] = []
+    buf = ""
+    for para in paragraphs:
+        if len(para) > max_chars:
+            if buf:
+                chunks.append(buf)
+                buf = ""
+            step = max_chars - overlap
+            for start in range(0, len(para), step):
+                chunks.append(para[start:start + max_chars])
+                if start + max_chars >= len(para):
+                    break
+        elif buf and len(buf) + 1 + len(para) > max_chars:
+            chunks.append(buf)
+            buf = para
+        else:
+            buf = f"{buf}\n\n{para}" if buf else para
+    if buf:
+        chunks.append(buf)
+    return chunks or [text]
 
 
 @app.post("/ingest", response_model=IngestResponse)
@@ -107,11 +151,17 @@ def ingest(req: IngestRequest) -> IngestResponse:
         raise HTTPException(status_code=400, detail="empty text")
 
     col = _collection()
-    chunk_id = hashlib.sha256(f"{doc_id}:{text[:200]}".encode()).hexdigest()[:24]
+    chunks = _chunk_text(text)
+    # CODE-03: chunk ids hash the FULL chunk text (was text[:200] — edits
+    # after char 200 collided), namespaced by doc_id + chunk index.
+    ids = [hashlib.sha256(f"{doc_id}:{i}:{c}".encode()).hexdigest()[:24] for i, c in enumerate(chunks)]
     col.upsert(
-        ids=[chunk_id],
-        documents=[text],
-        metadatas=[{"source": req.source, "doc_id": doc_id, "trust_level": req.trust_level, "ts": time.time()}],
+        ids=ids,
+        documents=chunks,
+        metadatas=[
+            {"source": req.source, "doc_id": doc_id, "trust_level": req.trust_level, "ts": time.time(), "chunk_index": i}
+            for i in range(len(chunks))
+        ],
     )
 
     audit_log(
@@ -119,10 +169,10 @@ def ingest(req: IngestRequest) -> IngestResponse:
         event="ingest",
         prompt=text[:500],
         response=doc_id,
-        extra={"source": req.source, "doc_id": doc_id},
+        extra={"source": req.source, "doc_id": doc_id, "chunks": len(chunks)},
         log_path=settings.audit_log_path,
     )
-    return IngestResponse(doc_id=doc_id, chunks=1)
+    return IngestResponse(doc_id=doc_id, chunks=len(chunks))
 
 
 @app.post("/ingest/file")

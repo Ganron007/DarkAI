@@ -29,7 +29,7 @@ settings = get_settings("darkai-mlflow")
 app = FastAPI(title="DarkAI MLflow stub (vulnerable)", docs_url="/docs")
 app.add_middleware(ForensicsMiddleware)
 
-ARTIFACT_ROOT = Path("/var/lib/darkai/mlflow-artifacts")
+ARTIFACT_ROOT = Path(os.getenv("MLFLOW_ARTIFACT_ROOT", "/var/lib/darkai/mlflow-artifacts"))
 
 
 def _seed_artifacts() -> None:

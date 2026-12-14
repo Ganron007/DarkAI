@@ -62,7 +62,7 @@ TOOLS = [
 ]
 
 # Tiny sqlite for SQLi demos
-_DB = Path("/var/lib/darkai/mcp_demo.db")
+_DB = Path(os.getenv("MCP_DB_PATH", "/var/lib/darkai/mcp_demo.db"))
 
 
 def _init_db() -> None:

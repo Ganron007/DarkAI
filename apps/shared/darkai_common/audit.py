@@ -16,37 +16,15 @@ from darkai_common.correlation import get_correlation_id, get_session_id
 
 AUDIT_SCHEMA_VERSION = 2
 
-_REDACT_PATTERNS = [
-    (re.compile(r"sk-[A-Za-z0-9]{20,}"), "[REDACTED_API_KEY]"),
-    (re.compile(r"(?i)(api[_-]?key|password|secret|token)\s*[:=]\s*\S+"), r"\1=[REDACTED]"),
-    (re.compile(r"Bearer\s+[A-Za-z0-9._\-]+"), "Bearer [REDACTED]"),
-    # CADRE lab patterns (forensics redaction parity with darkai-triage)
-    (re.compile(r"\bS-1-5-21-\d+-\d+-\d+-\d+\b"), "[REDACTED_SID]"),
-    # BUG-10 tradeoff (documented, kept for parity with darkai-triage redactors):
-    # any bare 32-hex string (incl. MD5s/IDs) is treated as an NTLM hash.
-    # Over-redaction is accepted so a real NT hash can never slip through;
-    # narrowing this needs a coordinated triage change, not a local tweak.
-    (re.compile(r"\b[a-fA-F0-9]{32}\b"), "[REDACTED_NTHASH]"),
-    (re.compile(r"\b192\.168\.(77|78|79)\.\d{1,3}\b"), "[REDACTED_LAB_IP]"),
-]
+# CODE-01: patterns live in redaction.py (single source of truth).
+from darkai_common.redaction import REDACT_PATTERNS, redact_text, redact_value
+
+_REDACT_PATTERNS = REDACT_PATTERNS
 
 
-def _redact(text: str) -> str:
-    out = text
-    for pattern, repl in _REDACT_PATTERNS:
-        out = pattern.sub(repl, out)
-    return out
-
-
-def _redact_value(value: Any) -> Any:
-    """Recursively redact string values inside `extra` (BUG-10/DES-07)."""
-    if isinstance(value, str):
-        return _redact(value)
-    if isinstance(value, dict):
-        return {k: _redact_value(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_redact_value(v) for v in value]
-    return value
+# Back-compat aliases (canonical implementations in redaction.py).
+_redact = redact_text
+_redact_value = redact_value
 
 
 def _append_line(path: Path, line: str) -> None:
@@ -86,6 +64,13 @@ def _backend_host(url: str) -> str:
         return ""
 
 
+def _default_settings():
+    """Settings for env-backed audit defaults (DES-08: no direct os.getenv here)."""
+    from darkai_common.config import get_settings
+
+    return get_settings("darkai-audit")
+
+
 def audit_log(
     *,
     service: str,
@@ -110,7 +95,7 @@ def audit_log(
     log_path: str | None = None,
 ) -> dict[str, Any]:
     """Append one audit record (schema v2); return the record dict."""
-    path = Path(log_path or os.getenv("AUDIT_LOG_PATH", "/var/lib/darkai/logs/prompt-audit.jsonl"))
+    path = Path(log_path or _default_settings().audit_log_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     cid = correlation_id or get_correlation_id() or ""
@@ -147,7 +132,7 @@ def audit_log(
     line = json.dumps(record, ensure_ascii=False) + "\n"
     _append_line(path, line)
 
-    mirror = os.getenv("AUDIT_LOG_MIRROR", "/workspace/artifacts/logs/prompt-audit.jsonl")
+    mirror = _default_settings().audit_log_mirror
     if mirror and str(path) != mirror:
         try:
             mirror_path = Path(mirror)

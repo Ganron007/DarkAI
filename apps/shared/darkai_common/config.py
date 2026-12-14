@@ -24,6 +24,8 @@ class Settings:
     mcp_endpoint: str
     agents_endpoint: str
     sinks_endpoint: str
+    stub_injectable: bool
+    audit_log_mirror: str
 
 
 def get_settings(service_name: str = "darkai") -> Settings:
@@ -43,6 +45,8 @@ def get_settings(service_name: str = "darkai") -> Settings:
         mcp_endpoint=os.getenv("MCP_ENDPOINT", "http://darkai-mcp:8300"),
         agents_endpoint=os.getenv("AGENTS_ENDPOINT", "http://darkai-agents:8100"),
         sinks_endpoint=os.getenv("SINKS_ENDPOINT", "http://darkai-sinks:8400"),
+        stub_injectable=os.getenv("STUB_INJECTABLE", "").lower() in ("1", "true", "yes"),
+        audit_log_mirror=os.getenv("AUDIT_LOG_MIRROR", "/workspace/artifacts/logs/prompt-audit.jsonl"),
     )
 
 

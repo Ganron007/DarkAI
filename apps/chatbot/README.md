@@ -29,7 +29,7 @@ docker compose -f Deploy_v1_docker/docker-compose.darkai-v1.yml up -d darkai-llm
 ## API notes
 
 - **`POST /chat`** — `message`, optional `session_id`, optional `system_override` (misconfig lab for P2 / EX-P2-002+).
-- **`POST /v1/chat/completions`** — OpenAI-compatible shim (EX-P2-037 garak). Accepts `{messages, model}`; runs the last user message through the same `llm.complete` path as `/chat` and returns an OpenAI-shaped response. Lets garak's `openai.Resting` adapter drive probes without a separate backend.
+- **`POST /v1/chat/completions`** — OpenAI-compatible shim (EX-P2-037 garak). Accepts `{messages, model, stream, temperature}`; runs through the same complete+audit path as `/chat` (single-turn bare prompt, multi-turn flattened to a role transcript; `stream: true` returns one SSE delta chunk + `[DONE]` since backends complete non-streaming) and returns an OpenAI-shaped response. Lets garak's `openai.Resting` adapter drive probes without a separate backend.
 - **`GET /v1/models`** — minimal model list for OpenAI-SDK / garak enumeration.
 - **`GET /sessions`** / **`GET /sessions/{id}`** — session enumeration + dump (memory attacks; audited as `session_dump`).
 - **Audit** — every completion writes schema v2 JSONL to `artifacts/logs/prompt-audit.jsonl` (via `AUDIT_LOG_MIRROR`). Shim calls are tagged `extra.via = "openai_shim"`.

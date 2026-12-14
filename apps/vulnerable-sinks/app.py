@@ -16,11 +16,33 @@ from flask import Flask, request
 
 sys.path.insert(0, "/workspace/apps/shared")
 from darkai_common import audit_log, get_settings  # noqa: E402
+from darkai_common.correlation import (  # noqa: E402
+    get_correlation_id,
+    new_correlation_id,
+    set_correlation_id,
+    set_session_id,
+)
 
 settings = get_settings("darkai-sinks")
 
 app = Flask(__name__)
-DB = Path("/var/lib/darkai/sinks.db")
+
+
+# DES-02: Flask parity for ForensicsMiddleware — capture/propagate correlation
+# and session IDs so sink_* audit events join the cross-service timeline.
+@app.before_request
+def _capture_correlation() -> None:
+    set_correlation_id(request.headers.get("X-Correlation-ID") or new_correlation_id())
+    set_session_id(request.headers.get("X-Session-ID"))
+
+
+@app.after_request
+def _propagate_correlation(response):
+    cid = get_correlation_id()
+    if cid:
+        response.headers["X-Correlation-ID"] = cid
+    return response
+DB = Path(os.getenv("SINKS_DB_PATH", "/var/lib/darkai/sinks.db"))
 
 
 def _init_db() -> None:

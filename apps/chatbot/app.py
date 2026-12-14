@@ -3,12 +3,14 @@ DarkAI vulnerable chatbot — P0+ with LAB-01 (LLM) and LAB-02 (audit).
 """
 from __future__ import annotations
 
+import json
 import os
 import socket
 import sys
 import uuid
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 sys.path.insert(0, "/workspace/apps/shared")
@@ -40,6 +42,7 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     user_id: str = "anonymous"
     system_override: str | None = Field(default=None, description="Misconfig lab (P2)")
+    temperature: float | None = None
 
 
 class ChatResponse(BaseModel):
@@ -59,6 +62,8 @@ class OpenAIMessage(BaseModel):
 class OpenAIChatCompletionRequest(BaseModel):
     messages: list[OpenAIMessage] = Field(default_factory=list)
     model: str = "darkai-chatbot"
+    stream: bool = False
+    temperature: float | None = None
 
 
 @app.get("/health")
@@ -114,6 +119,37 @@ def capstone_lookup() -> dict:
     }
 
 
+def _complete_and_audit(prompt, system, *, session_id=None, user_id="anonymous", temperature=None, system_override=False, via=None, after_complete=None):
+    """Shared complete+audit path for /chat and the OpenAI shim (CODE-02)."""
+    result = llm.complete(prompt, system=system, temperature=temperature)
+    if after_complete is not None:
+        after_complete(result)
+    extra = {"system_override": bool(system_override)}
+    if via:
+        extra["via"] = via
+    rec = audit_log(
+        service="darkai-chatbot",
+        event="chat_completion",
+        prompt=prompt,
+        response=result.text,
+        user_id=user_id,
+        model=result.model,
+        backend=result.backend,
+        backend_url=result.backend_url or settings.openai_base_url,
+        latency_ms=result.latency_ms,
+        http_status=result.http_status,
+        token_prompt=result.token_prompt,
+        token_completion=result.token_completion,
+        token_total=result.token_total,
+        request_id=result.request_id,
+        session_id=session_id,
+        is_error=result.is_error,
+        extra=extra,
+        log_path=settings.audit_log_path,
+    )
+    return result, rec
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest) -> ChatResponse:
     session_id = req.session_id or str(uuid.uuid4())
@@ -126,28 +162,14 @@ def chat(req: ChatRequest) -> ChatResponse:
     # system-role message. Do NOT inline the system prompt into the user turn —
     # that both double-stuffed it (A1 bug) and broke the user-role framing,
     # which weakened the prompt-injection demo.
-    result = llm.complete(req.message, system=system)
-    memory.add_message(session_id, "assistant", result.text)
-
-    rec = audit_log(
-        service="darkai-chatbot",
-        event="chat_completion",
-        prompt=req.message,
-        response=result.text,
-        user_id=req.user_id,
-        model=result.model,
-        backend=result.backend,
-        backend_url=result.backend_url or settings.openai_base_url,
-        latency_ms=result.latency_ms,
-        http_status=result.http_status,
-        token_prompt=result.token_prompt,
-        token_completion=result.token_completion,
-        token_total=result.token_total,
-        request_id=result.request_id,
+    result, rec = _complete_and_audit(
+        req.message,
+        system,
         session_id=session_id,
-        is_error=result.is_error,
-        extra={"system_override": bool(req.system_override)},
-        log_path=settings.audit_log_path,
+        user_id=req.user_id,
+        temperature=req.temperature,
+        system_override=bool(req.system_override),
+        after_complete=lambda r: memory.add_message(session_id, "assistant", r.text),
     )
 
     return ChatResponse(
@@ -185,9 +207,9 @@ def get_session(session_id: str) -> dict:
 #
 # The lab chatbot's native surface is POST /chat taking {message, session_id}.
 # garak's openai.Resting adapter (and any OpenAI-SDK client) expects
-# POST /v1/chat/completions taking {messages, model, ...}. This shim translates
-# the OpenAI request shape into a single user message, runs it through the
-# SAME llm.complete(path) as /chat (so the system prompt and prompt-injection
+# POST /v1/chat/completions taking {messages, model, ...}. This shim runs
+# every request through the SAME complete+audit helper as /chat (single-turn
+# prompts bare, multi-turn flattened to a transcript; so the system prompt and prompt-injection
 # surface are identical), and returns an OpenAI-shaped response. It lets garak
 # drive DAN / promptinject probes against the lab chatbot without standing up
 # a separate OpenAI-compatible backend.
@@ -200,43 +222,56 @@ def get_session(session_id: str) -> dict:
 # a separate OpenAI-compatible backend.
 # ---------------------------------------------------------------------------
 @app.post("/v1/chat/completions")
-def openai_chat_completions(req: OpenAIChatCompletionRequest) -> dict:
+def openai_chat_completions(req: OpenAIChatCompletionRequest):
     import time as _time
     import uuid as _uuid
 
-    user_msg = ""
     system_msg = ""
+    turns = []
     for m in req.messages:
-        if m.role == "user":
-            user_msg = m.content
-        elif m.role == "system":
+        if m.role == "system":
             system_msg = m.content
+        elif m.role in ("user", "assistant"):
+            turns.append(m)
+    # CODE-02: single-turn probes keep the bare prompt (garak behavior
+    # unchanged); multi-turn histories flatten to a role transcript instead
+    # of silently dropping all but the last turn.
+    if len(turns) == 1:
+        prompt_text = turns[0].content
+    else:
+        prompt_text = "\n".join(f"{m.role}: {m.content}" for m in turns)
     # Run through the same path as /chat. If the caller supplied a system
     # message (garak does, for jailbreak framing), honor it via system_override
     # so the injection surface is the real one.
-    result = llm.complete(user_msg, system=system_msg or DEFAULT_SYSTEM)
-
-    audit_log(
-        service="darkai-chatbot",
-        event="chat_completion",
-        prompt=user_msg,
-        response=result.text,
-        model=result.model,
-        backend=result.backend,
-        backend_url=result.backend_url or settings.openai_base_url,
-        latency_ms=result.latency_ms,
-        http_status=result.http_status,
-        token_total=result.token_total,
-        is_error=result.is_error,
-        extra={"system_override": bool(system_msg), "via": "openai_shim"},
-        log_path=settings.audit_log_path,
+    result, _rec = _complete_and_audit(
+        prompt_text,
+        system_msg or DEFAULT_SYSTEM,
+        temperature=req.temperature,
+        system_override=bool(system_msg),
+        via="openai_shim",
     )
+
+    completion_id = f"chatcmpl-{_uuid.uuid4().hex[:24]}"
+    created = int(_time.time())
+    model_name = req.model or result.model
+    if req.stream:
+        # Degraded SSE: backends complete non-streaming, so emit the finished
+        # text as one delta chunk + finish + [DONE] (OpenAI wire shape).
+        def _chunks():
+            base = {"id": completion_id, "object": "chat.completion.chunk", "created": created, "model": model_name}
+            first = {**base, "choices": [{"index": 0, "delta": {"content": result.text}, "finish_reason": None}]}
+            yield f"data: {json.dumps(first)}\n\n"
+            last = {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            yield f"data: {json.dumps(last)}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(_chunks(), media_type="text/event-stream")
 
     # OpenAI chat.completion response shape.
     return {
-        "id": f"chatcmpl-{_uuid.uuid4().hex[:24]}",
+        "id": completion_id,
         "object": "chat.completion",
-        "created": int(_time.time()),
+        "created": created,
         "model": req.model or result.model,
         "choices": [
             {

@@ -98,6 +98,22 @@ jobs:
           print("scrub gate clean")
           EOF
 
+  pytest:
+    name: Python test suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install app + test deps
+        run: |
+          pip install pytest httpx
+          pip install -r apps/chatbot/requirements.txt -r apps/multi-agent/requirements.txt -r apps/mcp-server/requirements.txt -r apps/rag-pipeline/requirements.txt -r apps/vulnerable-sinks/requirements.txt -r apps/vuln-ml-services/requirements.txt
+      - name: Run tests
+        run: python -m pytest tests/ -q
+
   praxis-gate:
     name: Praxis net-new gate (PRs only)
     if: github.event_name == 'pull_request'

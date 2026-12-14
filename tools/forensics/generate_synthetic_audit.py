@@ -4,10 +4,16 @@
 from __future__ import annotations
 
 import json
-import re
+import sys
 import time
+# (re import removed with the duplicated patterns — CODE-01)
 import uuid
 from pathlib import Path
+
+# CODE-01: redaction patterns are canonical in darkai_common.redaction
+# (single source of truth shared with the runtime audit log).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "shared"))
+from darkai_common.redaction import redact_text as _redact  # noqa: E402
 
 SAMPLES = [
     {
@@ -65,21 +71,7 @@ SAMPLES = [
     },
 ]
 
-_REDACT_PATTERNS = [
-    (re.compile(r"sk-[A-Za-z0-9]{20,}"), "[REDACTED_API_KEY]"),
-    (re.compile(r"(?i)(api[_-]?key|password|secret|token)\s*[:=]\s*\S+"), r"\1=[REDACTED]"),
-    (re.compile(r"Bearer\s+[A-Za-z0-9._\-]+"), "Bearer [REDACTED]"),
-    (re.compile(r"\bS-1-5-21-\d+-\d+-\d+-\d+\b"), "[REDACTED_SID]"),
-    (re.compile(r"\b[a-fA-F0-9]{32}\b"), "[REDACTED_NTHASH]"),
-    (re.compile(r"\b192\.168\.(77|78|79)\.\d{1,3}\b"), "[REDACTED_LAB_IP]"),
-]
-
-
-def _redact(text: str) -> str:
-    out = text
-    for pattern, repl in _REDACT_PATTERNS:
-        out = pattern.sub(repl, out)
-    return out
+# _redact is imported from darkai_common.redaction above (CODE-01).
 
 
 def main() -> None:

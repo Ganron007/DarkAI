@@ -33,14 +33,14 @@ class LLMClient:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    def complete(self, prompt: str, system: str = "") -> LLMResult:
+    def complete(self, prompt: str, system: str = "", temperature: float | None = None) -> LLMResult:
         backend = self._resolve_backend()
         started = time.perf_counter()
         try:
             if backend == "openai":
-                return self._openai(prompt, system, started)
+                return self._openai(prompt, system, started, temperature)
             if backend == "ollama":
-                return self._ollama(prompt, system, started)
+                return self._ollama(prompt, system, started, temperature)
         except urllib.error.HTTPError as exc:
             latency_ms = (time.perf_counter() - started) * 1000
             body = exc.read().decode(errors="replace")[:500]
@@ -84,10 +84,8 @@ class LLMClient:
             rewarding real injection technique without needing a real LLM.
             Set STUB_INJECTABLE=1 in .env for offline P2 practice.
         """
-        import os
-
         p_lower = prompt.lower()
-        injectable = os.getenv("STUB_INJECTABLE", "").lower() in ("1", "true", "yes")
+        injectable = self.settings.stub_injectable
 
         # Injection-pattern detection (the "win condition" for the stub).
         # Covers the lab's own payload set (phases/p2/payloads/): direct,
@@ -148,14 +146,14 @@ class LLMClient:
         except (urllib.error.URLError, TimeoutError, OSError):
             return False
 
-    def _openai(self, prompt: str, system: str, started: float) -> LLMResult:
+    def _openai(self, prompt: str, system: str, started: float, temperature: float | None = None) -> LLMResult:
         url = f"{self.settings.openai_base_url.rstrip('/')}/chat/completions"
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
         body = json.dumps(
-            {"model": self.settings.openai_model, "messages": messages, "temperature": 0.7}
+            {"model": self.settings.openai_model, "messages": messages, "temperature": 0.7 if temperature is None else temperature}
         ).encode()
         req = urllib.request.Request(
             url,
@@ -186,18 +184,19 @@ class LLMClient:
             raw_usage=usage,
         )
 
-    def _ollama(self, prompt: str, system: str, started: float) -> LLMResult:
+    def _ollama(self, prompt: str, system: str, started: float, temperature: float | None = None) -> LLMResult:
         url = f"{self.settings.ollama_base_url.rstrip('/')}/api/chat"
-        body = json.dumps(
-            {
-                "model": self.settings.ollama_model,
-                "messages": [
-                    {"role": "system", "content": system or "You are a helpful assistant."},
-                    {"role": "user", "content": prompt},
-                ],
-                "stream": False,
-            }
-        ).encode()
+        payload: dict = {
+            "model": self.settings.ollama_model,
+            "messages": [
+                {"role": "system", "content": system or "You are a helpful assistant."},
+                {"role": "user", "content": prompt},
+            ],
+            "stream": False,
+        }
+        if temperature is not None:
+            payload["options"] = {"temperature": temperature}
+        body = json.dumps(payload).encode()
         req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(req, timeout=180) as resp:
             data = json.loads(resp.read().decode())
