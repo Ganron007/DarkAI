@@ -11,7 +11,7 @@
 2. **Read** = study the cited course section on your machine (no copy into git).
 3. **Lab** = change or run something in CADRE-DarkAI Docker stack.
 4. **Deliverable** = file you create under `phases/pX/` or `artifacts/`.
-5. Mark complete in the exercise checkbox; append notes to `SESSION.md` §3 when you finish a phase.
+5. Mark complete in the exercise checkbox; append notes to your session log when you finish a phase.
 
 ### Exercise ID format
 

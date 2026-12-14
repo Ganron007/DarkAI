@@ -135,12 +135,12 @@ docker exec darkai-llm ping -c 1 192.168.77.10
 ```
 If the host can't route to the CADRE subnet, AD bind will silently fail. This is decision gate #4 (D0-14) plus a host-networking prerequisite.
 
-## Decision Gates Before Finalizing
+## Decision Gates (resolved)
 
-1. **D0-12** — Which Linux host will run this stack (REMnux or a CADRE Linux VM).
-2. Whether `darkai-llm` should be local-model or API-backed in v1 (was §9 row 7).
-3. **D0-13** — Whether infra service should be Gitea (current, lighter) or GitLab (D0-plan §4.3). Gitea recommended under the constraint.
-4. **D0-14** — Whether capstone OU path `OU=DarkAI,DC=cadre,DC=local` in CADRE AD is accepted as the standard bridge.
+1. **D0-12** — RESOLVED: Windows Docker Desktop is the current host path; a Linux host remains optional future work.
+2. `darkai-llm` backend — RESOLVED: stub default, Ollama profile for local models, OpenAI-compatible API via env (D0-plan §9 row 7).
+3. **D0-13** — RESOLVED: Gitea shipped in compose (`darkai-infra`).
+4. **D0-14** — RESOLVED: `OU=DarkAI,DC=cadre,DC=local` accepted as the standard capstone bridge (see Capstone Reuse Model above); a standalone `p10plus` LDAP option also ships (FEAT-03).
 
 ## Delivered vs Still Open
 
@@ -198,6 +198,5 @@ The `darkai-agents` container runs the real P3 multi-agent runtime (`apps/multi-
 1. Master plan: [docs/D0-plan.md](../docs/D0-plan.md) (§4 banner notes docker pivot)
 2. Decisions: [docs/N0-decisions-log.md](../docs/N0-decisions-log.md) (D0-10, D0-11)
 3. Network baseline: [docs/lab-network-setup.md](../docs/lab-network-setup.md) (now incl. container section)
-4. Session pointer: [SESSION.md](../SESSION.md)
 
 *End of deployv1_plan.md — proposal, active under D0-10.*

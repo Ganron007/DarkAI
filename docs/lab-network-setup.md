@@ -53,7 +53,7 @@
 1. Copy `Deploy_v1_docker/.env.example` → `.env`
 2. `.\scripts\lab-up.ps1 -TargetPhase core` from repo root
 3. Confirm `/health` on port 8000 and `docker exec darkai-ops praxis --help`
-4. Track open items in `CHECKLIST.md` (D0.9, D0.10)
+4. Operator validation D0.9/D0.10 complete 2026-07-11 — see `INSTALL.md` §5
 
 ---
 

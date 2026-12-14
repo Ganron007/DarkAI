@@ -6,7 +6,7 @@
 >
 > **⚠ After EVERY sync — rebuild the ops image**, or the container keeps the OLD Praxis:
 > `cd Deploy_v1_docker; docker compose -f docker-compose.darkai-v1.yml build darkai-ops`
-> (tracked as CHECKLIST **P1.9**; verify with `docker exec darkai-ops praxis project doctor`).
+> (tracked as P1.9 in the maintainer checklist; verify with `docker exec darkai-ops praxis project doctor`).
 >
 > **⚠ Praxis evolves fast** — the in-tree snapshot drifts from the standalone as the standalone gains commits. Full re-sync procedure below (§ Sync procedure). **Last sync: 2026-12-14** from standalone HEAD `7446396` — **v2.0.1 (`praxis-sec`), 28 agents, 833/833 tests** (24 test files in the v2.0.1 `test` script; v2.0.0 = breaking redteam removal — use `scan ai` / RedStrike for runtime testing; agent renamed `LLMIntegrationScanner`). Standalone gate and in-tree both **833/833**. Redaction layer re-applied (same 4 files / 30 sponsor URLs → generic; `agents.test.js` needed none). Snapshot divergences (DES-06) maintained: `scripts/` included in the sync copy set; release-only npm scripts stripped, `test:determinism` kept. DarkAI plugins migrated `.js` → `.mjs`. Ops rebuilt + doctor all-pass on v2.0.1 (28 agents); baseline SARIF `p0-baseline-20261214.sarif` (699 findings, score 13/F expected).
 >
@@ -140,8 +140,7 @@ Custom agents from `tools/praxis-plugins/` are mounted at `/workspace/.praxis/ag
 
 `praxis web` serves the Security Studio UI — run scans from the browser with
 live per-agent progress, a scan-projects registry, score trends, and the
-Remediation Ledger. **Read-only by design:** it cannot apply fixes (use
-`praxis fix` in the CLI). Complements `tools/darkai-triage` (attack
+Remediation Ledger. **As started below it is read-only:** our command does not pass `--enable-fix`, so the UI cannot apply fixes (use `praxis fix` in the CLI). Upstream v2 adds opt-in loopback-only fix approval via `--enable-fix` (nonce-gated, refused on non-loopback binds) — not enabled here. Complements `tools/darkai-triage` (attack
 telemetry) with the defensive side (scan results).
 
 ```powershell
@@ -236,5 +235,5 @@ docker exec darkai-ops praxis scan ci --sarif /workspace/artifacts/sarif/p0-base
 ### 6. Record
 
 - Update `tools/PRAXIS-DARKAI.md` header: last sync date + standalone HEAD sha + agent count.
-- Append one line to `SESSION.md` §3 (sync + rebuild + doctor result).
-- Update CHECKLIST P1.9 "Done" date.
+- Append one line to your local session log (sync + rebuild + doctor result).
+- Update the P1.9 tracker row date (maintainer checklist, local-only).

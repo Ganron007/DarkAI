@@ -29,9 +29,9 @@ docker exec darkai-ops praxis --help
 
 ## Making changes
 
-1. Update `CHECKLIST.md` when a lab-engineering item changes status, and append
-   one line to `SESSION.md` §3 (newest first). Study progress goes in the
-   exercises docs / `phases/pX/artifacts/`, not the checklist.
+1. Keep the project records current when a lab-engineering item changes status
+   (maintainer-local checklist and session log — not tracked in this repo).
+   Study progress goes in the exercises docs / `phases/pX/artifacts/`.
 2. Keep app bind-mounts `:ro` in the base compose file (DES-01); use
    `docker-compose.dev.yml` overlay for live editing.
 3. Add new endpoints' audit events using `darkai_common.audit_log` with

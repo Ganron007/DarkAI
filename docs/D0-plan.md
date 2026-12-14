@@ -1,10 +1,10 @@
 # D0 Plan — CADRE-DarkAI (AI Red Team + Defensive Lab)
 
-> **Status:** **Lab stack shipped + operator-validated** (Docker Compose v1, LAB-01–14 + p8plus ML stubs). P0 validation complete 2026-07-11 (`CHECKLIST.md` D0.9/D0.10); stack re-verified 2026-12-11 (12/12 services healthy after G0/G1 fixes).  
+> **Status:** **Lab stack shipped + operator-validated** (Docker Compose v1, LAB-01–14 + p8plus ML stubs). P0 validation complete 2026-07-11 (operator validation D0.9/D0.10); stack re-verified 2026-12-11 (12/12 services healthy after G0/G1 fixes).  
 > **Runtime:** Docker primary (`172.20.0.0/24`). VMware/vmnet4 plan is **deferred fallback** (§4 appendix).  
 > **Created:** 2026-06-29  
 > **Scope:** Single authoritative plan for Option B (isolated sister lab) built on **external AI red-team references** + **external AI attack references**, with **Praxis** as the defensive/DevSecOps layer.
-> **Companion docs:** `CHECKLIST.md`, `SESSION.md`, `Ref/ref_boundary_what_not_to_do.md`, `docs/lab-network-setup.md`, `Deploy_v1_docker/deployv1_plan.md`, `tools/praxis/`.
+> **Companion docs:** `Ref/ref_boundary_what_not_to_do.md`, `docs/lab-network-setup.md`, `Deploy_v1_docker/deployv1_plan.md`, `tools/praxis/`.
 
 ---
 
@@ -132,7 +132,7 @@ Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis
 | agents | **darkai-agents** | Multi-agent / A2A (P3+) |
 | infra | **darkai-infra** | Gitea supply-chain target (P7+) |
 
-**Operator path:** `CHECKLIST.md` D0.9 → `INSTALL.md` → `.\scripts\lab-up.ps1 -TargetPhase core`.
+**Operator path:** `INSTALL.md` → `.\scripts\lab-up.ps1 -TargetPhase core` (operator validation D0.9).
 
 ### 4.1 VM fallback (deferred)
 
@@ -165,8 +165,8 @@ Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis
 
 | Component | Service (Docker) / VM (fallback) | Phase |
 |-----------|-------------------------------------|-------|
-| Python 3.12 + FastAPI + LangChain/LlamaIndex | **darkai-llm** / llm01 | P0+ |
-| Chroma/Qdrant/pgvector | **darkai-rag** (profile) / llm01 | P4+ |
+| Python 3.12 + FastAPI (no LangChain/LlamaIndex in shipped apps) | **darkai-llm** / llm01 | P0+ |
+| ChromaDB | **darkai-rag** (profile) / llm01 | P4+ |
 | MCP server (stdio + HTTP) | **darkai-mcp** / llm01 · agent01 | P6 |
 | Loki + detection rules | **observability** profile / ops01 | P2+ |
 | Praxis (Node ≥18) | **darkai-ops** / ops01 | P0+ |
@@ -190,7 +190,7 @@ Parent `.gitignore` excludes only `tools/praxis/node_modules/` and `tools/praxis
 | 0.5 | Threat intel feed + `scan standard owasp-llm` empty app | Praxis | `standardsSummary` template |
 | 0.6 | Logging: app audit + prompt store (redacted) | framework-mapped §2.4 | Telemetry procedure doc |
 
-**Exit:** `CHECKLIST.md` D0.9–D0.10 complete. Praxis SARIF baseline recorded.
+**Exit:** Operator validation D0.9–D0.10 complete. Praxis SARIF baseline recorded.
 
 ### P1 — Recon (framework-mapped ch 2)
 
@@ -274,7 +274,7 @@ Each `phases/pX/modules/XX.Y-name.md` follows:
 
 1. **Goal** — framework-mapped/technique reference section cite (path only)  
 2. **MITRE ATLAS + OWASP LLM IDs**  
-3. **Build** — compose profile prerequisite (`CHECKLIST.md` L1.*)  
+3. **Build** — compose profile prerequisite (see `Deploy_v1_docker/INSTALL.md` §6)  
 4. **Attack steps** — operator commands  
 5. **Telemetry observed** — logs/metrics  
 6. **Praxis defensive check** — command + expected finding count delta  
@@ -287,9 +287,9 @@ Each `phases/pX/modules/XX.Y-name.md` follows:
 
 ```
 DarkAI\
-├── CHECKLIST.md               # lab action items (not exercises)
+├── CHECKLIST.md               # maintainer-local tracker (untracked, not in public repo)
 ├── README.md
-├── SESSION.md
+├── SESSION.md                 # maintainer-local log (untracked, not in public repo)
 ├── Deploy_v1_docker/          # active runtime
 ├── docs/
 │   ├── D0-plan.md             # THIS FILE
@@ -325,7 +325,7 @@ DarkAI\
 
 ## 9. Operator gate (P0 validation — Docker)
 
-> **Note (D0-10):** VMware/vmnet4 rows are **N/A** unless VM fallback is reactivated. Track progress in `CHECKLIST.md`.
+> **Note (D0-10):** VMware/vmnet4 rows are **N/A** unless VM fallback is reactivated. Track progress in the maintainer checklist.
 
 | # | Item | Owner | Status |
 |---|------|-------|--------|
@@ -366,7 +366,7 @@ DarkAI **extends** the platform where CADRE already points but does not implemen
 ## 12. Next actions
 
 1. ~~Lab name CADRE-DarkAI~~ ✅ · ~~Praxis in-tree~~ ✅ · ~~Docker lab stack~~ ✅ (2026-07-07).
-2. Operator: **P0 validation** — `CHECKLIST.md` D0.9 (`lab-up.ps1 -TargetPhase core`, `/health`, `praxis --help`).
+2. Operator: **P0 validation** — `lab-up.ps1 -TargetPhase core`, `/health`, `praxis --help` (complete 2026-07-11).
 3. Operator: **Praxis baseline** — D0.10 → `artifacts/sarif/p0-baseline.sarif`.
 4. User: private git remote (N0.1) · LLM backend choice (N0.2) when moving past stub.
 

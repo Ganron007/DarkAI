@@ -11,8 +11,6 @@
   <img src="https://img.shields.io/badge/Status-Lab%20Stack%20Shipped-yellow.svg" alt="Status: Lab Stack Shipped">
 </p>
 
-Part of the [CADRE](https://github.com/Ganron007/CADRE) platform (Plan 12 — AI security) — an isolated Docker AI red-team lab, not fed by the main AD range.
-
 > [!NOTE]
 > **Feature testing in progress.** DarkAI’s Docker lab stack is shipped and usable for curriculum practice, but phase exercises, ops-image Praxis bake, and end-to-end validations are still being exercised. Expect compose profiles, apps, and checklists to keep evolving.
 
@@ -45,7 +43,7 @@ Fourteen modules: 235 attack exercises and 16 forensics exercises (251 total), m
 | **[p7](phases/p7/)** | Ch 8: Supply Chain Risks | Typo-squatting skills, unsigned model weights, and malicious library commits |
 | **[p8](phases/p8/)** | Ch 9: AI Infrastructure | Exploiting model servers, memory buffer overflows, and API endpoints |
 | **[p9](phases/p9/)** | Ch 10: Threat Modeling | Comprehensive threat analysis and risk scoring of agentic workflows |
-| **[p10](phases/p10/)** | Ch 11: Capstone Project | Active Directory capstone bridge (`OU=DarkAI,DC=cadre,DC=local`) |
+| **[p10](phases/p10/)** | Ch 11: Capstone Project | Active Directory capstone bridge (`OU=DarkAI,DC=cadre,DC=local`) or standalone `p10plus` LDAP |
 | **[p11](phases/p11/)** | AI Governance | Advanced governance, risk mitigation, and alignment practices |
 | **[p12](phases/p12/)** | AI Observability | Deception, guardrails tracking, and app-layer anomaly detection |
 | **[p13](phases/p13/)** | AI Forensics | Memory dumps, vector DB audit logs, and prompt trail analysis |

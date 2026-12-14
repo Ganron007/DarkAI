@@ -8,7 +8,7 @@ Run alongside P0–P12; each F-exercise reinforces the active phase.
 
 ## DarkAgent Forensic Telemetry Trace
 
-Forensic analysis of local AI coding agent session logs (Claude Code, Cursor IDE, OpenAI Codex, Warp Terminal) is powered by the `DarkAgent` trace parser:
+Forensic analysis of local AI coding agent session logs (Claude Code, Cursor IDE, OpenAI Codex) is powered by the `DarkAgent` trace parser:
 
 ```bash
 # Audit an AI agent project log directory or session database

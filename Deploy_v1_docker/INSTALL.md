@@ -291,7 +291,7 @@ Open `http://localhost:8888` — token from `.env` `JUPYTER_TOKEN` (default `dar
 
 ### 6.9b Praxis web UI (opt-in — Security Studio)
 
-After core ops is up, optionally start the read-only scan UI (scan orchestration,
+After core ops is up, optionally start the scan UI (scan orchestration,
 live progress, score trends — the defensive counterpart to the triage forensics UI):
 
 ```powershell
@@ -300,7 +300,7 @@ docker exec -d darkai-ops bash -lc 'praxis web --host 0.0.0.0 --port 7317 --allo
 
 Open `http://localhost:7317` — authenticate with the Bearer token from `.env`
 `PRAXIS_WEB_TOKEN`. Loopback-only unless `--allow-remote` **and** a ≥16-char token
-are both given. Full posture notes: `tools/PRAXIS-DARKAI.md` § "Praxis web UI".
+are both given. As started here (no `--enable-fix`) the UI cannot apply fixes; upstream v2's opt-in loopback fix approval is not enabled. Full posture notes: `tools/PRAXIS-DARKAI.md` § "Praxis web UI".
 
 ### 6.10 Capstone AD bridge (P10 only — much later)
 
