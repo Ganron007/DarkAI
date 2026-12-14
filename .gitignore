@@ -12,6 +12,7 @@ license-tracker.local.md
 # Praxis — in-tree (tracked); ignore deps and local cache only
 tools/praxis/node_modules/
 tools/praxis/.praxis/
+tools/praxis/scan-results/
 # Repo-root .praxis/ may hold a symlink to tools/praxis-plugins/ (created by link-praxis.*)
 # and the Praxis local cache (context.json / history.json) — all ignored...
 .praxis/*
