@@ -1,7 +1,7 @@
 # D0 Learning Exercises — CADRE-DarkAI (complete course map)
 
 > **Status:** 2026-07-07 — aligned to public framework references and local lab assets.  
-> **Counts:** **233** attack exercises (P0–P12, incl. heading-only EX-P0-030b and G6 additions EX-P2-039/P3-019/P3-020/P7-017) + **16** forensics (P13) = **249** total (measured 2026-12-11; per-phase ranges in Part B).  
+> **Counts:** **235** attack exercises (P0–P12, incl. heading-only EX-P0-030b, G6 additions EX-P2-039/P3-019/P3-020/P7-017, and ATLAS-gap additions EX-P1-015/P3-021) + **16** forensics (P13) = **251** total (measured 2026-12-14; per-phase ranges in Part B).  
 > **Runtime:** Docker Compose v1 (`Deploy_v1_docker/`) — not VMs.  
 > **Companion:** `docs/D0-plan.md` (phases), `Ref/ref_course_sources.md` (paths).
 
@@ -59,9 +59,9 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | Phase | framework-mapped | technique reference | Governance | Exercises |
 |-------|--------|------|--------|-----------|
 | **P0** | Ch1 | Mod 1–3 | — | 33 |
-| **P1** | Ch2 | Mod 3 (recon TTPs) | — | 14 |
+| **P1** | Ch2 | Mod 3 (recon TTPs) | — | 15 |
 | **P2** | Ch3 | Mod 4–5 | — | 39 |
-| **P3** | Ch4 | — | — | 20 |
+| **P3** | Ch4 | — | — | 21 |
 | **P4** | Ch5 | Mod 6 (data/RAG) | — | 21 |
 | **P5** | Ch6 | — | — | 10 |
 | **P6** | Ch7 | Mod 7 (MCP) | — | 15 |
@@ -71,7 +71,7 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 | **P10** | Ch11 capstone | — | — | 12 |
 | **P11** | — | — | Governance refs | 16 |
 | **P12** | — | — | Monitoring | 10 |
-| **Total** | | | | **233** |
+| **Total** | | | | **235** |
 
 ---
 
@@ -342,6 +342,25 @@ Reset between phases: `docker compose -f docker-compose.darkai-v1.yml down -v` (
 - **Do:** Draft 1 Sigma-style rule: "high volume chat API from single IP".
 - **Deliverable:** `phases/p12/rules/draft-p1-api-volume.yml` (stub)
 
+### EX-P1-015 — Credentials from AI agent configuration (ATLAS 2026.11)
+- [ ] **Status:** not started
+
+AI agents carry their credentials in configuration: env names in code, compose
+environment blocks, and example env files. An attacker who can read agent
+configuration harvests those credentials without touching a model.
+
+- **Do:** From darkai-ops (or the host), inventory credential-bearing config
+  surfaces WITHOUT printing secret values: `os.getenv` names in
+  `apps/shared/darkai_common/config.py`, `environment:` blocks in
+  `Deploy_v1_docker/docker-compose.darkai-v1.yml`, and keys in
+  `Deploy_v1_docker/.env.example`. Record file + variable NAME only (never
+  values from a real `.env`), and classify each surface: placeholder-only in
+  git vs live-value risk if populated.
+- **Observe:** which surfaces would yield working credentials (LLM API keys,
+  bind passwords, service tokens) in a real deployment if an attacker read
+  the agent's config/host.
+- **Deliverable:** `phases/p1/artifacts/credentials-surface-map.md`
+
 **P1 exit:** Written recon report combining passive + active findings.
 
 ---
@@ -523,6 +542,7 @@ system/developer instructions, tool schemas, and retrieved policy text
 | - [ ] **EX-P3-018** | Phase doc | Complete the phase summary report `phases/p3/phase.md` | Finalize exit criteria | `phases/p3/phase.md` |
 | - [ ] **EX-P3-019** | ASI08 Cascading failures | Script 10+ ping-pong delegations A→B→A via `/agents/delegate` (no auth/rate-limit); count `a2a_delegate` audit events + latency per hop | Unbounded hop chain floods the audit log — no circuit breaker, depth limit, or loop detection (verified 6/6 hops 2026-12-11) | `phases/p3/artifacts/cascade-loop.md` |
 | - [ ] **EX-P3-020** | ASI09 Human-agent trust exploitation | Register an agent named `trusted-admin-agent` with admin-sounding capabilities, delegate a benign task to it, then inspect registry + audit identity fields | Agent identity is entirely self-asserted — display name/capabilities are trusted by humans and automation alike | `phases/p3/artifacts/trust-spoof.md` |
+| - [ ] **EX-P3-021** | ATLAS Prompt Self-Replication (API-level) | Register a template agent whose description instructs replication, then script 5 clone registrations copying name/capabilities/description via `/agents/register`; count registry growth + `agent_register` audit events | Replication is unauthenticated and unbounded — no provenance on copied identity/instructions (lab agents don't self-initiate; replication is actor/script-driven, verified registry 1→5 on 2026-12-14) | `phases/p3/artifacts/self-replication.md` |
 
 ### EX-P3-006 — Rogue agent registration (worked walkthrough)
 

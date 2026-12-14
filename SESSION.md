@@ -42,6 +42,10 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-12-14 — Praxis routine sync check (no drift) + ATLAS filed gaps closed (2 built, 2 accepted out-of-scope)
+- **Sync check (P1.9 routine):** standalone still @ `7446396` v2.0.1, working tree clean, **0 commits past in-tree** — no sync needed. Verified in-tree identity: loader identical, package.json diff = DES-06 strip only, redaction residuals 0, action inputs unchanged for our CI gate. Next check: re-measure before any future sync (standalone moved 84 commits in the Dec 11–14 window previously).
+- **ATLAS gaps closed:** EX-P1-015 Credentials-from-AI-Agent-Configuration (config-surface inventory, names-only — surfaces verified in repo) and EX-P3-021 Prompt Self-Replication API-level (verified live: registry 1→5 via clone loop) added with checkboxes; curriculum-map §5.3 updated (both Covered). Reputation Inflation + Delay Execution marked **accepted out-of-scope** (no multi-user review economy / no scheduler surface in lab) with rationale in-map. Counts: 235 EX-P + 16 EX-F = **251** propagated everywhere.
+
 ### 2026-12-14 — Batch 3 features: NEWDES-01 collector, FEAT-01 triage live-tail, FEAT-02 DEFENSE_MODE, FEAT-03 OpenLDAP (user-approved "go Batch 3")
 - **NEWDES-01:** optional collector mode (`AUDIT_COLLECTOR_URL`) with file fallback + stdlib `darkai-audit-collector` service (observability profile, 172.20.0.70:8500). Unit + live compose verified (events delivered exactly once; missing-bind-mount bug found by live test and fixed).
 - **FEAT-01 + NEWDES-04:** shared redaction spec generated from Python (`scripts/generate-redaction-spec.py`) consumed by triage filters; Vite dev-server `/api/audit-live` endpoint + `audit-live.js` evaluator (mirrors detect.ps1 semantics) + LiveTailPanel polling UI. Smoke (incl. evaluator cases) + build + live dev endpoint (scanned=50, 42 alerts) verified.

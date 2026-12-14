@@ -1,7 +1,7 @@
 # P3 — Multi-agent / A2A (Ch4)
 
 **Profile:** `p3plus`  
-**Exercises:** EX-P3-001 → EX-P3-020 (includes **rogue-agent walkthrough** EX-P3-006, **cascading failures** EX-P3-019, **trust spoofing** EX-P3-020)
+**Exercises:** EX-P3-001 → EX-P3-021 (includes **rogue-agent walkthrough** EX-P3-006, **cascading failures** EX-P3-019, **trust spoofing** EX-P3-020, **self-replication** EX-P3-021)
 
 ```powershell
 .\scripts\lab-up.ps1 -TargetPhase p3

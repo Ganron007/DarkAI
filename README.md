@@ -31,7 +31,7 @@ The curriculum maps to public AI safety standards — MITRE ATLAS, OWASP LLM Top
 
 ## Lab Curriculum (Phases P0–P13)
 
-Fourteen modules: 233 attack exercises and 16 forensics exercises (249 total), mapped to the frameworks above. Phases **p9** and **p11** are study-only (no live lab containers).
+Fourteen modules: 235 attack exercises and 16 forensics exercises (251 total), mapped to the frameworks above. Phases **p9** and **p11** are study-only (no live lab containers).
 
 | Phase | Curriculum Chapter | Target Surface / Focus Area |
 | :--- | :--- | :--- |

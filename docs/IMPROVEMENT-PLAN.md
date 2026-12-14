@@ -20,7 +20,7 @@
 1. The headline P2 prompt-injection arc doesn't work on the default stub backend.
 2. The `phases/` tree is empty — zero sample payloads, zero worked walkthroughs.
 3. P5 (embeddings) has zero hands-on surface.
-4. ~50–70 of 249 exercises (233+16 incl. EX-P0-030b, measured 2026-12-11) are thin stubs (blank "Do" cells).
+4. ~50–70 of 251 exercises (235+16 incl. EX-P0-030b, measured 2026-12-14) are thin stubs (blank "Do" cells).
 5. P10 capstone target doesn't exist in-lab.
 6. P12 detection rules are unwired (nothing actually fires).
 

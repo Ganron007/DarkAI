@@ -146,7 +146,7 @@ For operators beginning this study track:
 | Document | Purpose |
 |----------|---------|
 | [docs/D0-plan.md](D0-plan.md) | Master plan (phases P0–P13) |
-| [docs/D0-learning-exercises.md](D0-learning-exercises.md) | Master exercise index (233 exercises, P0–P12) |
+| [docs/D0-learning-exercises.md](D0-learning-exercises.md) | Master exercise index (235 exercises, P0–P12) |
 | [docs/D0-forensics-exercises.md](D0-forensics-exercises.md) | Forensics track (16 exercises, P13) |
 | [docs/DARKAI-CURRICULUM-MAP.md](DARKAI-CURRICULUM-MAP.md) | Curriculum ↔ Praxis integration alignment |
 | [tools/PRAXIS-DARKAI.md](../tools/PRAXIS-DARKAI.md) | Praxis commands, MCP mode, plugins, interactive checklist |

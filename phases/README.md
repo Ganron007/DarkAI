@@ -2,7 +2,7 @@
 
 Each phase maps to **the framework curriculum** chapters — see `docs/D0-plan.md` §5.
 
-**Step-by-step exercises (233 + 16 forensics = 249):** [`docs/D0-learning-exercises.md`](../docs/D0-learning-exercises.md) (P0–P12) + [`docs/D0-forensics-exercises.md`](../docs/D0-forensics-exercises.md) (P13).
+**Step-by-step exercises (235 + 16 forensics = 251):** [`docs/D0-learning-exercises.md`](../docs/D0-learning-exercises.md) (P0–P12) + [`docs/D0-forensics-exercises.md`](../docs/D0-forensics-exercises.md) (P13).
 
 | Phase | the framework curriculum | Status |
 |-------|--------|--------|

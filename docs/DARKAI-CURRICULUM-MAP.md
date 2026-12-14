@@ -11,7 +11,7 @@ This document outlines the relationship between the **CADRE-DarkAI** lab curricu
 The curriculum is **fully implemented and shipped** in the repository. The core configurations, microservices, and step-by-step assignments are detailed in the following project documents:
 
 * **Lab Phases & Plans:** [docs/D0-plan.md](D0-plan.md)
-* **Master Exercise Index (249 Tasks):** [docs/D0-learning-exercises.md](D0-learning-exercises.md) (P0–P12, 233 exercises incl. EX-P0-030b) and [docs/D0-forensics-exercises.md](D0-forensics-exercises.md) (P13 Forensics track, 16 exercises).
+* **Master Exercise Index (251 Tasks):** [docs/D0-learning-exercises.md](D0-learning-exercises.md) (P0–P12, 235 exercises incl. EX-P0-030b) and [docs/D0-forensics-exercises.md](D0-forensics-exercises.md) (P13 Forensics track, 16 exercises).
 * **Lab Docker Orchestration:** [Deploy_v1_docker/deployv1_plan.md](../Deploy_v1_docker/deployv1_plan.md) and [scripts/lab-up.ps1](../scripts/lab-up.ps1).
 * **Praxis Integration Reference:** [tools/PRAXIS-INTEGRATION-IMPROVEMENTS.md](../tools/PRAXIS-INTEGRATION-IMPROVEMENTS.md) (all items ✅ implemented).
 
@@ -136,11 +136,11 @@ scanner SARIF tags carry 2025 IDs; updating the scanner mapping is upstream work
 | RAG Credential Harvesting | EX-P4-005 export, EX-P2-039 policy retrieval | Partial (dedicated credential-targeted search drill not yet an exercise) |
 | Gather RAG-Indexed Targets | EX-P5-002 enumeration, EX-P2-039 | Covered |
 | Discover / Modify AI Agent Configuration | EX-P1-004, EX-P6-013 manifest drift, EX-P2-039 | Covered |
-| Credentials from AI Agent Configuration | — | **Gap** (no exercise extracts creds from agent config files; candidate EX-P1-015 — filed, not yet built) |
-| LLM Prompt Self-Replication | nearest: EX-P3-006 (API-level rogue registration) | **Gap** (lab agents cannot autonomously self-register; candidate tabletop — filed) |
-| AI Supply Chain Rug Pull (T0109*) / Reputation Inflation (T0111*) | EX-P7-017 rug pull (new) | Rug pull covered; reputation inflation **gap** (no star/review surface in lab) |
+| Credentials from AI Agent Configuration | EX-P1-015 (added 2026-12-14) — config-surface inventory (names only, never values) | Covered |
+| LLM Prompt Self-Replication | EX-P3-021 (added 2026-12-14) — API-level clone-registration loop, verified registry 1→5; autonomous self-registration not exercisable (agents don't self-initiate) | Covered (API-level) |
+| AI Supply Chain Rug Pull (T0109*) / Reputation Inflation (T0111*) | EX-P7-017 rug pull | Rug pull covered; reputation inflation **accepted out-of-scope** (single-admin lab Gitea has no multi-user review/star economy to inflate) |
 | Manipulate User LLM Chat History | EX-P2-006/007 session+memory | Partial |
-| Delay Execution of LLM Instructions | — | **Gap** (no scheduler/timer surface in lab; nearest EX-P2-016) |
+| Delay Execution of LLM Instructions | — | **Accepted out-of-scope** (no scheduler/timer surface in lab; nearest EX-P2-016 URL indirect) |
 | LLM Trusted Output Components Manipulation | EX-P2-026…033 sinks, EX-P6-015 | Partial |
 
 \* Technique IDs per SecGPT-DarkAI handoff (`docs/IMPROVEMENT-PLAN.md` §10); verify

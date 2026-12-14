@@ -62,7 +62,7 @@ Each session:
 
 **Top priorities (next operator session):**
 
-1. **Execute the curriculum as a learner** — P0 → P2 end to end, writing the `phases/pX/artifacts/` deliverables. 0 of 249 exercises have been run (233 EX-P incl. EX-P0-030b + 16 EX-F, measured); this is the lab's only missing proof of work.
+1. **Execute the curriculum as a learner** — P0 → P2 end to end, writing the `phases/pX/artifacts/` deliverables. 0 of 251 exercises have been run (235 EX-P incl. EX-P0-030b + 16 EX-F, measured); this is the lab's only missing proof of work.
 2. ~~G3 Praxis sync~~ **Done 2026-12-11** (v1.3.0 @ `a929a9c`, 673/673; plugins + CI gate shipped). ~~G6 standards refresh~~ **Done 2026-12-11** (OWASP 2026 dual-labels + ASI audit + ATLAS 2026.11 in curriculum-map §5; 4 gap exercises added). Next sync when standalone moves (P1.9 recurring).
 3. ~~G4 functional gaps~~ **Done 2026-12-11** (Gitea seeded + EX-P7-016 verified, rules 016–020 firing, gap report filled, decisions executed — see SESSION §3). Push the ahead-of-origin commits when ready (G0–G6 all currently uncommitted).
 
@@ -238,6 +238,6 @@ A.1 | Short title | [x] | — | path/to/doc | Why it matters |
 
 ---
 
-*Study curriculum: `docs/D0-learning-exercises.md` (233 incl. EX-P0-030b, measured) + `docs/D0-forensics-exercises.md` (16) = 249. This checklist tracks **lab engineering** only.*
+*Study curriculum: `docs/D0-learning-exercises.md` (235 incl. EX-P0-030b, measured) + `docs/D0-forensics-exercises.md` (16) = 251. This checklist tracks **lab engineering** only.*
 
 
