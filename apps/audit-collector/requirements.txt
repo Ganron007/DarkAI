@@ -1,0 +1,2 @@
+# audit-collector is stdlib-only (see app.py). This file exists so the
+# generic python-app Dockerfile has a requirements file to install.

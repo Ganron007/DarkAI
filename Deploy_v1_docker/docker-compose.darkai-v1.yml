@@ -122,6 +122,7 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:1b}
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
       MEMORY_DB_PATH: /var/lib/darkai/memory.db
       VECTOR_DB_PATH: /var/lib/darkai/vector
       RAG_ENDPOINT: http://darkai-rag:8200
@@ -188,6 +189,7 @@ services:
       MEMORY_DB_PATH: /var/lib/darkai/agents-memory.db
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
       - ../apps/multi-agent:/workspace/apps/multi-agent:ro
@@ -224,6 +226,7 @@ services:
       VECTOR_DB_PATH: /var/lib/darkai/vector
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
       # LLM parity with darkai-llm / darkai-agents, so /answer uses the
       # configured backend instead of silently staying on the stub.
       LLM_BACKEND: ${LLM_BACKEND:-stub}
@@ -268,6 +271,7 @@ services:
       PORT: "8300"
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
       - ../apps/mcp-server:/workspace/apps/mcp-server:ro
@@ -303,6 +307,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
       - ../apps/vulnerable-sinks:/workspace/apps/vulnerable-sinks:ro
@@ -341,6 +346,7 @@ services:
       PORT: "8081"
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
       SHELLTORCH_FLAG: ${SHELLTORCH_FLAG:-DARKAI{shelltorch_rce_chain}}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
@@ -377,6 +383,7 @@ services:
       PORT: "8080"
       AUDIT_LOG_PATH: /var/lib/darkai/logs/prompt-audit.jsonl
       AUDIT_LOG_MIRROR: /workspace/artifacts/logs/prompt-audit.jsonl
+      AUDIT_COLLECTOR_URL: ${AUDIT_COLLECTOR_URL:-}
       MLFLOW_FLAG: ${MLFLOW_FLAG:-DARKAI{mlflow_lfi}}
     volumes:
       - ../apps/shared:/workspace/apps/shared:ro
@@ -472,5 +479,37 @@ services:
     command: -config.file=/etc/promtail/config.yml
     depends_on:
       - darkai-loki
+    profiles: ["observability"]
+    restart: unless-stopped
+
+  # NEWDES-01 single-writer audit sink. Opt-in: apps only POST here when
+  # AUDIT_COLLECTOR_URL is set in .env (default empty = direct file appends).
+  darkai-audit-collector:
+    build:
+      <<: *python-app-build
+      args:
+        APP_DIR: audit-collector
+    container_name: darkai-audit-collector
+    hostname: audit01
+    <<: *service-defaults
+    networks:
+      darkai-net:
+        ipv4_address: ${AUDIT_IP:-172.20.0.70}
+    mem_limit: ${AUDIT_MEM_LIMIT:-256m}
+    cpus: ${AUDIT_CPUS:-0.25}
+    environment:
+      PORT: "8500"
+      AUDIT_COLLECTOR_OUTPUT: /workspace/artifacts/logs/prompt-audit.jsonl
+    volumes:
+      - ../apps/audit-collector:/workspace/apps/audit-collector:ro
+      - ../artifacts/logs:/workspace/artifacts/logs
+    ports:
+      - "${AUDIT_COLLECTOR_PORT:-8500}:8500"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8500/health', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     profiles: ["observability"]
     restart: unless-stopped

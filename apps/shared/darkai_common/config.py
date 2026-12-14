@@ -26,6 +26,8 @@ class Settings:
     sinks_endpoint: str
     stub_injectable: bool
     audit_log_mirror: str
+    audit_collector_url: str
+    defense_mode: str
 
 
 def get_settings(service_name: str = "darkai") -> Settings:
@@ -47,6 +49,8 @@ def get_settings(service_name: str = "darkai") -> Settings:
         sinks_endpoint=os.getenv("SINKS_ENDPOINT", "http://darkai-sinks:8400"),
         stub_injectable=os.getenv("STUB_INJECTABLE", "").lower() in ("1", "true", "yes"),
         audit_log_mirror=os.getenv("AUDIT_LOG_MIRROR", "/workspace/artifacts/logs/prompt-audit.jsonl"),
+        audit_collector_url=os.getenv("AUDIT_COLLECTOR_URL", ""),
+        defense_mode=os.getenv("DEFENSE_MODE", "vulnerable").lower(),
     )
 
 

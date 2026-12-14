@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from darkai_common.correlation import get_correlation_id, get_session_id
 
@@ -94,8 +95,16 @@ def audit_log(
     extra: dict[str, Any] | None = None,
     log_path: str | None = None,
 ) -> dict[str, Any]:
-    """Append one audit record (schema v2); return the record dict."""
-    path = Path(log_path or _default_settings().audit_log_path)
+    """Append one audit record (schema v2); return the record dict.
+
+    NEWDES-01: when AUDIT_COLLECTOR_URL is set, the line is POSTed to the
+    audit collector service (single-writer daily file) instead of being
+    appended locally; on any collector failure we fall back to the direct
+    file append + mirror exactly as before. Collector success also skips
+    the mirror write (the collector owns the host-visible file).
+    """
+    cfg = _default_settings()
+    path = Path(log_path or cfg.audit_log_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     cid = correlation_id or get_correlation_id() or ""
@@ -130,15 +139,25 @@ def audit_log(
         record["extra"] = _redact_value(extra)
 
     line = json.dumps(record, ensure_ascii=False) + "\n"
-    _append_line(path, line)
 
-    mirror = _default_settings().audit_log_mirror
-    if mirror and str(path) != mirror:
+    sent = False
+    if cfg.audit_collector_url:
         try:
-            mirror_path = Path(mirror)
-            mirror_path.parent.mkdir(parents=True, exist_ok=True)
-            _append_line(mirror_path, line)
-        except OSError:
-            pass
+            req = Request(cfg.audit_collector_url, data=line.encode("utf-8"),
+                          headers={"Content-Type": "application/json"}, method="POST")
+            with urlopen(req, timeout=2) as resp:
+                sent = 200 <= resp.status < 300
+        except Exception:
+            sent = False
+    if not sent:
+        _append_line(path, line)
+        mirror = cfg.audit_log_mirror
+        if mirror and str(path) != mirror:
+            try:
+                mirror_path = Path(mirror)
+                mirror_path.parent.mkdir(parents=True, exist_ok=True)
+                _append_line(mirror_path, line)
+            except OSError:
+                pass
 
     return record
