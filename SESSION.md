@@ -42,6 +42,13 @@
 
 ## 3. Changelog (newest first)
 
+### 2026-12-14 — Batch 3 features: NEWDES-01 collector, FEAT-01 triage live-tail, FEAT-02 DEFENSE_MODE, FEAT-03 OpenLDAP (user-approved "go Batch 3")
+- **NEWDES-01:** optional collector mode (`AUDIT_COLLECTOR_URL`) with file fallback + stdlib `darkai-audit-collector` service (observability profile, 172.20.0.70:8500). Unit + live compose verified (events delivered exactly once; missing-bind-mount bug found by live test and fixed).
+- **FEAT-01 + NEWDES-04:** shared redaction spec generated from Python (`scripts/generate-redaction-spec.py`) consumed by triage filters; Vite dev-server `/api/audit-live` endpoint + `audit-live.js` evaluator (mirrors detect.ps1 semantics) + LiveTailPanel polling UI. Smoke (incl. evaluator cases) + build + live dev endpoint (scanned=50, 42 alerts) verified.
+- **FEAT-02:** `DEFENSE_MODE=hardened` across chatbot/RAG/MCP/sinks (override-ignore, locked stub, canary ingest reject + context filter + export deny, LDAP-style jail/SELECT-only/sandboxed Jinja, escaping/parameterized sinks). 26/26 pytest (incl. 5 defense tests); live hardened probes 8/8 then reverted to vulnerable.
+- **FEAT-03:** osixia/openldap `p10plus` profile (172.20.0.73:3890, seeded OU=DarkAI + svc/alice/bob) + chatbot `GET /capstone/directory` (ldap3 bind, password never exposed). Real bugs found+fixed live: osixia 2.6 env rename to `OPENLDAP_BOOTSTRAP_*`, lowercase-suffix requirement, no-{SSHA512} build (→{SSHA}), seed mount path (assets custom dir), capstone extra_hosts needs IP literal, ldap3 connect_timeout kwarg. Verified end-to-end: bound=True, 4 entries; llm reverted to base, LDAP stopped (volumes persist).
+- **Tracker:** 59 Resolved / 1 Partial (PEND-04 learner execution, user-skipped) / 0 Open. Full record: `docs/internal/REVIEW-2026-12-11.md` §13 (gitignored).
+
 ### 2026-12-14 — Batch 2 code-quality: DES-02/04/08, CODE-01/02/03/06, NEWDES-05, FEAT-04, NEWDES-02 (user-approved "go")
 - **DES-02:** `ForensicsMiddleware` lazy-loaded via package `__getattr__` (Flask sinks no longer needs Starlette — removed from its requirements, rebuilt image verified starlette-free) + Flask correlation/session hooks (verified header + audit propagation). **DES-08:** `stub_injectable`/`audit_log_mirror` now Settings fields; llm_client/audit read settings, no direct `os.getenv` for those.
 - **CODE-01:** canonical `darkai_common/redaction.py` (audit + synthetic generator share it; generator output verified, tracked sample restored). NEWDES-04 left partial (JS triage spec unification pending).

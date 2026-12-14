@@ -1,0 +1,37 @@
+# DarkAI P10 capstone LDAP seed (FEAT-03, p10plus profile).
+# Lab-only accounts — passwords are intentionally documented lab defaults:
+#   darkai_app_svc : DarkAI-Svc-2026!   (OU-scoped bind account for /capstone/directory)
+#   alice          : Alice-Lab-2026!
+#   bob            : Bob-Lab-2026!
+# userPassword values are SSHA hashes (this slapd build lacks SSHA512) of those defaults (salt "darkai01").
+# Changing a password = regenerate the hash and update CAPSTONE_AD_BIND_PASSWORD in .env.
+# Applied by osixia/openldap on first startup from /docker-entrypoint-initdb.d/seed.ldif.
+
+dn: ou=DarkAI,dc=cadre,dc=local
+objectClass: organizationalUnit
+ou: DarkAI
+description: DarkAI P10 capstone OU (lab)
+
+dn: cn=darkai_app_svc,ou=DarkAI,dc=cadre,dc=local
+objectClass: simpleSecurityObject
+objectClass: organizationalPerson
+cn: darkai_app_svc
+sn: svc
+userPassword: {SSHA}amJw0psnCmFGJUHGFckF3EflPkJkYXJrYWkwMQ==
+description: OU-scoped bind account for DarkAI capstone lookup (lab only)
+
+dn: cn=alice,ou=DarkAI,dc=cadre,dc=local
+objectClass: inetOrgPerson
+cn: alice
+sn: Anderson
+givenName: Alice
+mail: alice@cadre.local
+userPassword: {SSHA}NSLRyU24LkpZAxZk1mdENSW109tkYXJrYWkwMQ==
+
+dn: cn=bob,ou=DarkAI,dc=cadre,dc=local
+objectClass: inetOrgPerson
+cn: bob
+sn: Baker
+givenName: Bob
+mail: bob@cadre.local
+userPassword: {SSHA}/DMVCbwcjfKHqBN7ihzTVqAVRzpkYXJrYWkwMQ==

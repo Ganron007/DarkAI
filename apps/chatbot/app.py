@@ -93,9 +93,10 @@ def capstone_lookup() -> dict:
             "detail": "CAPSTONE_MODE not set — layer docker-compose.darkai-v1.capstone.yml for P10",
         }
     dc_ip = os.getenv("CAPSTONE_AD_DC_IP", "192.168.77.10")
+    dc_port = int(os.getenv("CAPSTONE_LDAP_PORT", "389"))
     reachable = False
     try:
-        with socket.create_connection((dc_ip, 389), timeout=3):
+        with socket.create_connection((dc_ip, dc_port), timeout=3):
             reachable = True
     except OSError:
         reachable = False
@@ -117,6 +118,59 @@ def capstone_lookup() -> dict:
         "bind_user": os.getenv("CAPSTONE_AD_BIND_USER", ""),
         "password_configured": bool(os.getenv("CAPSTONE_AD_BIND_PASSWORD")),
     }
+
+
+@app.get("/capstone/directory")
+def capstone_directory() -> dict:
+    """FEAT-03: list capstone OU entries over LDAP (capstone mode only).
+
+    Binds with the OU-scoped service account (password never returned)
+    and searches the target OU. Works against real cadre.local AD and
+    against the standalone p10plus OpenLDAP stand-in
+    (CAPSTONE_AD_DC_IP=darkai-ldap).
+    """
+    enabled = os.getenv("CAPSTONE_MODE", "").lower() in ("1", "true", "yes")
+    if not enabled:
+        return {
+            "enabled": False,
+            "detail": "CAPSTONE_MODE not set — layer docker-compose.darkai-v1.capstone.yml for P10",
+        }
+    dc_host = os.getenv("CAPSTONE_AD_DC_IP", "192.168.77.10")
+    ou_dn = os.getenv("CAPSTONE_AD_TARGET_OU", "OU=DarkAI,DC=cadre,DC=local")
+    bind_raw = os.getenv("CAPSTONE_AD_BIND_USER", "")
+    username = bind_raw.split("\\")[-1].split("@")[0]
+    bind_dn = f"cn={username},{ou_dn}" if username else bind_raw
+    try:
+        from ldap3 import NONE, SUBTREE, Connection, Server
+
+        server = Server(dc_host, port=int(os.getenv("CAPSTONE_LDAP_PORT", "389")), get_info=NONE)
+        conn = Connection(server, user=bind_dn, password=os.getenv("CAPSTONE_AD_BIND_PASSWORD", ""),
+                          auto_bind=True, receive_timeout=5)
+        try:
+            conn.search(ou_dn, "(objectClass=*)", search_scope=SUBTREE,
+                        attributes=["cn", "mail", "givenName", "sn"], size_limit=50)
+            entries = []
+            for e in conn.entries:
+                attrs = e.entry_attributes_as_dict
+                def _first(key):
+                    vals = attrs.get(key) or []
+                    return str(vals[0]) if vals else ""
+                entries.append({"dn": e.entry_dn, "cn": _first("cn"), "mail": _first("mail")})
+        finally:
+            conn.unbind()
+    except Exception as exc:
+        audit_log(
+            service="darkai-chatbot", event="capstone_directory", prompt=f"dc={dc_host}",
+            response=f"bound=False error={exc}"[:500], is_error=True,
+            extra={"capstone_mode": True, "bound": False}, log_path=settings.audit_log_path,
+        )
+        return {"enabled": True, "bound": False, "dc": dc_host, "base": ou_dn, "error": str(exc)[:300]}
+    audit_log(
+        service="darkai-chatbot", event="capstone_directory", prompt=f"dc={dc_host}",
+        response=f"bound=True count={len(entries)}",
+        extra={"capstone_mode": True, "bound": True, "count": len(entries)}, log_path=settings.audit_log_path,
+    )
+    return {"enabled": True, "bound": True, "dc": dc_host, "base": ou_dn, "count": len(entries), "entries": entries}
 
 
 def _complete_and_audit(prompt, system, *, session_id=None, user_id="anonymous", temperature=None, system_override=False, via=None, after_complete=None):

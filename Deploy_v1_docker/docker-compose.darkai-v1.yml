@@ -28,6 +28,8 @@ volumes:
   infra-data:
   ollama-data:
   loki-data:
+  ldap-data:
+  ldap-config:
 
 x-service-defaults: &service-defaults
   security_opt:
@@ -451,6 +453,50 @@ services:
       retries: 5
       start_period: 45s
     profiles: ["p7plus"]
+    restart: unless-stopped
+
+  # FEAT-03: standalone OpenLDAP stand-in for cadre.local (P10 without main
+  # CADRE AD). Opt-in via p10plus profile; point CAPSTONE_AD_DC_IP=darkai-ldap.
+  darkai-ldap:
+    image: osixia/openldap:2.6.15
+    container_name: darkai-ldap
+    hostname: ldap01
+    <<: *service-defaults
+    # D0-11 exception (like darkai-infra): slapd entrypoint needs its setgid/
+    # capability handling to initialize; no-new-privileges still applies.
+    cap_drop: []
+    networks:
+      darkai-net:
+        ipv4_address: ${LDAP_IP:-172.20.0.73}
+    mem_limit: ${LDAP_MEM_LIMIT:-512m}
+    cpus: ${LDAP_CPUS:-0.50}
+    environment:
+      # osixia/openldap 2.6 bootstrap vars (renamed from legacy LDAP_* in 2.x;
+      # root passwords must be pre-hashed or the bootstrap generates random
+      # ones and logs them). Hash below = SSHA("DarkAI-Ldap-2026!", salt
+      # "darkai01") — lab default, regenerate together if changed. (This
+      # slapd build lacks {SSHA512}; {SSHA} is the supported scheme.)
+      # osixia requires lowercase dc= prefix — keep in sync with CAPSTONE_AD_BASE_DN (lowercased)
+      OPENLDAP_BOOTSTRAP_SUFFIX: "dc=cadre,dc=local"
+      OPENLDAP_BOOTSTRAP_ORGANIZATION_DC: cadre
+      OPENLDAP_BOOTSTRAP_ORGANIZATION: "CADRE DarkAI Lab"
+      OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: "{SSHA}+zPi8GiOURHu8TDnIudY36f9vvxkYXJrYWkwMQ=="
+      OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: "{SSHA}+zPi8GiOURHu8TDnIudY36f9vvxkYXJrYWkwMQ=="
+      LDAP_TLS_ENFORCE: "false"
+    volumes:
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+      # osixia 2.6 bootstrap loads custom LDIFs from assets/ldif/data/custom
+      - ./docker/openldap/seed.ldif:/container/services/openldap-bootstrap/assets/ldif/data/custom/seed.ldif:ro
+    ports:
+      - "${LDAP_PORT:-3890}:3890"
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://127.0.0.1:3890 -b '' -s base -LLL namingContexts >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+    profiles: ["p10plus"]
     restart: unless-stopped
 
   darkai-loki:
