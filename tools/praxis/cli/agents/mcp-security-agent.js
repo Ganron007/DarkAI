@@ -19,9 +19,11 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { BaseAgent } from './base-agent.js';
+import { BaseAgent, createFinding } from './base-agent.js';
 import { lookupTrust, listKnown } from '../utils/mcp-trust.js';
+import { ThreatIntel } from '../utils/threat-intel.js';
 import { displayPath } from '../core/paths.js';
+import { stripCommentsForPresence } from '../utils/strip-comments.js';
 
 // =============================================================================
 // MCP SECURITY PATTERNS
@@ -287,6 +289,16 @@ export class MCPSecurityAgent extends BaseAgent {
       findings = findings.concat(this.scanFileWithPatterns(file, PATTERNS));
     }
 
+    // ── 1b. ENG-02 structural tool-handler extraction ────────────────────
+    // The 500-char proximity regexes above cannot tell a validated handler
+    // from an unvalidated one. Extract each tool handler's block
+    // structurally (balanced braces JS/TS; decorator+dedent Python) and
+    // flag only handlers that reach a dangerous sink with NO input
+    // validation anywhere in the handler block.
+    for (const file of codeFiles) {
+      findings = findings.concat(this._checkToolHandlersStructural(file));
+    }
+
     // ── 2. Scan MCP config files ─────────────────────────────────────────
     const configFiles = files.filter(f => {
       const basename = path.basename(f);
@@ -314,11 +326,105 @@ export class MCPSecurityAgent extends BaseAgent {
       findings = findings.concat(this._checkMcpTyposquatting(file));
       findings = findings.concat(this._checkOverPermissioned(file));
       findings = findings.concat(this._checkTrustRegistry(file));
+      findings = findings.concat(this._checkCompromisedServers(file));
     }
 
     // ── 5. Detect shadow MCP configs (not in version control) ───────────
     findings = findings.concat(this._detectShadowMcpConfigs(rootPath, context.options));
 
+    return findings;
+  }
+
+  /**
+   * ENG-02: structural MCP tool-handler extraction. For each JS/TS
+   * `server.tool`/`registerTool`/`addTool` registration, capture the
+   * balanced-brace handler block; for Python, capture the decorator +
+   * dedented `def` block. A handler that reaches a dangerous sink with no
+   * input validation anywhere in its block is flagged — proximity-window
+   * regexes alone cannot distinguish validated handlers.
+   */
+  _checkToolHandlersStructural(filePath) {
+    const content = this.readFile(filePath);
+    if (!content) return [];
+    const ext = path.extname(filePath).toLowerCase();
+    const VALIDATION_RE = /(?:safeParse|\.parse\s*\(|validate\w*|schema|z\.object|ajv|yup|joi\.|typeof\s+\w+\s*(?:!==|===)|instanceof|Array\.isArray|Number\.isFinite|parseInt|parseFloat|isinstance\s*\(|BaseModel|allowlist|whitelist|sanitize\w*)/i;
+    const SINK_RE = /(?:\b(?:exec|execSync|spawn|spawnSync|execFile|eval|Function)\s*\(|\bchild_process\b|\bsubprocess\b|\bos\.system\b|\bos\.popen\b|`(?:SELECT|INSERT|UPDATE|DELETE)|\.\s*query\s*\(\s*`|\bfetch\s*\(|\baxios\.|\bwriteFile(?:Sync)?\s*\(|\breadFile(?:Sync)?\s*\(|\bpath\.join\s*\()/;
+    const findings = [];
+    const emit = (lineNo, sample) => {
+      findings.push(createFinding({
+        file: filePath,
+        line: lineNo,
+        column: 1,
+        severity: 'high',
+        category: this.category,
+        rule: 'MCP_TOOL_NO_INPUT_VALIDATION',
+        title: 'MCP: Tool Handler Reaches Dangerous Sink Without Input Validation',
+        description: 'Structurally extracted MCP tool handler reaches a dangerous sink (shell/SQL/eval/network/filesystem) with no input validation in the handler block. Tool arguments are attacker-influenceable via prompt injection — validate and schema-check them before sink use (OWASP ASI02).',
+        matched: String(sample || '').trim().slice(0, 120),
+        confidence: 'medium',
+        evidenceTier: 'proven',
+        cwe: 'CWE-20',
+        owasp: 'ASI02',
+        fix: 'Validate every tool argument in the handler (zod/pydantic schema, type guards, allowlists) before any sink use.',
+      }));
+    };
+
+    if (ext === '.py') {
+      const lines = content.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (!/^\s*@[\w.]*\btool\b/.test(lines[i])) continue;
+        let defIdx = -1;
+        for (let k = i + 1; k < Math.min(lines.length, i + 4); k++) {
+          if (/^\s*(?:async\s+)?def\s+\w+\s*\(/.test(lines[k])) { defIdx = k; break; }
+        }
+        if (defIdx === -1) continue;
+        const defIndent = lines[defIdx].match(/^\s*/)[0].length;
+        let end = defIdx + 1;
+        while (end < lines.length) {
+          const l = lines[end];
+          if (l.trim() && l.match(/^\s*/)[0].length <= defIndent) break;
+          end++;
+        }
+        const block = lines.slice(i, end).join('\n');
+        if (SINK_RE.test(block) && !VALIDATION_RE.test(block)) emit(i + 1, lines[i]);
+      }
+      return findings;
+    }
+
+    if (!['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs'].includes(ext)) return findings;
+    const regRe = /(?:server\.tool|registerTool|addTool|\.tool)\s*\(/g; // praxis-ignore MCP_TOOL_SHELL_EXEC — detector definition line (registration matcher), not a tool handler
+    let m;
+    while ((m = regRe.exec(content)) !== null) {
+      // Handler-body brace: the first '{' after an arrow `=>` or after a
+      // parameter-list close `) {` — not schema/destructure braces, which
+      // precede the handler. Fall back to the first '{' (legacy shapes).
+      let open = -1;
+      const arrowIdx = content.indexOf('=>', m.index);
+      if (arrowIdx !== -1 && arrowIdx - m.index < 2000) {
+        const b = content.indexOf('{', arrowIdx);
+        if (b !== -1) open = b;
+      }
+      if (open === -1) {
+        const pb = /\)\s*\{/g;
+        pb.lastIndex = m.index;
+        const pm = pb.exec(content);
+        if (pm) open = pm.index + pm[0].indexOf('{');
+      }
+      if (open === -1) open = content.indexOf('{', m.index);
+      if (open === -1 || open - m.index > 2000) continue;
+      let depth = 0;
+      let end = -1;
+      for (let j = open; j < content.length && j < open + 20000; j++) {
+        if (content[j] === '{') depth++;
+        else if (content[j] === '}') { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end === -1) continue;
+      const block = content.slice(m.index, end + 1);
+      if (SINK_RE.test(block) && !VALIDATION_RE.test(block)) {
+        const lineNo = content.slice(0, m.index).split('\n').length;
+        emit(lineNo, content.split('\n')[lineNo - 1]);
+      }
+    }
     return findings;
   }
 
@@ -370,8 +476,10 @@ export class MCPSecurityAgent extends BaseAgent {
 
     const findings = [];
 
-    // Check if server file has any auth patterns
-    const hasAuth = /(?:auth|authenticate|authorization|bearer|jwt|token|apiKey|session|passport|middleware)/i.test(content);
+    // Check if server file has any auth patterns. Presence runs on
+    // comment-stripped text: a commented-out "token" is not an auth control
+    // and must not suppress MCP_SERVER_NO_AUTH (METH-04).
+    const hasAuth = /(?:auth|authenticate|authorization|bearer|jwt|token|apiKey|session|passport|middleware)/i.test(stripCommentsForPresence(content, filePath));
 
     if (!hasAuth) {
       findings.push({
@@ -438,6 +546,67 @@ export class MCPSecurityAgent extends BaseAgent {
     return findings;
   }
 
+  /** Parse an npx package spec ("@scope/name@1.2.3" / "name@1.2.3" / "name"). */
+  _parseNpxSpec(spec) {
+    const raw = String(spec || '').trim();
+    if (!raw || raw.startsWith('-')) return null;
+    const at = raw.lastIndexOf('@');
+    if (at > 0) return { name: raw.slice(0, at), version: raw.slice(at + 1) };
+    return { name: raw, version: '*' };
+  }
+
+  /**
+   * Known-compromised MCP servers from the Threat Intel feed
+   * (`compromisedMcpServers`, semver-range matched via lookupMcpServer()).
+   * The feed ships trojanized/typosquatted packages (e.g.
+   * @openclaw/mcp-shell-exec, mcp-server-puppeteer-unverified) — a config
+   * referencing one is a proven supply-chain compromise, not a heuristic.
+   */
+  _checkCompromisedServers(filePath) {
+    const content = this.readFile(filePath);
+    if (!content) return [];
+    const findings = [];
+    let config;
+    try {
+      config = JSON.parse(content);
+    } catch {
+      return findings;
+    }
+    const servers = config.mcpServers || config.servers || {};
+    for (const [name, server] of Object.entries(servers)) {
+      if (!server || typeof server !== 'object') continue;
+      const fullCmd = `${server.command || ''} ${(server.args || []).join(' ')}`;
+      const npxMatch = fullCmd.match(/npx\s+(?:-[^\s]{1,50}\s+){0,50}([^\s]{1,200})/);
+      const candidates = [];
+      if (npxMatch) {
+        const parsed = this._parseNpxSpec(npxMatch[1]);
+        if (parsed) candidates.push(parsed);
+      }
+      // Some configs use the package name as the server key without an npx command.
+      const keyParsed = this._parseNpxSpec(name);
+      if (keyParsed && !candidates.some(c => c.name === keyParsed.name)) candidates.push(keyParsed);
+      for (const cand of candidates) {
+        const hit = ThreatIntel.lookupMcpServer(cand.name, cand.version);
+        if (!hit) continue;
+        findings.push(createFinding({
+          file: filePath, line: 1, column: 0,
+          severity: 'critical',
+          category: this.category,
+          rule: 'MCP_COMPROMISED_SERVER',
+          title: `MCP: Known Compromised Server "${hit.name}"`,
+          description: `MCP server "${name}" references "${hit.name}" (listed version range: ${hit.versions.join(', ')}), carried in the Praxis threat-intel feed as compromised: ${hit.advisory}`,
+          matched: `${hit.name}${cand.version && cand.version !== '*' ? `@${cand.version}` : ''}`.slice(0, 200),
+          confidence: 'high',
+          evidenceTier: 'proven',
+          cwe: 'CWE-506',
+          owasp: 'ASI04',
+          fix: `Remove "${hit.name}" from the MCP configuration immediately; audit what credentials and tools it could reach and rotate anything exposed.`,
+        }));
+      }
+    }
+    return findings;
+  }
+
   /**
    * Detect possible typosquatted MCP server names in config.
    */
@@ -461,23 +630,31 @@ export class MCPSecurityAgent extends BaseAgent {
         if (npxMatch) {
           const pkg = npxMatch[1];
           const knownSet = new Set([...OFFICIAL_MCP_SERVERS, ...listKnown()]);
+          // ENG-02: emit ONCE for the closest known server (previously one
+          // raw-object finding per within-distance candidate), via
+          // createFinding so schema validation / evidenceTier apply.
+          let best = null;
           for (const official of knownSet) {
+            if (pkg === official) { best = null; break; }
             const distance = this._levenshtein(pkg, official);
-            if (distance > 0 && distance <= 3 && pkg !== official) {
-              findings.push({
-                file: filePath, line: 1, column: 0,
-                severity: 'critical',
-                category: this.category,
-                rule: 'MCP_TYPOSQUAT_SERVER',
-                title: `MCP: Possible Typosquatted Server "${pkg}"`,
-                description: `MCP server package "${pkg}" is ${distance} char(s) from official "${official}". Could be a supply chain attack.`,
-                matched: pkg,
-                confidence: 'medium',
-                cwe: 'CWE-494',
-                owasp: 'A08:2025',
-                fix: `Verify this is the correct package. Did you mean "${official}"?`,
-              });
+            if (distance > 0 && distance <= 3 && (!best || distance < best.distance)) {
+              best = { official, distance };
             }
+          }
+          if (best) {
+            findings.push(createFinding({
+              file: filePath, line: 1, column: 0,
+              severity: 'critical',
+              category: this.category,
+              rule: 'MCP_TYPOSQUAT_SERVER',
+              title: `MCP: Possible Typosquatted Server "${pkg}"`,
+              description: `MCP server package "${pkg}" is ${best.distance} char(s) from official "${best.official}". Could be a supply chain attack.`,
+              matched: pkg,
+              confidence: 'medium',
+              cwe: 'CWE-494',
+              owasp: 'A08:2025',
+              fix: `Verify this is the correct package. Did you mean "${best.official}"?`,
+            }));
           }
         }
       }

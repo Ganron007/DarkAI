@@ -46,6 +46,23 @@ function runCli(args, { cwd = ROOT, input } = {}) {
   });
 }
 
+describe('init remote setup URL handling', () => {
+  it('rejects non-HTTPS --from URLs without initializing local files', () => {
+    const dir = mkTmpDir('praxis-init-from-');
+    try {
+      const res = runCli(['init', '--from', 'http://example.com/config.json'], { cwd: dir });
+      const out = `${res.stdout || ''}\n${res.stderr || ''}`;
+      assert.equal(res.status, 1, out);
+      assert.match(out, /Setup URL must use HTTPS/);
+      assert.doesNotMatch(out, /\n\s+at\s.*:\d+:\d+/, 'must not print a stack trace');
+      assert.equal(fs.existsSync(path.join(dir, '.gitignore')), false);
+      assert.equal(fs.existsSync(path.join(dir, 'security-headers.config.js')), false);
+    } finally {
+      cleanup(dir);
+    }
+  });
+});
+
 // =============================================================================
 // watch — polling watcher (CODE-12)
 // =============================================================================
@@ -315,10 +332,11 @@ describe('report checklist piped input (final-QA)', () => {
 });
 
 describe('project doctor spawn hygiene (final-QA)', () => {
-  it('uses single-string shell forms (no DEP0190 args-array + shell spawns)', () => {
+  it('uses trusted executable resolution and never shell/execSync', () => {
     const src = fs.readFileSync(path.join(ROOT, 'cli', 'commands', 'doctor.js'), 'utf8');
-    assert.ok(!src.includes("['--version'], { encoding: 'utf-8', shell: true }"), 'pm --version must not pass an args array with shell:true');
-    assert.ok(!src.includes("['view', 'praxis-sec', 'version']"), 'npm view must not pass an args array with shell:true');
+    assert.ok(!src.includes('shell: true'), 'doctor must not spawn through a shell');
+    assert.ok(!/\bexecSync\s*\(/.test(src), 'doctor must not use execSync');
+    assert.ok(src.includes("from '../core/safe-exec.js'"), 'doctor must use the shared safe-exec helper');
   });
 
   it('doctor runs clean of deprecation warnings', () => {
@@ -342,6 +360,20 @@ describe('scan standard format handling (final-QA)', () => {
     } finally { cleanup(dir); }
   });
 
+  it('--format compliance renders the selected standard with honest 3-state statuses', () => {
+    const dir = mkTmpDir('praxis-std-compliance-');
+    try {
+      fs.writeFileSync(path.join(dir, 'app.js'), 'console.log("safe");\n');
+      const res = runCli(['scan', 'standard', 'owasp-ml', dir, '--format', 'compliance']);
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /ML03: Model Inversion Attack/);
+      assert.doesNotMatch(res.stdout, /LLM01: Prompt Injection/);
+      assert.match(res.stdout, /not a compliance certification/i);
+      assert.match(res.stdout, /NOT STATICALLY ASSESSABLE/);
+      assert.match(res.stdout, /NO FINDINGS MAPPED/);
+    } finally { cleanup(dir); }
+  });
+
   it('--format sarif emits real ruleIds, never the collapsed finding id', () => {
     const dir = mkTmpDir('praxis-std-sarif-');
     try {
@@ -352,6 +384,30 @@ describe('scan standard format handling (final-QA)', () => {
       const ids = (doc.runs?.[0]?.results || []).map(r => r.ruleId);
       assert.ok(ids.length > 0 && ids.every(id => id !== 'finding'), `ruleIds must be real, got ${ids.join(',')}`);
     } finally { cleanup(dir); }
+  });
+});
+
+describe('project memory state resolution (final-QA)', () => {
+  it('lists entries written under the externalized scan state directory', async () => {
+    const dir = mkTmpDir('praxis-memory-cli-');
+    const results = mkTmpDir('praxis-memory-results-');
+    const prev = process.env.PRAXIS_RESULTS_DIR;
+    try {
+      process.env.PRAXIS_RESULTS_DIR = results;
+      const { SecurityMemory } = await import('../utils/security-memory.js');
+      const { resolveScanDirs } = await import('../core/results-dir.js');
+      const stateDir = resolveScanDirs(dir).stateDir;
+      new SecurityMemory(dir, { stateDir }).suppress({ rule: 'QA_RULE', file: 'app.js', title: 'QA finding', severity: 'high' }, 'QA memory proof');
+      const res = runCli(['project', 'memory', 'list'], { cwd: dir });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /QA_RULE/);
+      assert.match(res.stdout, /QA memory proof/);
+    } finally {
+      if (prev === undefined) delete process.env.PRAXIS_RESULTS_DIR;
+      else process.env.PRAXIS_RESULTS_DIR = prev;
+      cleanup(dir);
+      cleanup(results);
+    }
   });
 });
 
@@ -576,6 +632,28 @@ describe('ci determinePass phase (CODE-01)', async () => {
   it('unknown severity names fall back to the threshold comparison', () => {
     assert.equal(determinePass(ok, [{ severity: 'critical' }], 80, 'bogus', null), true);
     assert.equal(determinePass(bad, [], 80, null, 'bogus'), false);
+  });
+
+  it('ENG-03 min-tier restricts blocking to findings at/above the tier', () => {
+    const advisoryCrit = [{ severity: 'critical', evidenceTier: 'advisory' }];
+    const heuristicCrit = [{ severity: 'critical', evidenceTier: 'heuristic' }];
+    const provenCrit = [{ severity: 'critical', evidenceTier: 'proven' }];
+    // Default (advisory) = backwards-compatible: everything blocks.
+    assert.equal(determinePass(ok, advisoryCrit, 80, 'high', null), false);
+    assert.equal(determinePass(ok, advisoryCrit, 80, 'high', null, null, 'advisory'), false);
+    // proven-only: advisory/heuristic criticals do not block; proven does.
+    assert.equal(determinePass(ok, advisoryCrit, 80, 'high', null, null, 'proven'), true);
+    assert.equal(determinePass(ok, heuristicCrit, 80, 'high', null, null, 'proven'), true);
+    assert.equal(determinePass(ok, provenCrit, 80, 'high', null, null, 'proven'), false);
+    // heuristic floor: advisory passes, heuristic blocks.
+    assert.equal(determinePass(ok, advisoryCrit, 80, 'high', null, null, 'heuristic'), true);
+    assert.equal(determinePass(ok, heuristicCrit, 80, 'high', null, null, 'heuristic'), false);
+    // Tier also applies to the always-fail-on floor (pre-baseline set).
+    assert.equal(determinePass(ok, [], 80, null, 'critical', advisoryCrit, 'proven'), true);
+    assert.equal(determinePass(ok, [], 80, null, 'critical', provenCrit, 'proven'), false);
+    // Untiered legacy findings count as heuristic.
+    assert.equal(determinePass(ok, [{ severity: 'critical' }], 80, 'high', null, null, 'proven'), true);
+    assert.equal(determinePass(ok, [{ severity: 'critical' }], 80, 'high', null, null, 'heuristic'), false);
   });
 });
 
@@ -830,6 +908,41 @@ describe('agent-fix verifyFile phase (CODE-01)', async () => {
       assert.equal(res.allResolved, true);
       assert.equal(res.failedTier, null);
       assert.equal(res.tiers[0].ok, true);
+    } finally {
+      cleanup(dir);
+    }
+  });
+});
+
+describe('DELTA fix from-report (autofix dry-run)', async () => {
+  const { autofixCommand } = await import('../commands/autofix.js');
+
+  it('dry-run discovers and previews fixable findings from deepAnalysis.fix', async () => {
+    const dir = mkTmpDir('praxis-autofix-');
+    try {
+      fs.writeFileSync(path.join(dir, 'app.py'), 'import pickle\nx = pickle.loads(data)\n');
+      const report = {
+        findings: [{
+          severity: 'critical', file: 'app.py', line: 2, title: 'Unsafe pickle load',
+          deepAnalysis: { tainted: true, sanitized: false, exploitability: 'confirmed', reasoning: 'raw bytes to pickle', fix: 'Replace pickle.loads with json.loads for JSON payloads' },
+        }],
+      };
+      const reportPath = path.join(dir, 'report.json');
+      fs.writeFileSync(reportPath, JSON.stringify(report));
+      const logs = [];
+      const origLog = console.log;
+      const prevExit = process.exitCode;
+      console.log = (...a) => logs.push(a.join(' '));
+      try {
+        await autofixCommand({ path: dir, report: reportPath, dryRun: true });
+      } finally {
+        console.log = origLog;
+        process.exitCode = prevExit;
+      }
+      const out = logs.join('\n');
+      assert.ok(out.includes('fixable finding'), `expected fixable listing, got: ${out.slice(0, 400)}`);
+      assert.ok(out.includes('json.loads'), `expected fix text, got: ${out.slice(0, 400)}`);
+      assert.ok(!out.includes('No fixable findings'), out.slice(0, 400));
     } finally {
       cleanup(dir);
     }

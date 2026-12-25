@@ -2,35 +2,52 @@
 
 All notable changes are documented here.
 
-> **Release status.** Version in `package.json` is **2.0.1** (`praxis-sec`).
-> Historical release notes for 1.x/2.0.0 live in git history and on their
-> GitHub releases; this file keeps the current major line only.
+> **Release status.** Version in `package.json` is **3.0.0** (`praxis-sec`) — Final GA.
+> Historical release notes remain available through Git history and GitHub releases.
 
 ## [Unreleased]
 
-## [2.0.1] - 2026-12-13
+## [3.0.0] - 2026-12-19
 
-Stabilization patch over 2.0.0 (the 2.0.x line removed `praxis redteam` in favor of `praxis scan ai`; live runtime red-teaming belongs in RedStrike). See [docs/RELEASE-2.0.1.md](docs/RELEASE-2.0.1.md) for the full record.
+Final GA graduation: self-security hardening, runtime/toolchain modernization, and fresh benchmark/external-user verification. See [docs/RELEASE-3.0.0.md](docs/RELEASE-3.0.0.md).
 
-### Fixed
+### Breaking Changes
 
-- **Entrypoint/plugins:** restored `cli/index.js` programmatic surface (dead `SECURITY_PATTERNS` export removed; all 28 agents + `VerifierAgent`/`DeepAnalyzer` exported); scaffolded/imported plugins use a legal `config` category and `null` cwe/owasp; standalone import fallbacks fixed.
-- **Accuracy:** `model.eval()` method calls, English Delete/Update f-strings, disabled auto-approve defaults, and `with open(...)` blocks no longer flagged; ISO 42001/ATLAS generic triggers gated behind AI context; supply-chain category tags require AI context.
-- **Runtime:** `--host localhost --enable-fix` binds loopback; `fix --ci` residual gate driven by re-scan survivors; strict Acorn Tier-0 syntax check (no tokenizer fallback); prompt readers reset/queue piped input; REPL drains in-flight commands on EOF; `scan ai` relative paths + `classificationError`; swarm severity clamping.
-- **SARIF/CI/Action:** real ruleIds in `scan standard --format sarif`, unknown `--format` fails loudly, compliance renders `f.fix`; Action diff-parser header resets, shallow base-SHA fetch, `inputs.path` prefix matching; `ci` records history only on complete scans with an honest incomplete-scan message.
-- **Intel/cache/providers:** seed-fallback ThreatPack no longer warns permanently; `--only nvd` preserves enriched details (union merge, partial status); warm-cache LLM keys canonicalized; `--local` honored in classification, DeepAnalyzer `baseUrl||ollamaUrl`, Ollama `num_ctx`, OpenAI-compatible length-retry.
-- **Web:** multi-file TOCTOU hashes on fix apply, accurate mode badge, non-interactive no-baseline heatmap cells, approve-button in-flight disable, portfolio `Object.hasOwn` guard; Standards shells and stale fix modals fixed (2.0.0 pre-publish QA, included here as shipped).
-- **CLI/registry:** `--no-cache` on scan ai/ci, `--self-test` parity on legacy audit/openclaw, `--out-dir` on legacy abom, dead `--trust-plugins` removed from legacy audit, 28-swarm label, MCP snippet `agents serve`; portable registry includes `CONFIG_PATTERNS` (441 rules, 0 invalid/collisions/skipped noise); duplicated `VIBE_TODO_*` definitions removed from InjectionTester.
-- **Windows/VS Code/guard/remediate:** `scan-mcp` JSON exit code + safe `.cmd` shim resolution, editor `$EDITOR` quote handling, extension `.cmd` preference + save debounce + incomplete-scan warnings, real `guard status`, chained multi-secret ledger edits (undo byte-exact), `fix quick --all` autofixes with zero secrets, `fix interactive --base-url` (2.0.0 QA, shipped).
-
-### Changed
-
-- Findings cache invalidates on data-corpus changes; LLM verdict cache partitioned by model; SARIF results carry the producing-agent `source` property; `listKnown()` enforces registry integrity. Claude plugin 3.5.1, VS Code extension 1.1.1.
+- Node.js `>=24.15.0` required; Node 18/20/22 dropped.
+- Strict `.env` allowlist and endpoint/key anti-hijack isolation.
+- Yarn audited through OSV without executing repository-controlled Yarn configuration; npm/pnpm isolated with scripts disabled.
+- Undo ledger requires `_afterHash` and non-empty reverse edits; symlink/ADS/device paths rejected.
+- Non-loopback HTTP LLM endpoints require explicit opt-in; redirects disabled.
+- Commander 15 positional and numeric-argument strictness.
 
 ### Security
 
-- Secret-redaction hardening: broadened secret-rule classification (AWS/GCP/GitHub/provider keys), `maskLineSecrets` quote-doubling/symbol/space/PEM handling, MCP tool results and `openclaw --json` redacted centrally, AWS documented example secret catalogued. Remote ThreatPack overlays remain fail-closed (Ed25519); unsigned remote packs are rejected.
+- All six Stage 2A P0s hardened: pre-LLM/output secret redaction, env isolation, safe dependency auditing, trusted process execution, fail-closed ThreatPack, and authenticated undo.
+- P1/P2 controls: ReDoS/zero-length guards, serialized web fixes, bounded SSE/body handling, remote TLS warnings, scoped auto-accept, askpass Git auth, bounded MCP probes, and contained plugin scaffolding.
+- Stage 3 fixes: native `init --from`, bare-secret AI/remediation redaction, and remote-auth bootstrap without pre-auth `401` noise.
+
+### Changed
+
+- `@sveltejs/acorn-typescript@1.0.13`, `commander@15.1.0`, `chalk@6.0.1`, `ora@10.0.0`, `write-file-atomic@8.0.0`.
+- ESLint 10.17.0 with clean recommended-rule remediation; `cross-spawn@7.1.2`.
+- VS Code extension TypeScript 7.1.2 and Node 24 typings; existing VS Code engine baseline retained.
+- CI on Ubuntu Node 24/26 and Windows Node 24 with least-privilege permissions and full-tree audit.
+- Benchmark harness supports BenchProctor's consolidated Scorer 3.0.0 schema-3 JSON, dynamic release detection, and legacy scorer fallback.
+
+### Fixed
+
+- `praxis init --from` now uses native fetch, rejects non-HTTPS cleanly, and applies a 15-second timeout.
+- Secret tokens no longer survive in `aiReason`, `aiFix`, audit JSON, or remediation plans after `matched` redaction.
+- Remote auth opens from shell bootstrap without duplicate unauthenticated polling or console errors.
+- Unified Web UI and HTML report branding to `Praxis`, including offline SVG favicons and tightened titles/footers.
+- `pnpm audit` omits the npm-only `--ignore-scripts` flag while scripts remain disabled via environment policy.
+- Legacy compliance output uses `[FLAGGED]` control wording and an explicit non-certification notice.
 
 ### Benchmarks
 
-- Unchanged from the 2.0.0 baseline: BenchmarkPython P81.5/R63.3/FPR8.4/J54.9 (off-category 288, SARIF 831); Juice Shop 496 findings/score 13; CyberSecEval prompt-injection recall 33.1% at 0% benign FPR; insecure-code recall 36.8%.
+- BenchmarkPython: P89.3 / R68.1 / FPR4.8 / J63.4 / off-category 62 / SARIF 467.
+- BenchProctor 2026.12.15 (Scorer 3.0.0): expanded-scope J 11.4–14.2; naming precision 1.0; original-scope J 7.6–18.0.
+- Paired AI corpus: P100 / R100 / FPR0.
+- CyberSecEval: PI recall 33.1% at 0% FPR over 119 benign controls.
+- Juice Shop: 477 findings, score 11, zero `AGENT_*` findings.
+- Verification: 967 tests (966 passed, 1 Windows POSIX skip), 0 deprecation warnings, 0 audit vulnerabilities, 0% determinism drift.

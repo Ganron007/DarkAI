@@ -42,6 +42,7 @@ import { applyInlineAnnotations } from './autofix.js';
 import { buildScanFingerprint } from '../utils/scan-fingerprint.js';
 import { isGitUrl, cloneGitRepo, redactGitUrl } from '../core/git-clone.js';
 import { resolveScanDirs, resolveReportFilePath } from '../core/results-dir.js';
+import { redactFinding } from '../core/output/redact.js';
 
 // =============================================================================
 // CONSTANTS
@@ -120,6 +121,7 @@ async function runSecretPhase({ absolutePath, cache, cacheData, options, machine
           description: f.description,
           matched: f.matched,
           confidence: f.confidence,
+          evidenceTier: f.evidenceTier || 'proven',
           fix: file.match(/\.env(\..*)?$/)
             ? `Ensure .env is in .gitignore and use a secrets manager for production`
             : `Move to environment variable or secrets manager`,
@@ -157,6 +159,7 @@ async function runSecretPhase({ absolutePath, cache, cacheData, options, machine
     secretFindings = [...secretFindings, ...cachedSecretFindings];
     for (const f of secretFindings) {
       if (f && !f.source) f.source = 'Secret Scanner';
+      if (f && !f.evidenceTier) f.evidenceTier = 'proven';
     }
 
     const cacheNote = cacheDiff && cacheDiff.changedFiles.length < allFiles.length
@@ -290,7 +293,7 @@ function emitAuditOutputs({ options, machineOutput, filteredFindings, depVulns, 
 function resolveExitCode({ scanComplete, verificationComplete, options, machineOutput, scoreResult, absolutePath }) {
   if (!scanComplete || !verificationComplete) return 1;
   if (scanComplete && verificationComplete && options.failBelow !== undefined) {
-    let threshold = 75;
+    let threshold;
     if (options.failBelow === 'baseline') {
       // Read baseline score from .praxis/hermes-baseline.json
       const baselinePath = path.join(absolutePath, '.praxis', 'hermes-baseline.json');
@@ -419,6 +422,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
     if (options.baseUrl) orchestratorOpts.baseUrl = options.baseUrl;
     if (options.budget) orchestratorOpts.budget = options.budget;
     if (options.verbose) orchestratorOpts.verbose = true;
+    if (options.hygiene) orchestratorOpts.hygiene = true;
     // Deliberately NOT passing `changedFiles` to the orchestrator.
     //
     // BaseAgent.getFilesToScan() returns `context.changedFiles || context.files`,
@@ -503,6 +507,7 @@ export async function auditCommand(targetPath = '.', options = {}) {
     evaluatedCount: 0,
     cachedCount: 0,
     suppressedFalsePositiveCount: 0,
+    advisoryFalsePositiveCount: 0,
     memorySuppressedCount: memSuppressed,
     skippedDueToLimit: 0,
   };
@@ -542,7 +547,13 @@ export async function auditCommand(targetPath = '.', options = {}) {
         const uncachedFindings = [];
         let cachedCount = 0;
 
-        for (const finding of filteredFindings) {
+        // METH-02: LLM-discovered findings (--review/--swarm) are never
+        // submitted to the same-run classifier — an LLM must not judge its
+        // own same-run discoveries out of the scored set.
+        const classifiableFindings = filteredFindings.filter(f =>
+          f.source !== 'LLM Whole-File Review' && f.source !== 'SwarmOrchestrator');
+
+        for (const finding of classifiableFindings) {
           const key = cache.getLLMCacheKey(finding, llmTag);
           const cached = llmCache[key];
           if (cached) {
@@ -610,28 +621,49 @@ export async function auditCommand(targetPath = '.', options = {}) {
     }
   }
 
-  // Exclude AI/Deep-verified FALSE_POSITIVE findings from scored results & active SARIF
-  // unless --keep-ai-fp is explicitly requested. Suppressed items remain recorded in aiSuppressedFindings.
+  // METH-02 (advisory-only LLM verdicts): by default an LLM/Deep
+  // FALSE_POSITIVE verdict ANNOTATES the finding (`aiAdvisory`) and retains
+  // it in scoring + SARIF — aligned with `scan ci` and the README's
+  // "LLM verdicts are advisory". Suppression now requires the explicit
+  // opt-in `--apply-ai-fp`. `--keep-ai-fp` retains without annotation
+  // (backwards-compatible). LLM-discovered findings (--review/--swarm) are
+  // never annotated or suppressed by same-run verdicts. Suppressed items
+  // remain recorded in aiSuppressedFindings.
   const isAiFalsePositive = (f) =>
     String(f.aiClassification || '').toUpperCase() === 'FALSE_POSITIVE'
     || String(f.deepAnalysis?.exploitability || f.deepAnalysis?.verdict || '').toLowerCase() === 'false_positive'
     || f.deepAnalysis?.triage === 'skip';
+  const isLlmDiscovered = (f) =>
+    f.source === 'LLM Whole-File Review' || f.source === 'SwarmOrchestrator';
 
   if (options.deep) {
     const deepEvaluated = filteredFindings.filter(f => f.deepAnalysis).length;
     if (deepEvaluated > aiStats.evaluatedCount) aiStats.evaluatedCount = deepEvaluated;
   }
 
-  if (options.ai !== false && !options.noAi && !options.keepAiFp) {
+  if (options.ai !== false && !options.noAi && !options.keepAiFp && options.applyAiFp) {
     const kept = [];
     for (const f of filteredFindings) {
-      if (isAiFalsePositive(f)) aiSuppressedFindings.push(f);
+      if (isAiFalsePositive(f) && !isLlmDiscovered(f)) aiSuppressedFindings.push(f);
       else kept.push(f);
     }
     filteredFindings = kept;
     aiStats.suppressedFalsePositiveCount = aiSuppressedFindings.length;
     if (aiSuppressedFindings.length > 0 && !machineOutput) {
-      console.log(chalk.gray(`  AI filter: ${aiSuppressedFindings.length} false positive(s) suppressed from score & SARIF (pass --keep-ai-fp to retain)`));
+      console.log(chalk.gray(`  AI filter: ${aiSuppressedFindings.length} false positive(s) suppressed from score & SARIF (--apply-ai-fp)`));
+    }
+  } else if (options.ai !== false && !options.noAi && !options.keepAiFp) {
+    let advisoryCount = 0;
+    for (const f of filteredFindings) {
+      if (isAiFalsePositive(f) && !isLlmDiscovered(f)) {
+        f.aiAdvisory = 'likely_false_positive';
+        advisoryCount++;
+      }
+    }
+    aiStats.advisoryFalsePositiveCount = advisoryCount;
+    aiStats.suppressedFalsePositiveCount = 0;
+    if (advisoryCount > 0 && !machineOutput) {
+      console.log(chalk.gray(`  AI advisory: ${advisoryCount} finding(s) annotated likely_false_positive (retained in score & SARIF; pass --apply-ai-fp to suppress)`));
     }
   }
 
@@ -975,6 +1007,7 @@ function buildRemediationPlan(findings, depVulns, rootPath) {
 
     // Individual items for non-.env secrets
     for (const f of nonEnvSecrets) {
+      const safe = redactFinding(f);
       plan.push({
         priority: priority++,
         severity: sev,
@@ -982,7 +1015,7 @@ function buildRemediationPlan(findings, depVulns, rootPath) {
         categoryLabel: 'SECRETS',
         title: f.title || f.rule,
         file: `${displayPath(f.file, rootPath)}:${f.line}`,
-        action: f.aiFix || f.fix || f.description,
+        action: safe.aiFix || safe.fix || safe.description,
         effort: 'low',
       });
     }
@@ -1142,28 +1175,31 @@ function buildAuditJSONString(scoreResult, findings, depVulns, recon, agentResul
       }])
     ),
     findings: findings.map(f => {
+      const safe = redactFinding(f);
       return {
         // Secret findings are built here rather than by an agent, so they never
         // pass through the orchestrator's normalisation. Do it at the source —
         // see cli/core/paths.js. This used to be the fourth copy of the same
         // strippers, which is how an absolute path reached the JSON report with
         // its drive letter removed and the username left behind.
-        file: displayPath(f.file, absolutePath),
-        line: f.line, severity: f.severity, category: f.category,
-        rule: f.rule, title: f.title, description: f.description, fix: f.fix,
-        cwe: f.cwe, owasp: f.owasp,
-        ...(f.eaa ? { eaa: f.eaa } : {}),
-        ...(f.source ? { source: f.source } : {}),
-        ...(f.confidence ? { confidence: f.confidence } : {}),
-        ...(f.verified !== undefined ? { verified: f.verified } : {}),
-        ...(f.verifierNote ? { verifierNote: f.verifierNote } : {}),
-        ...(f.standards ? { standards: f.standards } : {}),
-        ...(f.deepAnalysis ? { deepAnalysis: f.deepAnalysis } : {}),
-        ...(f.aiClassification ? {
-          aiClassification: f.aiClassification,
-          ...(f.aiReason ? { aiReason: f.aiReason } : {}),
-          ...(f.aiFix ? { aiFix: f.aiFix } : {}),
+        file: displayPath(safe.file, absolutePath),
+        line: safe.line, severity: safe.severity, category: safe.category,
+        rule: safe.rule, title: safe.title, description: safe.description, fix: safe.fix,
+        cwe: safe.cwe, owasp: safe.owasp,
+        ...(safe.eaa ? { eaa: safe.eaa } : {}),
+        ...(safe.source ? { source: safe.source } : {}),
+        ...(safe.confidence ? { confidence: safe.confidence } : {}),
+        ...(safe.evidenceTier ? { evidenceTier: safe.evidenceTier } : {}),
+        ...(safe.verified !== undefined ? { verified: safe.verified } : {}),
+        ...(safe.verifierNote ? { verifierNote: safe.verifierNote } : {}),
+        ...(safe.standards ? { standards: safe.standards } : {}),
+        ...(safe.deepAnalysis ? { deepAnalysis: safe.deepAnalysis } : {}),
+        ...(safe.aiClassification ? {
+          aiClassification: safe.aiClassification,
+          ...(safe.aiReason ? { aiReason: safe.aiReason } : {}),
+          ...(safe.aiFix ? { aiFix: safe.aiFix } : {}),
         } : {}),
+        ...(safe.aiAdvisory ? { aiAdvisory: safe.aiAdvisory } : {}),
       };
     }),
     depVulns: depVulns.map(d => ({
@@ -1184,18 +1220,22 @@ function buildAuditJSONString(scoreResult, findings, depVulns, recon, agentResul
     ...(scoreResult.aiStats ? { aiStats: scoreResult.aiStats } : {}),
     ...(Array.isArray(scoreResult.aiSuppressedFindings) && scoreResult.aiSuppressedFindings.length > 0
       ? {
-        aiSuppressedFindings: scoreResult.aiSuppressedFindings.map(f => ({
-          file: displayPath(f.file, absolutePath),
-          line: f.line,
-          severity: f.severity,
-          rule: f.rule,
-          title: f.title,
-          aiClassification: f.aiClassification || f.deepAnalysis?.exploitability || f.deepAnalysis?.verdict || 'false_positive',
-          ...(f.aiReason ? { aiReason: f.aiReason } : {}),
-        })),
+        aiSuppressedFindings: scoreResult.aiSuppressedFindings.map(f => {
+          const safe = redactFinding(f);
+          return {
+            file: displayPath(safe.file, absolutePath),
+            line: safe.line,
+            severity: safe.severity,
+            rule: safe.rule,
+            title: safe.title,
+            aiClassification: safe.aiClassification || safe.deepAnalysis?.exploitability || safe.deepAnalysis?.verdict || 'false_positive',
+            ...(safe.aiReason ? { aiReason: safe.aiReason } : {}),
+          };
+        }),
       }
       : {}),
   };
+  if (scoreResult.tierCounts) output.tierCounts = scoreResult.tierCounts;
   if (scoreResult.compliance) output.compliance = scoreResult.compliance;
   if (scoreResult.standardsSummary) output.standardsSummary = scoreResult.standardsSummary;
   if (scoreResult.agenticSummary) output.agenticSummary = scoreResult.agenticSummary;
@@ -1402,6 +1442,8 @@ function outputMarkdown(scoreResult, findings, depVulns, remediationPlan, rootPa
 // =============================================================================
 // COMPARISON OUTPUT
 // =============================================================================
+
+export const _internals = { buildRemediationPlan, buildAuditJSONString };
 
 function printComparison(scoringEngine, rootPath, scoreResult, stateDir = null) {
   const history = scoringEngine.loadHistory(rootPath, stateDir ? { stateDir } : {});

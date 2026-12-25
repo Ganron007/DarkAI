@@ -161,7 +161,7 @@ docker compose -f docker-compose.darkai-v1.yml up -d --build darkai-ops darkai-l
 ```
 
 What happens the first time:
-- Pulls `node:20-bookworm-slim` and `python:3.12-slim` from Docker Hub (~200 MB each).
+- Pulls `node:24-bookworm-slim` (Praxis v3 requires Node ≥24.15) and `python:3.12-slim` from Docker Hub (~200 MB each).
 - Builds `darkai-ops` (installs Praxis' Node deps inside the image).
 - Builds `darkai-llm` (installs FastAPI/uvicorn inside the image).
 - Starts both containers on a private Docker bridge network (`172.20.0.0/24`).

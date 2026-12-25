@@ -51,8 +51,7 @@ export function selectReviewCandidates(files = [], rootPath = process.cwd(), max
     try { stat = fs.statSync(file); } catch { continue; }
     if (!stat.isFile() || stat.size < 80 || stat.size > 40000) continue;
 
-    let content = '';
-    content = readFileCapped(file);
+    const content = readFileCapped(file);
     if (!content) continue;
 
     let score = 0;
@@ -177,6 +176,7 @@ export async function runWholeFileReview({ files = [], rootPath = process.cwd(),
           description: String(item.description).slice(0, 600),
           matched: `whole-file review: ${match.rel}`,
           confidence: 'medium',
+          evidenceTier: 'advisory',
           cwe: item.cwe || 'CWE-284',
           owasp: item.owasp || 'LLM08:2025',
           fix: item.fix ? String(item.fix).slice(0, 400) : 'Harden authorization, tenant isolation, and AI boundaries in this module.',

@@ -405,6 +405,7 @@ describe('Phase A, B & D — Precision, Differential AI/SARIF & Standards Contra
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-phase-b-'));
     const outNoAi = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-b-noai-'));
     const outAi = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-b-ai-'));
+    const outApply = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-b-apply-'));
     const mockServer = http.createServer((req, res) => {
       let body = '';
       req.on('data', c => { body += c; });
@@ -429,8 +430,10 @@ describe('Phase A, B & D — Precision, Differential AI/SARIF & Standards Contra
 
     try {
       fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'phase-b-fixture' }));
-      // Generate > 55 findings to verify the old <= 50 silent cutoff is gone
-      const lines = Array.from({ length: 60 }, (_, i) => `const ip_${i} = "10.0.0.${i + 1}";`).join('\n');
+      // Generate > 55 findings to verify the old <= 50 silent cutoff is gone.
+      // METH-03: SSRF_INTERNAL_IP now requires outbound-URL context, so the
+      // fixture uses URL literals (bare bind/config literals no longer fire).
+      const lines = Array.from({ length: 60 }, (_, i) => `const ip_${i} = "http://10.0.0.${i + 1}/admin";`).join('\n');
       fs.writeFileSync(path.join(dir, 'ips.js'), lines + '\n');
 
       const { stdout: noAiSarifRaw } = await execFileAsync(process.execPath, [
@@ -452,17 +455,47 @@ describe('Phase A, B & D — Precision, Differential AI/SARIF & Standards Contra
       const aiJson = JSON.parse(fs.readFileSync(path.join(outAi, 'praxis-report.json'), 'utf8'));
 
       assert.ok(noAiSarif.runs[0].results.length >= 60);
-      assert.ok(aiSarif.runs[0].results.length < noAiSarif.runs[0].results.length,
-        'LLM FALSE_POSITIVE classifications must reduce active SARIF results vs --no-ai');
+      // METH-02 default (advisory-only): LLM FALSE_POSITIVE verdicts annotate
+      // and RETAIN findings — SARIF/score keep them; nothing is suppressed.
+      assert.equal(aiSarif.runs[0].results.length, noAiSarif.runs[0].results.length,
+        'default advisory mode must retain LLM-judged findings in SARIF (matching --no-ai count)');
       assert.equal(aiJson.aiStats.mode, 'llm');
       assert.ok(aiJson.aiStats.evaluatedCount > 50, 'must classify beyond old 50-finding cutoff');
-      assert.ok(aiJson.aiStats.suppressedFalsePositiveCount > 0);
-      assert.ok(Array.isArray(aiJson.aiSuppressedFindings) && aiJson.aiSuppressedFindings.length > 0);
+      assert.ok(aiJson.aiStats.advisoryFalsePositiveCount > 0,
+        'default mode must count advisory annotations');
+      assert.equal(aiJson.aiStats.suppressedFalsePositiveCount, 0,
+        'default mode must not suppress any finding');
+      assert.equal((aiJson.aiSuppressedFindings ?? []).length, 0, 'default mode must not record suppressed findings (field omitted when empty)');
+      assert.ok(aiJson.findings.some(f => f.aiAdvisory === 'likely_false_positive'),
+        'retained findings must carry aiAdvisory metadata');
+      assert.ok(aiSarif.runs[0].results.some(r => r.properties?.aiAdvisory === 'likely_false_positive'),
+        'advisory metadata must surface in SARIF properties');
+
+      // METH-02 opt-in (--apply-ai-fp): suppression before scoring/SARIF.
+      const { stdout: applySarifRaw } = await execFileAsync(process.execPath, [
+        CLI_ENTRY, 'scan', 'full', dir, '--sarif', '--no-deps', '--no-cache',
+        '--apply-ai-fp',
+        '--provider', 'openai', '--model', 'mock-model',
+        '--base-url', `http://127.0.0.1:${port}/v1/chat/completions`,
+        '--out-dir', outApply,
+      ], {
+        cwd: ROOT,
+        env: { ...process.env, OPENAI_API_KEY: 'sk-test-mock-key-only' },
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      const applySarif = JSON.parse(applySarifRaw);
+      const applyJson = JSON.parse(fs.readFileSync(path.join(outApply, 'praxis-report.json'), 'utf8'));
+      assert.ok(applySarif.runs[0].results.length < noAiSarif.runs[0].results.length,
+        '--apply-ai-fp must reduce active SARIF results vs --no-ai');
+      assert.ok(applyJson.aiStats.suppressedFalsePositiveCount > 0);
+      assert.equal(applyJson.aiStats.advisoryFalsePositiveCount, 0);
+      assert.ok(Array.isArray(applyJson.aiSuppressedFindings) && applyJson.aiSuppressedFindings.length > 0);
     } finally {
       mockServer.close();
       fs.rmSync(dir, { recursive: true, force: true });
       fs.rmSync(outNoAi, { recursive: true, force: true });
       fs.rmSync(outAi, { recursive: true, force: true });
+      fs.rmSync(outApply, { recursive: true, force: true });
     }
   });
 
@@ -592,7 +625,7 @@ describe('Phase A, B & D — Precision, Differential AI/SARIF & Standards Contra
         const parsed = JSON.parse(body || '{}');
         const userMsg = parsed.messages?.find(m => m.role === 'user')?.content || '';
 
-        let reply = '[]';
+        let reply;
         if (userMsg.includes('Analyze these') && userMsg.includes('findingId')) {
           const jsonPart = userMsg.slice(userMsg.indexOf('Findings:\n') + 'Findings:\n'.length);
           const items = JSON.parse(jsonPart);
@@ -665,10 +698,54 @@ describe('Phase A, B & D — Precision, Differential AI/SARIF & Standards Contra
       assert.ok(report.aiStats.reviewStats.filesReviewed >= 1);
       assert.ok(report.findings.some(f => f.rule === 'AI_ARCH_REVIEW_FINDING'),
         'expected LLM whole-file review finding in report');
-      assert.ok(report.aiStats.suppressedFalsePositiveCount >= 1,
-        `expected DeepAnalyzer false_positive to increment suppressedFalsePositiveCount, got ${report.aiStats.suppressedFalsePositiveCount}`);
-      assert.ok(Array.isArray(report.aiSuppressedFindings) && report.aiSuppressedFindings.length >= 1,
-        'expected DeepAnalyzer false_positive to appear in aiSuppressedFindings');
+      // METH-02 default (advisory-only): DeepAnalyzer false_positive verdicts
+      // annotate and RETAIN the deterministic finding; nothing is suppressed.
+      assert.ok(report.aiStats.advisoryFalsePositiveCount >= 1,
+        `expected DeepAnalyzer false_positive to increment advisoryFalsePositiveCount, got ${report.aiStats.advisoryFalsePositiveCount}`);
+      assert.equal(report.aiStats.suppressedFalsePositiveCount, 0,
+        'default advisory mode must not suppress DeepAnalyzer-judged findings');
+      assert.equal((report.aiSuppressedFindings ?? []).length, 0,
+        'default advisory mode must leave aiSuppressedFindings empty');
+      assert.ok(report.findings.some(f => f.aiAdvisory === 'likely_false_positive'),
+        'DeepAnalyzer-judged deterministic finding must be retained with aiAdvisory annotation');
+      // METH-02: the same-run LLM review finding is never submitted to the
+      // classifier (its title must not appear in any classifier request).
+      const classifierBodies = seenBodies.filter(b => b.includes('Classify each finding'));
+      assert.ok(classifierBodies.length >= 0);
+      assert.ok(!classifierBodies.join('\n').includes('Cross-tenant retrieval'),
+        'LLM Whole-File Review findings must be excluded from same-run classification');
+
+      // METH-02 opt-in (--apply-ai-fp): DeepAnalyzer false positives suppress.
+      // Fresh fixture dir: run 1's verdicts were learned by SecurityMemory
+      // (.praxis in `dir`), which would memory-suppress them before the
+      // apply stage on a re-run of the same directory.
+      const outApplyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-ai-apply-'));
+      const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-ai-rev2-'));
+      try {
+        fs.writeFileSync(path.join(dir2, 'package.json'), JSON.stringify({ name: 'ai-rev-fixture' }));
+        fs.copyFileSync(path.join(dir, 'rag_worker.py'), path.join(dir2, 'rag_worker.py'));
+        const { stdout: applyStdout } = await execFileAsync(process.execPath, [
+          CLI_ENTRY, 'scan', 'full', dir2, '--json', '--no-deps', '--no-cache',
+          '--deep', '--review', '--apply-ai-fp',
+          '--provider', 'openai', '--model', 'mock-model',
+          '--base-url', `http://127.0.0.1:${port}/v1/chat/completions`,
+          '--out-dir', outApplyDir,
+        ], {
+          cwd: ROOT,
+          env: { ...process.env, OPENAI_API_KEY: 'sk-test-mock-key-only' },
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        const applyReport = JSON.parse(applyStdout);
+        assert.ok(applyReport.aiStats.suppressedFalsePositiveCount >= 1,
+          `expected --apply-ai-fp to suppress DeepAnalyzer false positives, got ${applyReport.aiStats.suppressedFalsePositiveCount}`);
+        assert.ok(Array.isArray(applyReport.aiSuppressedFindings) && applyReport.aiSuppressedFindings.length >= 1,
+          'expected suppressed DeepAnalyzer false positives in aiSuppressedFindings under --apply-ai-fp');
+        assert.ok(applyReport.findings.some(f => f.rule === 'AI_ARCH_REVIEW_FINDING'),
+          'LLM review findings are never suppressed by same-run verdicts, even under --apply-ai-fp');
+      } finally {
+        fs.rmSync(outApplyDir, { recursive: true, force: true });
+        fs.rmSync(dir2, { recursive: true, force: true });
+      }
       const reviewBodies = seenBodies.filter(b => b.includes('Review these'));
       assert.ok(reviewBodies.length >= 1, 'expected at least one whole-file review request');
       assert.ok(!reviewBodies.join('\n').includes('sk-REVTESTSECRET1234567890'),
@@ -691,7 +768,7 @@ describe('Phase A, B & D — Precision, Differential AI/SARIF & Standards Contra
         requestCount++;
         const parsed = JSON.parse(body || '{}');
         const userMsg = parsed.messages?.find(m => m.role === 'user')?.content || '';
-        let reply = '[]';
+        let reply;
         if (userMsg.includes('Analyze these') && userMsg.includes('findingId')) {
           const jsonPart = userMsg.slice(userMsg.indexOf('Findings:\n') + 'Findings:\n'.length);
           const items = JSON.parse(jsonPart);
@@ -1185,6 +1262,15 @@ describe('command references resolve to the registry (CODE-04)', () => {
     const binSource = fs.readFileSync(CLI_ENTRY, 'utf8');
     const fixBlock = binSource.slice(binSource.indexOf(".command('env-template')"));
     assert.ok(fixBlock.slice(0, 400).includes("'--force'"), 'fix env-template must register --force (fix.js hint promises it)');
+  });
+
+  it('reports invalid integer options as clean Commander errors', () => {
+    const res = spawnSync(process.execPath, [CLI_ENTRY, 'scan', 'ai', '.', '--budget', 'nope'], { encoding: 'utf8', timeout: 30000 });
+    const out = `${res.stdout || ''}\n${res.stderr || ''}`;
+    assert.equal(res.status, 1, out);
+    assert.match(out, /argument 'nope' is invalid/i);
+    assert.match(out, /Invalid integer value for --budget/);
+    assert.doesNotMatch(out, /\n\s+at\s.*:\d+:\d+/, 'must not print a stack trace');
   });
 
   it('removed redteam surfaces fail with clean unknown-command errors (CORE-10)', () => {
@@ -1764,5 +1850,204 @@ describe('SupplyChainAudit symlink policy (QUAL-04)', async () => {
       fs.rmSync(dir, { recursive: true, force: true });
       fs.rmSync(outside, { recursive: true, force: true });
     }
+  });
+});
+
+describe('ENG-03 evidenceTier contracts', () => {
+  it('CLI JSON (schemaVersion 3) carries evidenceTier; SARIF properties too', async () => {
+    // Non-example AKIA key (the canonical AWS documentation example is
+    // exempted by isDocumentedSecretExample by design).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-contracts-tier-'));
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'tier-fixture', version: '1.0.0' }));
+    fs.writeFileSync(path.join(dir, 'app.js'), 'const awsKey = "AKIAZZZZ1234YYYY5678";\nexport default awsKey;\n');
+    try {
+      const res = runCliJson(['scan', 'full', dir, '--json', '--no-ai', '--no-deps', '--no-cache'], dir);
+      const report = res.parsed;
+      assert.equal(report.schemaVersion, 3);
+      assert.ok(report.findings.length > 0, 'fixture secret must be found');
+      for (const f of report.findings) {
+        assert.ok(['proven', 'heuristic', 'advisory'].includes(f.evidenceTier), `finding ${f.rule} missing/invalid evidenceTier: ${f.evidenceTier}`);
+      }
+      const secret = report.findings.find(f => f.rule === 'AWS Access Key ID');
+      assert.equal(secret.evidenceTier, 'proven', 'verified secret findings are proven tier');
+      assert.ok(report.tierCounts && typeof report.tierCounts.proven === 'number');
+
+      const { renderFindingsSARIF } = await import('../core/output/sarif.js');
+      const sarif = JSON.parse(renderFindingsSARIF(report.findings, { rootPath: dir }));
+      const result = sarif.runs[0].results.find(r => r.properties?.cwe === 'CWE-798' || r.properties?.evidenceTier);
+      assert.ok(result, 'SARIF result expected');
+      assert.equal(result.properties.evidenceTier, 'proven');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('ScoringEngine weights sum to 100 with llm elevated and tierCounts returned', async () => {
+    const { ScoringEngine, CATEGORIES } = await import('../agents/scoring-engine.js');
+    const total = Object.values(CATEGORIES).reduce((s, c) => s + c.weight, 0);
+    assert.equal(total, 100);
+    assert.equal(CATEGORIES.secrets.weight, 15);
+    assert.equal(CATEGORIES.llm.weight, 20);
+    const engine = new ScoringEngine();
+    const advisoryOnly = engine.compute([{ severity: 'critical', category: 'llm', confidence: 'high', evidenceTier: 'advisory' }], []);
+    const provenPair = engine.compute([
+      { severity: 'critical', category: 'llm', confidence: 'high', evidenceTier: 'proven' },
+      { severity: 'low', category: 'llm', confidence: 'high', evidenceTier: 'proven' },
+    ], []);
+    assert.ok(advisoryOnly.score > provenPair.score, 'advisory alone must deduct far less than proven');
+    assert.deepEqual(advisoryOnly.tierCounts, { proven: 0, heuristic: 0, advisory: 1 });
+  });
+});
+
+describe('DELTA provider hardening contracts', () => {
+  const KEYS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'GROQ_API_KEY', 'TOGETHER_API_KEY', 'MISTRAL_API_KEY', 'COHERE_API_KEY', 'DEEPSEEK_API_KEY', 'PERPLEXITY_API_KEY', 'XAI_API_KEY', 'MOONSHOT_API_KEY', 'KIMI_API_KEY', 'PRAXIS_LLM_PROVIDER', 'OPENAI_BASE_URL', 'OLLAMA_HOST', 'OLLAMA_BASE_URL', 'OLLAMA_MODEL', 'PRAXIS_LLM_MODEL'];
+  async function withEnv(vars, fn) {
+    const saved = {};
+    for (const k of KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
+    Object.assign(process.env, vars);
+    try { return await fn(); } finally {
+      for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    }
+  }
+
+  it('autoDetectProvider returns null (not a broken client) for explicit cloud provider with missing key', async () => {
+    const { autoDetectProvider } = await import('../providers/llm-provider.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-delta-'));
+    try {
+      await withEnv({}, async () => {
+        assert.equal(autoDetectProvider(dir, { provider: 'deepseek-flash' }), null);
+        assert.equal(autoDetectProvider(dir, { provider: 'anthropic' }), null);
+        // Keyless local providers still construct without any key.
+        assert.ok(autoDetectProvider(dir, { provider: 'ollama' }), 'ollama is keyless');
+        assert.ok(autoDetectProvider(dir, { local: true }), '--local constructs ollama');
+      });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('PRAXIS_LLM_PROVIDER is honored below explicit CLI flags', async () => {
+    const { autoDetectProvider } = await import('../providers/llm-provider.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-delta-'));
+    try {
+      await withEnv({ PRAXIS_LLM_PROVIDER: 'ollama', OPENAI_API_KEY: 'sk-test' }, async () => {
+        assert.equal(autoDetectProvider(dir, {}).name, 'Ollama');
+        assert.equal(autoDetectProvider(dir, { provider: 'openai' }).name, 'OpenAI');
+      });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('OPENAI_BASE_URL never leaks into unrelated provider presets', async () => {
+    const { autoDetectProvider } = await import('../providers/llm-provider.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-delta-'));
+    try {
+      await withEnv({ OPENAI_BASE_URL: 'http://127.0.0.1:9999/v1/chat/completions', GROQ_API_KEY: 'gsk-test' }, async () => {
+        const groq = autoDetectProvider(dir, { provider: 'groq' });
+        assert.ok(groq, 'groq provider constructed');
+        assert.ok(!String(groq.baseUrl || '').includes('127.0.0.1:9999'), `groq baseUrl must stay preset, got ${groq.baseUrl}`);
+      });
+      await withEnv({ OPENAI_BASE_URL: 'http://127.0.0.1:9999/v1/chat/completions', OPENAI_API_KEY: 'sk-test' }, async () => {
+        const openai = autoDetectProvider(dir, { provider: 'openai' });
+        assert.ok(String(openai.baseUrl || '').includes('127.0.0.1:9999'), `openai should honor OPENAI_BASE_URL, got ${openai.baseUrl}`);
+      });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('OllamaProvider normalizes root URLs, honors OLLAMA_HOST/OLLAMA_MODEL, surfaces fetch causes', async () => {
+    const { createProvider } = await import('../providers/llm-provider.js');
+    const root = createProvider('ollama', null, { baseUrl: 'http://127.0.0.1:11435' });
+    assert.equal(root.baseUrl, 'http://127.0.0.1:11435/api/chat');
+    const rootSlash = createProvider('ollama', null, { baseUrl: 'http://127.0.0.1:11435/' });
+    assert.equal(rootSlash.baseUrl, 'http://127.0.0.1:11435/api/chat');
+    const explicit = createProvider('ollama', null, { baseUrl: 'http://127.0.0.1:11435/v1/chat/completions' });
+    assert.equal(explicit.baseUrl, 'http://127.0.0.1:11435/v1/chat/completions');
+    await withEnv({ OLLAMA_HOST: '127.0.0.1:11435', OLLAMA_MODEL: 'llama3.2:1b' }, async () => {
+      const p = createProvider('ollama', null, {});
+      assert.equal(p.baseUrl, 'http://127.0.0.1:11435/api/chat');
+      assert.equal(p.model, 'llama3.2:1b');
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { const e = new Error('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+    try {
+      await assert.rejects(() => root.complete('sys', 'user'), /127\.0\.0\.1:11435[\s\S]*ECONNREFUSED/);
+    } finally { globalThis.fetch = realFetch; }
+  });
+});
+
+describe('CFG-01 safe transparent LLM configuration', () => {
+  const CFG_KEYS = ['OPENAI_API_KEY', 'PRAXIS_LLM_MODEL', 'PRAXIS_HOME', 'PRAXIS_LLM_PROVIDER', 'OPENAI_BASE_URL'];
+  async function withCleanEnv(fn) {
+    const saved = {};
+    for (const k of CFG_KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
+    try { return await fn(); } finally {
+      for (const k of CFG_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    }
+  }
+
+  it('loadUserEnv precedence: real env > cwd/.env > ~/.praxis/.env (PRAXIS_HOME)', async () => {
+    const { loadUserEnv, getEnvSource, getGlobalEnvPath } = await import('../core/env.js');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-cfg-home-'));
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-cfg-cwd-'));
+    const emptyCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-cfg-empty-'));
+    const savedHome = process.env.PRAXIS_HOME;
+    const savedKey = process.env.PRAXIS_LLM_MODEL;
+    try {
+      process.env.PRAXIS_HOME = home;
+      delete process.env.PRAXIS_LLM_MODEL;
+      assert.equal(getGlobalEnvPath(), path.join(home, '.praxis', '.env'));
+      fs.mkdirSync(path.join(home, '.praxis'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.praxis', '.env'), 'PRAXIS_LLM_MODEL=global-value\n');
+      fs.writeFileSync(path.join(cwd, '.env'), 'PRAXIS_LLM_MODEL=cwd-value\n');
+
+      loadUserEnv(cwd);
+      assert.equal(process.env.PRAXIS_LLM_MODEL, 'cwd-value', 'cwd/.env beats global');
+      assert.equal(getEnvSource('PRAXIS_LLM_MODEL'), 'cwd:.env');
+
+      delete process.env.PRAXIS_LLM_MODEL;
+      loadUserEnv(emptyCwd);
+      assert.equal(process.env.PRAXIS_LLM_MODEL, 'global-value', 'global fills when cwd has no file');
+      assert.equal(getEnvSource('PRAXIS_LLM_MODEL'), 'global:~/.praxis/.env');
+
+      process.env.PRAXIS_LLM_MODEL = 'real-env-value';
+      loadUserEnv(cwd);
+      assert.equal(process.env.PRAXIS_LLM_MODEL, 'real-env-value', 'real env wins over both files');
+      assert.equal(getEnvSource('PRAXIS_LLM_MODEL'), 'env');
+    } finally {
+      if (savedHome === undefined) delete process.env.PRAXIS_HOME; else process.env.PRAXIS_HOME = savedHome;
+      if (savedKey === undefined) delete process.env.PRAXIS_LLM_MODEL; else process.env.PRAXIS_LLM_MODEL = savedKey;
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(cwd, { recursive: true, force: true });
+      fs.rmSync(emptyCwd, { recursive: true, force: true });
+    }
+  });
+
+  it('isolation: a scanned target repo .env key is never consumed', async () => {
+    const { autoDetectProvider, describeLlmConfig } = await import('../providers/llm-provider.js');
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-cfg-target-'));
+    try {
+      fs.writeFileSync(path.join(target, '.env'), 'OPENAI_API_KEY=sk-untrusted-target-secret\n');
+      await withCleanEnv(async () => {
+        assert.equal(autoDetectProvider(target, {}), null, 'target .env must not auto-detect');
+        assert.equal(autoDetectProvider(target, { provider: 'openai' }), null, 'explicit openai must not read target .env');
+        assert.equal(describeLlmConfig(target, {}).configured, false);
+      });
+    } finally { fs.rmSync(target, { recursive: true, force: true }); }
+  });
+
+  it('describeLlmConfig returns exact non-secret metadata and never leaks key material', async () => {
+    const { loadUserEnv } = await import('../core/env.js');
+    const { describeLlmConfig } = await import('../providers/llm-provider.js');
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-cfg-desc-'));
+    try {
+      fs.writeFileSync(path.join(cwd, '.env'), 'OPENAI_API_KEY=sk-cwd-test-secret\nPRAXIS_LLM_MODEL=detail-model\n');
+      await withCleanEnv(async () => {
+        loadUserEnv(cwd);
+        const desc = describeLlmConfig(cwd, {});
+        assert.equal(desc.configured, true);
+        assert.equal(desc.provider, 'OpenAI');
+        assert.equal(desc.model, 'detail-model');
+        assert.equal(desc.endpointHost, 'api.openai.com');
+        assert.equal(desc.source, 'cwd:.env (OPENAI_API_KEY)');
+        assert.ok(!JSON.stringify(desc).includes('sk-cwd-test-secret'), 'raw key must never appear in describe output');
+      });
+    } finally { fs.rmSync(cwd, { recursive: true, force: true }); }
   });
 });

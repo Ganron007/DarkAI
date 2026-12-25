@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { loadTrustedSigningKeys, verifyThreatPackSignature } from './threatpack-signing.js';
+import { loadTrustedSigningKeys, verifyThreatPackSignature, canonicalJson } from './threatpack-signing.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,6 +19,30 @@ const __dirname = path.dirname(__filename);
 export const THREATPACK_SEED_PATH = path.resolve(__dirname, '..', 'data', 'threatpacks', 'latest.json');
 
 const NESTED_QUANTIFIER = /\((?:[^()\\]|\\.)*[+*]\)[+*{]/;
+
+function hasUnsafeQuantifiedGroup(body) {
+  // Conservative structural checks for the ambiguity classes that defeat the
+  // legacy textual guard: overlapping alternation branches and quantifiers
+  // nested inside another quantified group.
+  const group = /\((?:\?:)?([^()]*)\)\s*(?:\+|\*|\{\d+(?:,\d*)?\})/g;
+  let match;
+  while ((match = group.exec(body)) !== null) {
+    const inner = match[1];
+    if (inner.includes('|')) {
+      const branches = inner.split('|').map(b => b.replace(/[?*]$/, '').trim());
+      for (let i = 0; i < branches.length; i++) {
+        for (let j = i + 1; j < branches.length; j++) {
+          const a = branches[i];
+          const b = branches[j];
+          if (!a || !b) return true;
+          if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+        }
+      }
+    }
+    if (/\.\s*[+*]/.test(inner)) return true;
+  }
+  return false;
+}
 
 export function readJsonSafe(file) {
   try {
@@ -47,10 +71,16 @@ export function compileSafeProbeRegex(pattern) {
     for (const f of m[1]) if ('imsu'.includes(f) && !flags.includes(f)) flags += f;
     body = body.slice(m[0].length);
   }
-  if (NESTED_QUANTIFIER.test(body)) {
-    throw new Error('ReDoS-unsafe probe regex (nested quantifiers)');
+  if (NESTED_QUANTIFIER.test(body) || hasUnsafeQuantifiedGroup(body)) {
+    throw new Error('ReDoS-unsafe probe regex (nested/ambiguous quantifiers)');
   }
-  return new RegExp(body, flags);
+  const regex = new RegExp(body, flags);
+  try {
+    if (regex.test('')) throw new Error('ReDoS-unsafe probe regex (matches empty string)');
+  } finally {
+    regex.lastIndex = 0;
+  }
+  return regex;
 }
 
 /**
@@ -81,11 +111,26 @@ export function loadThreatPackState({ seedPath = THREATPACK_SEED_PATH, feedPath,
   let signatureReason = null;
   let signer = null;
   let signatureOk = false;
-  if (pack && !feedIsOlder && pack.fetchedRemote === false) {
-    // Bundled-seed fallback (remote fetch failed, seed written by the merger):
-    // unsigned by definition, but not a rejected remote overlay — applying it
-    // is a no-op vs the seed and must not warn on every scan.
+  // Seed parity: the official unsigned latest.json fetched by `praxis intel
+  // update` is identical to the bundled seed (same version AND the exact same
+  // normalized probes/eaa/gateways payload). Applying it is a no-op, so it
+  // must not raise a permanent fail-closed rejection warning on every scan.
+  // Any newer version, any added/modified/removed entry, or a signed-but-bad
+  // pack still falls through to strict Ed25519 verification below.
+  const normalizedPayload = (p) => canonicalJson({
+    probes: p?.probes ?? [],
+    eaa: p?.eaa ?? [],
+    gateways: p?.gateways ?? [],
+  });
+  const matchesBundledSeed = Boolean(
+    pack && !feedIsOlder && !pack.signature
+    && feedVersion && seedVersion
+    && compareVersions(feedVersion, seedVersion) === 0
+    && normalizedPayload(pack) === normalizedPayload(seed)
+  );
+  if (matchesBundledSeed) {
     signatureStatus = 'seed';
+    signatureReason = 'unsigned feed matches bundled seed';
     signatureOk = true;
   } else if (pack && !feedIsOlder) {
     const keys = trustedKeys ?? loadTrustedSigningKeys().keys;
@@ -93,7 +138,7 @@ export function loadThreatPackState({ seedPath = THREATPACK_SEED_PATH, feedPath,
     signatureStatus = verdict.status;
     signatureReason = verdict.reason;
     signer = verdict.signer || null;
-    signatureOk = verdict.ok;
+    signatureOk = verdict.ok === true;
   } else if (pack && feedIsOlder) {
     signatureStatus = 'older-rejected';
     signatureReason = `feed version ${feedVersion} is older than bundled seed ${seedVersion}`;
@@ -136,6 +181,7 @@ export function loadThreatPackState({ seedPath = THREATPACK_SEED_PATH, feedPath,
     feedRejected,
     signatureStatus,
     signatureReason,
+    signatureOk,
     signer,
     probes,
     eaa,

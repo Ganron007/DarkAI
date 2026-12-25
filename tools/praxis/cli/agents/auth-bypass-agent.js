@@ -59,7 +59,7 @@ export const PATTERNS = [
   {
     rule: 'COOKIE_NO_HTTPONLY',
     title: 'Cookie Missing httpOnly Flag',
-    regex: /(?:res\.cookie|setCookie|\.set_cookie)\s*\((?![^)]*httponly)[^)]*(?:secure|domain|path|maxAge|max-age|max_age)/gis,
+    regex: /(?:res\.cookie|setCookie|\.set_cookie)\s*\((?![\s\S]{0,300}?\bhttponly\b)[\s\S]{0,300}?(?:secure|domain|path|maxAge|max-age|max_age)/gis,
     severity: 'medium',
     cwe: 'CWE-1004',
     owasp: 'A02:2025',
@@ -70,7 +70,7 @@ export const PATTERNS = [
   {
     rule: 'COOKIE_NO_SECURE',
     title: 'Cookie Missing secure Flag',
-    regex: /(?:res\.cookie|setCookie|\.set_cookie)\s*\([^)]*secure\s*[:=]\s*false|(?:res\.cookie|setCookie|\.set_cookie)\s*\((?![^)]*secure\s*[:=]\s*true)[^)]*(?:httpOnly|domain)/gis,
+    regex: /(?:res\.cookie|setCookie|\.set_cookie)\s*\([\s\S]{0,300}?\bsecure\s*[:=]\s*false\b|(?:res\.cookie|setCookie|\.set_cookie)\s*\((?![\s\S]{0,300}?\bsecure\s*[:=]\s*true\b)[\s\S]{0,300}?(?:httpOnly|domain)/gis,
     severity: 'medium',
     cwe: 'CWE-614',
     owasp: 'A02:2025',
@@ -329,6 +329,10 @@ export const PATTERNS = [
     fix: 'Remove verify=False, or pass verify="/path/to/ca-bundle.crt"',
   },
 ];
+
+// METH-04: comment lines are prose describing the risk, not code — enable
+// BaseAgent's opt-in comment lane for every pattern in this table.
+for (const p of PATTERNS) p.skipComments = true;
 
 export class AuthBypassAgent extends BaseAgent {
   constructor() {

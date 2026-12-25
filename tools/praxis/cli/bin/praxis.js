@@ -26,7 +26,7 @@
  * unchanged for back-compat — that surface lives in `cli/bin/praxis.js`.
  */
 
-import { program } from 'commander';
+import { program, InvalidArgumentError } from 'commander';
 import chalk from 'chalk';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -35,12 +35,12 @@ import { resolveScanDirs, resolveReportFilePath } from '../core/results-dir.js';
 
 import { printBanner, TAGLINE, SUBTITLE } from '../core/branding.js';
 import { toolVersion } from '../core/version.js';
-import { loadDotEnv } from '../core/env.js';
+import { loadUserEnv } from '../core/env.js';
 
-// Load .env from the working directory early so API keys and LLM settings
-// (OPENAI_API_KEY, OPENAI_BASE_URL, PRAXIS_LLM_MODEL, ...) are available to
-// every command. Real environment variables always take precedence.
-loadDotEnv(process.cwd());
+// Load user env early (real env > cwd/.env > ~/.praxis/.env) so API keys
+// and LLM settings (OPENAI_API_KEY, OPENAI_BASE_URL, PRAXIS_LLM_MODEL, ...)
+// are available to every command. Never reads a scanned target's .env.
+loadUserEnv(process.cwd());
 
 // Existing command implementations (unchanged — praxis is a new surface,
 // not a reimplementation).
@@ -98,7 +98,7 @@ function parseIntArg(flagName) {
   return (value) => {
     const parsed = Number.parseInt(value, 10);
     if (!Number.isFinite(parsed) || String(parsed) !== String(value).trim()) {
-      throw new Error(`Invalid integer value for ${flagName}: "${value}"`);
+      throw new InvalidArgumentError(`Invalid integer value for ${flagName}: "${value}"`);
     }
     return parsed;
   };
@@ -152,6 +152,8 @@ scan
   .option('--no-ai', 'Skip AI classification')
   .option('--ai-limit <n>', 'Max uncached findings to send to AI classification (default: 100)', parseIntArg('--ai-limit'))
   .option('--keep-ai-fp', 'Keep findings marked FALSE_POSITIVE by AI in scored output and SARIF')
+  .option('--apply-ai-fp', 'Suppress findings judged FALSE_POSITIVE by AI before scoring/SARIF (default: retain with advisory annotation)')
+  .option('--hygiene', 'Enable opt-in hygiene rules (pure style-lint exception smells)')
   .option('--exclude-tests', 'Exclude test files and fixture directories from scan scope')
   .option('--no-cache', 'Force full rescan')
   .option('--baseline', 'Only show findings not in the baseline')
@@ -201,6 +203,8 @@ scan
   .option('--no-cache', 'Force full rescan')
   .option('--ai-limit <n>', 'Max uncached findings to send to AI classification (default: 100)', parseIntArg('--ai-limit'))
   .option('--keep-ai-fp', 'Keep findings marked FALSE_POSITIVE by AI in scored output and SARIF')
+  .option('--apply-ai-fp', 'Suppress findings judged FALSE_POSITIVE by AI before scoring/SARIF (default: retain with advisory annotation)')
+  .option('--hygiene', 'Enable opt-in hygiene rules (pure style-lint exception smells)')
   .option('--exclude-tests', 'Exclude test files and fixture directories from scan scope')
   .option('--deep', 'LLM-powered taint analysis for critical/high findings')
   .option('--review', 'LLM whole-file review for AI orchestration, RAG, MCP, and authz modules')
@@ -229,6 +233,8 @@ scan
   .option('--no-cache', 'Force full rescan')
   .option('--ai-limit <n>', 'Max uncached findings to send to AI classification (default: 100)', parseIntArg('--ai-limit'))
   .option('--keep-ai-fp', 'Keep findings marked FALSE_POSITIVE by AI in scored output and SARIF')
+  .option('--apply-ai-fp', 'Suppress findings judged FALSE_POSITIVE by AI before scoring/SARIF (default: retain with advisory annotation)')
+  .option('--hygiene', 'Enable opt-in hygiene rules (pure style-lint exception smells)')
   .option('--exclude-tests', 'Exclude test files and fixture directories from scan scope')
   .option('--deep', 'LLM-powered taint analysis for critical/high findings')
   .option('--review', 'LLM whole-file review for AI orchestration, RAG, MCP, and authz modules')
@@ -283,6 +289,8 @@ scan
   .option('--no-cache', 'Force full rescan')
   .option('--ai-limit <n>', 'Max findings to send to AI classification, severity-prioritized (default: 100)', parseIntArg('--ai-limit'))
   .option('--keep-ai-fp', 'Keep findings marked FALSE_POSITIVE by AI in scored output')
+  .option('--apply-ai-fp', 'Suppress findings judged FALSE_POSITIVE by AI before scoring (default: retain with advisory annotation)')
+  .option('--hygiene', 'Enable opt-in hygiene rules (pure style-lint exception smells)')
   .option('--deep', 'LLM-powered taint analysis')
   .option('--review', 'LLM whole-file review for AI orchestration, RAG, MCP, and authz modules')
   .option('--review-limit <n>', 'Max files sent to whole-file LLM review (default: 6)', parseIntArg('--review-limit'))
@@ -301,12 +309,29 @@ scan
 // the stub makes the old spelling fail with a clear unknown-command error.
 scan
   .command('redteam', { hidden: true })
+  .argument('[args...]')
   .description('Removed in v2.0.0 — use `praxis scan ai`')
   .action(() => {
     console.error(`error: unknown command 'scan redteam'`);
     console.error(`Did you mean 'scan ai'? The deprecated 'scan redteam' alias was removed in v2.0.0 (use RedStrike for active runtime red-team testing).`);
     process.exitCode = 1;
   });
+
+// CORE-10 (v2.0.0): top-level `redteam`/`red-team` were also removed, but
+// without stubs Commander answers with a misleading "Did you mean team?"
+// and no migration guidance. Hidden stubs make both spellings fail with
+// the same clear unknown-command error as `scan redteam` (v2.1.0 E2E fix).
+for (const removed of ['redteam', 'red-team']) {
+  program
+    .command(removed, { hidden: true })
+    .argument('[args...]')
+    .description('Removed in v2.0.0 — use `praxis scan ai`')
+    .action(() => {
+      console.error(`error: unknown command '${removed}'`);
+      console.error(`Did you mean 'scan ai'? The deprecated '${removed}' command was removed in v2.0.0 (use RedStrike for active runtime red-team testing).`);
+      process.exitCode = 1;
+    });
+}
 
 scan
   .command('standard [name] [path]')
@@ -324,6 +349,7 @@ scan
   .option('--threshold <score>', 'Minimum passing score (default: 75)', parseIntArg('--threshold'))
   .option('--fail-on <severity>', 'Fail on findings at this severity or above')
   .option('--always-fail-on <severity>', 'Severity floor that even an accepted baseline cannot suppress')
+  .option('--min-tier <tier>', 'Only gate on findings at this evidence tier or above: proven, heuristic, advisory (default: advisory)')
   .option('--include-findings', 'Include the finding list (file/rule/severity) in JSON output for diffing')
   .option('--deep', 'Enable LLM deep analysis (requires an API key)')
   .option('--sarif <file>', 'Write SARIF output for GitHub Code Scanning')
@@ -615,7 +641,7 @@ project
   .option('--poll-interval <ms>', 'Polling interval in milliseconds (default: 1000)', parseIntArg('--poll-interval'))
   .option('--configs', 'Watch only agent config files')
   .option('--deep', 'Run full agent scanning on changes')
-  .option('--stateful', 'Keep Kimi K2.6 conversation context between scans')
+  .option('--stateful', 'Keep persistent LLM conversation context between scans')
   .option('--model <model>', 'LLM model for stateful watch')
   .option('--provider <name>', 'LLM provider for stateful watch')
   .option('--status', 'Show current watch status and exit')
@@ -761,6 +787,7 @@ legacy('ci [path]', 'CI/CD mode: scan, score, exit 1 on failure (alias of `scan 
   ['--threshold <score>', 'Minimum passing score (default: 75)', parseIntArg('--threshold')],
   ['--fail-on <severity>', 'Fail on findings at this severity or above'],
   ['--always-fail-on <severity>', 'Severity floor that even an accepted baseline cannot suppress'],
+  ['--min-tier <tier>', 'Only gate on findings at this evidence tier or above: proven, heuristic, advisory (default: advisory)'],
   ['--include-findings', 'Include the finding list (file/rule/severity) in JSON output for diffing'],
   ['--deep', 'Enable LLM deep analysis (requires an API key)'],
   ['--sarif <file>', 'Write SARIF output for GitHub Code Scanning'],
@@ -940,7 +967,7 @@ legacy('watch [path]', 'Continuous security monitoring (alias of `project watch`
   ['--poll-interval <ms>', 'Polling interval in milliseconds (default: 1000)', parseIntArg('--poll-interval')],
   ['--configs', 'Watch only agent config files'],
   ['--deep', 'Run full agent scanning on changes'],
-  ['--stateful', 'Keep Kimi K2.6 conversation context between scans'],
+  ['--stateful', 'Keep persistent LLM conversation context between scans'],
   ['--model <model>', 'LLM model for stateful watch'],
   ['--provider <name>', 'LLM provider for stateful watch'],
   ['--status', 'Show current watch status and exit'],
@@ -976,5 +1003,10 @@ if (process.argv.length === 2 && process.stdin.isTTY) {
   console.log();
   process.exit(0);
 } else {
-  program.parse();
+  try {
+    await program.parseAsync();
+  } catch (err) {
+    console.error(`error: ${err?.message || String(err)}`);
+    process.exitCode = 1;
+  }
 }

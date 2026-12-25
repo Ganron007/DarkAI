@@ -30,6 +30,7 @@
 import path from 'path';
 import { BaseAgent, createFinding, ruleTableLineMask } from './base-agent.js';
 import { loadThreatPackState, compileSafeProbeRegex } from '../utils/threatpack-loader.js';
+import { stripCommentsForPresence } from '../utils/strip-comments.js';
 
 // =============================================================================
 // LANE 1 — MODEL GATEWAYS
@@ -158,6 +159,66 @@ export class AiInfraInventoryAgent extends BaseAgent {
     return true; // these layers exist in most modern AI-bearing repos
   }
 
+  /**
+   * ENG-02: zero-dependency YAML OpenAPI/Swagger extractor. Line-based
+   * structural parse of the `paths:` mapping (path keys + HTTP-method
+   * children) and `securitySchemes:`/`securityDefinitions:` mappings
+   * (scheme name + `type:`). Returns null when no paths are found, so
+   * non-spec YAML is ignored exactly like unparseable JSON.
+   */
+  _parseYamlOpenApi(content) {
+    const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace']);
+    const lines = String(content || '').split(/\r?\n/);
+    const paths = {};
+    const securitySchemes = {};
+    let section = null; // 'paths' | 'schemes'
+    let sectionIndent = 0;
+    let currentPath = null;
+    let pathIndent = 0;
+    let currentScheme = null;
+    for (const rawLine of lines) {
+      if (!rawLine.trim() || rawLine.trim().startsWith('#')) continue;
+      const indent = rawLine.match(/^[\s]*/)[0].replace(/\t/g, '  ').length;
+      const km = rawLine.trim().match(/^(["']?)([^:'"#]+?)\1\s*:\s*(.*)$/);
+      if (!km) continue;
+      const key = km[2].trim();
+      const value = (km[3] || '').trim();
+
+      if (section === null || indent <= sectionIndent) {
+        if (indent === 0 && key === 'paths') { section = 'paths'; sectionIndent = 0; currentPath = null; continue; }
+        if (indent === 0 && (key === 'securityDefinitions')) { section = 'schemes'; sectionIndent = 0; currentScheme = null; continue; }
+        if (indent <= sectionIndent && section !== null && indent === 0) { section = null; currentPath = null; currentScheme = null; }
+      }
+      if (section === 'paths') {
+        if (indent > sectionIndent && (currentPath === null || indent <= pathIndent)) {
+          currentPath = key.startsWith('/') ? key : null;
+          pathIndent = indent;
+          if (currentPath && !paths[currentPath]) paths[currentPath] = {};
+          continue;
+        }
+        if (currentPath && HTTP_METHODS.has(key.toLowerCase())) {
+          paths[currentPath][key.toLowerCase()] = {};
+        }
+        continue;
+      }
+      if (section === 'schemes') {
+        if (indent > sectionIndent && (currentScheme === null || indent <= currentScheme.indent)) {
+          currentScheme = { name: key, indent };
+          if (!securitySchemes[key]) securitySchemes[key] = {};
+          continue;
+        }
+        if (currentScheme && (key === 'type' || key === 'scheme')) {
+          securitySchemes[currentScheme.name][key] = value.replace(/["']/g, '');
+        }
+        continue;
+      }
+      // `components:` → nested `securitySchemes:`
+      if (key === 'securitySchemes' && value === '') { section = 'schemes'; sectionIndent = indent; currentScheme = null; }
+    }
+    if (Object.keys(paths).length === 0) return null;
+    return { paths, securitySchemes };
+  }
+
   async analyze(context) {
     const { files = [], rootPath } = context;
     const findings = [];
@@ -224,10 +285,14 @@ export class AiInfraInventoryAgent extends BaseAgent {
       if (!content) continue;
 
       const runtimeMatch = RUNTIME_IMAGE_RE.exec(content);
-      if (runtimeMatch) {
+      // METH-04: suppression is presence-gating here too — if every runtime
+      // image match sits on a `praxis-ignore` line, no finding is emitted
+      // (previously the `|| 1` fallback reported it at line 1 regardless).
+      const runtimeLine = runtimeMatch ? realMatchLine(content, RUNTIME_IMAGE_RE, l => this.isSuppressed(l)) : 0;
+      if (runtimeMatch && runtimeLine) {
         findings.push(createFinding({
           file,
-          line: realMatchLine(content, RUNTIME_IMAGE_RE) || 1,
+          line: runtimeLine,
           severity: 'medium',
           category: this.category,
           rule: 'AI_INFRA_RUNTIME_DEPLOYMENT',
@@ -242,7 +307,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
       }
 
       for (const mc of MANAGED_COMPUTE) {
-        const mcLine = mc.regex.test(content) ? realMatchLine(content, mc.regex) : 0;
+        const mcLine = mc.regex.test(content) ? realMatchLine(content, mc.regex, l => this.isSuppressed(l)) : 0;
         if (mcLine) {
           findings.push(createFinding({
             file,
@@ -266,7 +331,9 @@ export class AiInfraInventoryAgent extends BaseAgent {
         || (/\.(?:ya?ml)$/i.test(rel) && /^\s*(?:services:|apiVersion:|containers:)/m.test(content));
       if (isDeploymentIaC) {
         const isTf = /\.tf$/i.test(rel);
-        const aiAuthConfigured = /\b(?:AUTH|TOKEN|API_KEY|MASTER_KEY|PASSWORD|SECRET|BASIC_AUTH|OAUTH|TLS|MTLS|NETWORK_POLICY|X-API-KEY)\b/i.test(content);
+        // Presence suppressions run on comment-stripped text (METH-04): an
+        // auth keyword inside a comment is not an auth control.
+        const aiAuthConfigured = /\b(?:AUTH|TOKEN|API_KEY|MASTER_KEY|PASSWORD|SECRET|BASIC_AUTH|OAUTH|TLS|MTLS|NETWORK_POLICY|X-API-KEY)\b/i.test(stripCommentsForPresence(content, file));
         // Terraform: security-group ingress open to the world on an AI service port.
         const tfIngressLine = isTf
           ? realMatchLine(content, /(?:cidr_blocks|ipv6_cidr_blocks)\s*=\s*\[[^\]]*0\.0\.0\.0\/0[^\]]*\][\s\S]{0,400}?(?:from_port|to_port)\s*=\s*(?:11434|8000|8001|8081|8080|5000|6333|19530)\b|(?:from_port|to_port)\s*=\s*(?:11434|8000|8001|8081|8080|5000|6333|19530)\b[\s\S]{0,400}?(?:cidr_blocks|ipv6_cidr_blocks)\s*=\s*\[[^\]]*0\.0\.0\.0\/0/i, l => this.isSuppressed(l))
@@ -332,7 +399,9 @@ export class AiInfraInventoryAgent extends BaseAgent {
             }));
           }
           const hostPortLine = realMatchLine(content, /hostPort\s*:\s*\d+/i, l => this.isSuppressed(l));
-          if (hostPortLine) {
+          // METH-04: hostPort alone is a generic K8s binding, not AI risk —
+          // require AI workload/service context in the same manifest.
+          if (hostPortLine && (aiServiceRe.test(content) || aiAgentContainerRe.test(content))) {
             findings.push(createFinding({
               file,
               line: hostPortLine,
@@ -361,7 +430,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
             ? realMatchLine(content, /ports:\s*\n[\s\S]{0,160}-\s*["']?(?!127\.0\.0\.1:)(?:0\.0\.0\.0:)?\d{4,5}:\d{4,5}/i, l => this.isSuppressed(l))
             : 0;
           const exposureLine = publicBindLine || publishedComposePortLine;
-          if (exposureLine && !authRe.test(content)) {
+          if (exposureLine && !authRe.test(stripCommentsForPresence(content, file))) {
             findings.push(createFinding({
               file,
               line: exposureLine,
@@ -427,10 +496,15 @@ export class AiInfraInventoryAgent extends BaseAgent {
         // unless the repo or the spec itself carries AI signals.
         if (!repoHasAiSignals && !AI_SIGNAL_RE.test(content || '')) continue;
         let spec = null;
-        try { spec = JSON.parse(content); } catch { /* yaml specs not parsed — see FRAMEWORK_ROUTE_RE */ }
+        try { spec = JSON.parse(content); } catch { /* not JSON — try YAML below */ }
+        if (!spec && /\.ya?ml$/i.test(file)) {
+          // ENG-02: zero-dependency YAML OpenAPI extractor — yaml specs are
+          // inventoried for routes/auth schemes/BOLA exactly like JSON ones.
+          spec = this._parseYamlOpenApi(content);
+        }
         if (spec) {
           const paths = spec.paths || {};
-          const securitySchemes = spec.components?.securitySchemes || spec.securityDefinitions || {};
+          const securitySchemes = spec.securitySchemes || spec.components?.securitySchemes || spec.securityDefinitions || {};
           const authStyles = Object.values(securitySchemes).map(s => s.type || s.scheme || 'unknown');
           const routeEntries = [];
           for (const [p, methods] of Object.entries(paths)) {
@@ -450,6 +524,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
               description: `OpenAPI/Swagger spec exposes ${routeEntries.length} routes. Auth styles declared: ${authStyles.length ? authStyles.join(', ') : 'NONE — every route may be unauthenticated'}. This is the attack-surface map for the AI service.`,
               matched: `${routeEntries.length} routes`,
               confidence: 'high',
+              evidenceTier: 'proven',
               cwe: 'CWE-1059',
               owasp: 'ASI02',
               fix: 'Ensure every route has an explicit auth scheme; review the spec for admin/debug routes.',
@@ -465,6 +540,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
                 description: `Route(s) with object-id path segments (e.g. ${bola[0].path}) are classic Broken Object Level Authorization candidates — every object access must be ownership-checked.`,
                 matched: bola.slice(0, 3).map(r => r.path).join(', '),
                 confidence: 'medium',
+                evidenceTier: 'proven',
                 cwe: 'CWE-639',
                 owasp: 'ASI02',
                 fix: 'Verify per-object authorization checks (ownership/tenant scoping) on every flagged route.',
@@ -483,7 +559,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
       if (!repoHasAiSignals && !AI_SIGNAL_RE.test(content)) continue;
 
       for (const fr of FRAMEWORK_ROUTE_RE) {
-        const hitLine = realMatchLine(content, fr.regex);
+        const hitLine = realMatchLine(content, fr.regex, l => this.isSuppressed(l));
         if (hitLine === 0) continue;
         fr.regex.lastIndex = 0;
         let m;
@@ -551,7 +627,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
       const rel = path.relative(rootPath, file).replace(/\\/g, '/');
 
       // Remote-code dataset loader
-      const dataset_remote_loader_line = DATASET_REMOTE_LOADER.test(content) ? realMatchLine(content, DATASET_REMOTE_LOADER) : 0;
+      const dataset_remote_loader_line = DATASET_REMOTE_LOADER.test(content) ? realMatchLine(content, DATASET_REMOTE_LOADER, l => this.isSuppressed(l)) : 0;
       if (dataset_remote_loader_line) {
         findings.push(createFinding({
           file,
@@ -570,7 +646,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
       }
 
       // Unsafe trust_remote_code flag (companion)
-      const unsafe_dataset_flag_line = UNSAFE_DATASET_FLAG.test(content) ? realMatchLine(content, UNSAFE_DATASET_FLAG) : 0;
+      const unsafe_dataset_flag_line = UNSAFE_DATASET_FLAG.test(content) ? realMatchLine(content, UNSAFE_DATASET_FLAG, l => this.isSuppressed(l)) : 0;
       if (unsafe_dataset_flag_line) {
         findings.push(createFinding({
           file,
@@ -589,7 +665,7 @@ export class AiInfraInventoryAgent extends BaseAgent {
       }
 
       // Template injection in dataset config
-      const dataset_template_injection_line = DATASET_TEMPLATE_INJECTION.test(content) ? realMatchLine(content, DATASET_TEMPLATE_INJECTION) : 0;
+      const dataset_template_injection_line = DATASET_TEMPLATE_INJECTION.test(content) ? realMatchLine(content, DATASET_TEMPLATE_INJECTION, l => this.isSuppressed(l)) : 0;
       if (dataset_template_injection_line) {
         findings.push(createFinding({
           file,
@@ -632,6 +708,16 @@ export class AiInfraInventoryAgent extends BaseAgent {
       if (/\.(?:py|ipynb)$/i.test(file)) {
         const pyLines = content.split(/\r?\n/);
         const pyMask = ruleTableLineMask(pyLines);
+        // ENG-02: resolve simple string-constant assignments in this file so
+        // `revision=MODEL_REV` can be judged by the constant's value:
+        // MODEL_REV = "main" (mutable branch) flags; a 40-hex SHA constant
+        // stays clean. Unresolvable references (env/imports/calls) keep the
+        // previous trust-the-variable-reference behavior.
+        const constMap = new Map();
+        for (const l of pyLines) {
+          const cm = l.match(/^\s*(?:([A-Za-z_]\w*)\s*:\s*str\s*=\s*|([A-Za-z_]\w*)\s*=\s*)["']([^"']*)["']\s*(?:#.*)?$/);
+          if (cm) constMap.set(cm[1] || cm[2], cm[3]);
+        }
         for (let i = 0; i < pyLines.length; i++) {
           if (pyMask && pyMask.has(i)) continue;
           const line = pyLines[i];
@@ -641,9 +727,15 @@ export class AiInfraInventoryAgent extends BaseAgent {
           // Pinned = 40-char commit SHA literal, or a revision passed by
           // variable reference (revision=MODEL_REV). A branch name or short
           // ref ("main", "v1.0", "a1b2c3d4") is mutable and does not pin (STD-02).
-          const hasPinnedRevision = (win) =>
-            /revision\s*=\s*["'][0-9a-fA-F]{40}["']/.test(win)
-            || (/revision\s*=\s*[A-Za-z_][\w.]*/.test(win) && !/revision\s*=\s*["']/.test(win));
+          const hasPinnedRevision = (win) => {
+            if (/revision\s*=\s*["'][0-9a-fA-F]{40}["']/.test(win)) return true;
+            if (/revision\s*=\s*["']/.test(win)) return false; // mutable literal branch/tag
+            const vm = win.match(/revision\s*=\s*([A-Za-z_][\w.]*)/);
+            if (!vm) return false;
+            const resolved = constMap.get(vm[1]) ?? constMap.get(vm[1].split('.')[0]);
+            if (resolved !== undefined) return /^[0-9a-fA-F]{40}$/.test(resolved);
+            return true; // unresolvable reference — cannot disprove pinning
+          };
           const checksumContext = (idx) => /\b(?:sha256|sha512|checksum|hashlib|verify_hash|expected_hash)\b/i.test(pyLines.slice(Math.max(0, idx - 4), idx + 12).join('\n'));
 
           if (/\.from_pretrained\s*\(/.test(line)) {

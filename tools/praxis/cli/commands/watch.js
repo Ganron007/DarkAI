@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import chalk from 'chalk';
 import { displayPath } from '../core/paths.js';
-import { execFileSync } from 'child_process';
+import { execFileSafe } from '../core/safe-exec.js';
 import { SKIP_DIRS, SKIP_EXTENSIONS, SKIP_FILENAMES, SECRET_PATTERNS } from '../utils/patterns.js';
 import { getLightweightCodePatterns } from '../utils/lightweight-patterns.js';
 import { scanFileSecrets, discoverProjectFiles } from '../core/scanner.js';
@@ -119,7 +119,7 @@ export async function watchCommand(targetPath = '.', options = {}) {
     return watchConfigs(absolutePath, options);
   }
 
-  // Stateful mode: persistent K2.6 session (subset of deep)
+  // Stateful mode: persistent LLM session (subset of deep)
   if (options.stateful) {
     return watchStateful(absolutePath, options);
   }
@@ -337,7 +337,7 @@ async function watchStateful(absolutePath, options = {}) {
   const scoringEngine = new ScoringEngine();
 
   console.log();
-  output.header('Praxis — Stateful Watch Mode (Kimi K2.6)');
+  output.header('Praxis — Stateful Watch Mode');
   console.log();
   console.log(chalk.cyan('  Persistent security session — context builds over time'));
   console.log(chalk.gray(`  Debounce: ${debounceMs}ms`));
@@ -345,13 +345,15 @@ async function watchStateful(absolutePath, options = {}) {
   console.log();
 
   const watcher = StatefulWatcher.create(absolutePath, {
-    provider: options.provider || 'kimi',
-    model: options.model || 'kimi-k2.6',
+    provider: options.provider,
+    baseUrl: options.baseUrl,
+    local: options.local,
+    model: options.model,
     verbose: options.verbose,
   });
 
   if (!watcher) {
-    output.error('Stateful watch requires MOONSHOT_API_KEY. Set it and retry.');
+    output.error('Stateful watch requires an LLM provider. Configure OPENAI_API_KEY (or another provider key / OPENAI_BASE_URL) in .env, or pass --provider / --local.');
     process.exitCode = 1;
     return;
   }
@@ -676,7 +678,7 @@ async function postSlackAlert(webhookUrl, findings, scoreResult, rootPath) {
 async function postPRComments(findings, rootPath) {
   // Check if gh is available
   try {
-    execFileSync('gh', ['--version'], { stdio: 'pipe' });
+    execFileSafe('gh', ['--version'], { stdio: 'pipe' });
   } catch {
     console.log(chalk.gray('  [PR] gh CLI not found — skipping PR comments'));
     return;
@@ -685,7 +687,7 @@ async function postPRComments(findings, rootPath) {
   // Get current PR number
   let prNumber;
   try {
-    const prJson = execFileSync('gh', ['pr', 'view', '--json', 'number'], {
+    const prJson = execFileSafe('gh', ['pr', 'view', '--json', 'number'], {
       cwd: rootPath, encoding: 'utf-8', stdio: 'pipe',
     });
     prNumber = JSON.parse(prJson).number;
@@ -696,7 +698,7 @@ async function postPRComments(findings, rootPath) {
   // Get current commit SHA
   let sha;
   try {
-    sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+    sha = execFileSafe('git', ['rev-parse', 'HEAD'], {
       cwd: rootPath, encoding: 'utf-8', stdio: 'pipe',
     }).trim();
   } catch {
@@ -721,7 +723,7 @@ async function postPRComments(findings, rootPath) {
     ].filter(l => l !== undefined).join('\n');
 
     try {
-      execFileSync('gh', [
+      execFileSafe('gh', [
         'api',
         `repos/{owner}/{repo}/pulls/${prNumber}/comments`,
         '--method', 'POST',
@@ -763,8 +765,7 @@ async function scanConfigFiles(files, rootPath) {
 
     // Git blame (best-effort)
     try {
-      const { execFileSync } = await import('child_process');
-      const blame = execFileSync('git', ['log', '-1', '--format=%an (%ar)', '--', filePath], { cwd: rootPath, encoding: 'utf-8', timeout: 5000 }).trim();
+      const blame = execFileSafe('git', ['log', '-1', '--format=%an (%ar)', '--', filePath], { cwd: rootPath, encoding: 'utf-8', timeout: 5000 }).trim();
       if (blame) console.log(chalk.gray(`    Last modified by: ${blame}`));
     } catch { /* not a git repo or git not available */ }
 

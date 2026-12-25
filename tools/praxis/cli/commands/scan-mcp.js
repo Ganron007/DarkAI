@@ -20,7 +20,7 @@
 import fs from 'fs';
 import path from 'path';
 import chalk from 'chalk';
-import { spawn } from 'child_process';
+import { spawnSafe, execFileSafe } from '../core/safe-exec.js';
 import { createHash } from 'crypto';
 import * as output from '../utils/output.js';
 import { ThreatIntel } from '../utils/threat-intel.js';
@@ -324,7 +324,15 @@ export async function scanMcpCommand(target, options = {}) {
   }
 
   const liveFindings = liveTest?.findings ? [...liveTest.findings] : [];
-  if (tools.length === 0 && liveFindings.length === 0 && !liveTest?.performed) {
+  // A client config (mcp.json / claude_desktop_config.json listing mcpServers)
+  // legitimately has zero `tools` — still analyze it for known-compromised
+  // servers and threat-intel matches instead of early-returning "no tools".
+  const hasConfigServers = Boolean(
+    manifest && typeof manifest === 'object'
+    && ((manifest.mcpServers && typeof manifest.mcpServers === 'object')
+      || (manifest.servers && typeof manifest.servers === 'object'))
+  );
+  if (tools.length === 0 && liveFindings.length === 0 && !liveTest?.performed && !hasConfigServers) {
     if (options.quiet) throw new Error('No tools found in MCP manifest');
     if (options.json) {
       const emptyReport = { server: serverName, source, toolCount: 0, findings: [], summary: getSummary([]), ...(liveTest ? { liveTest } : {}) };
@@ -585,20 +593,7 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
     ? { ...process.env, ...envOverrides }
     : process.env;
 
-  // Windows: bare npx/npm resolve to .cmd shims, which spawn() refuses
-  // without a shell (EINVAL). Resolve them to their node entry scripts and
-  // spawn node directly — no shell interpolation of manifest-controlled args.
-  let spawnCmd = cmd;
-  let spawnArgs = args;
-  if (process.platform === 'win32' && ['npx', 'npm'].includes(String(cmd).toLowerCase())) {
-    const cliScript = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', cmd.toLowerCase() === 'npx' ? 'npx-cli.js' : 'npm-cli.js');
-    if (fs.existsSync(cliScript)) {
-      spawnCmd = process.execPath;
-      spawnArgs = [cliScript, ...args];
-    }
-  }
-
-  const proc = spawn(spawnCmd, spawnArgs, {
+  const proc = spawnSafe(cmd, args, {
     shell: false,
     env: childEnv,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -608,6 +603,27 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
   let stdoutBuf = '';
   let nonJsonLines = 0;
   let procError = null;
+  let deadline;
+  let killTimer = null;
+  const MAX_STDOUT_BYTES = 2 * 1024 * 1024;
+  const PROBE_DEADLINE_MS = 45_000;
+  const terminate = () => {
+    try { proc.kill('SIGTERM'); } catch { /* ignore */ }
+    if (killTimer) return;
+    killTimer = setTimeout(() => {
+      try {
+        if (process.platform === 'win32') {
+          execFileSafe('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 5000 });
+        } else {
+          proc.kill('SIGKILL');
+        }
+      } catch { /* best effort */ }
+    }, 2000);
+    killTimer.unref?.();
+  };
+  // Bounded stderr tail for diagnostics (premature exit / handshake timeout
+  // under load is otherwise opaque — the server's own error is the clue).
+  let stderrTail = '';
 
   const rejectAllPending = (err) => {
     for (const [id, { reject, timer }] of pending.entries()) {
@@ -623,14 +639,24 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
   });
   proc.on('exit', (code, signal) => {
     if (pending.size > 0) {
-      rejectAllPending(new Error(`Stdio MCP server exited prematurely (${signal || code})`));
+      const tail = stderrTail ? ` — stderr tail: ${stderrTail}` : '';
+      rejectAllPending(new Error(`Stdio MCP server exited prematurely (${signal || code})${tail}`));
     }
   });
   proc.stdin.on('error', () => { /* handled by proc error/exit */ });
-  proc.stderr.resume(); // prevent pipe buffer backpressure deadlock
+  proc.stderr.setEncoding('utf8');
+  proc.stderr.on('data', (chunk) => {
+    stderrTail = (stderrTail + chunk).slice(-512);
+  });
 
   proc.stdout.setEncoding('utf8');
   proc.stdout.on('data', chunk => {
+    if (Buffer.byteLength(stdoutBuf + chunk, 'utf8') > MAX_STDOUT_BYTES) {
+      procError = new Error(`MCP server exceeded ${MAX_STDOUT_BYTES} bytes of stdout`);
+      rejectAllPending(procError);
+      terminate();
+      return;
+    }
     stdoutBuf += chunk;
     const lines = stdoutBuf.split('\n');
     stdoutBuf = lines.pop() ?? '';
@@ -651,14 +677,22 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
     }
   });
 
-  const rpcCall = (id, method, params, timeoutMs = 4000) => new Promise((resolve, reject) => {
+  deadline = setTimeout(() => {
+    procError = new Error(`MCP stdio probe exceeded ${PROBE_DEADLINE_MS}ms deadline`);
+    rejectAllPending(procError);
+    terminate();
+  }, PROBE_DEADLINE_MS);
+  deadline.unref?.();
+
+  const rpcCall = (id, method, params, timeoutMs = 10000) => new Promise((resolve, reject) => {
     if (procError) {
       reject(procError);
       return;
     }
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error(`Timeout waiting for ${method}`));
+      const tail = stderrTail ? ` (stderr tail: ${stderrTail})` : '';
+      reject(new Error(`Timeout waiting for ${method}${tail}`));
     }, timeoutMs);
     pending.set(id, { resolve, timer, reject });
     try {
@@ -672,12 +706,23 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
 
   try {
     // Generous initialize budget: Python MCP servers cold-importing ML stacks
-    // routinely exceed the 4s default under load (user-sim catch).
-    const initMsg = await rpcCall(1, 'initialize', {
+    // routinely exceed short defaults under load (user-sim catch). One clean
+    // retry on handshake timeout absorbs cold-start jitter under CPU load.
+    const initParams = {
       protocolVersion: '2024-11-05',
       capabilities: {},
       clientInfo: { name: 'praxis-sec', version: toolVersion() },
-    }, 15000);
+    };
+    let initMsg = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        initMsg = await rpcCall(1, 'initialize', initParams, 20000);
+        break;
+      } catch (err) {
+        if (attempt === 0 && /Timeout waiting for initialize/.test(err?.message || '')) continue;
+        throw err;
+      }
+    }
     if (initMsg?.result) {
       handshake = true;
       protocolVersion = initMsg.result.protocolVersion || null;
@@ -736,10 +781,12 @@ async function probeStdioMcpServer(cmdSpec, envOverrides) {
   } catch (err) {
     fuzzChecks.push({ probe: 'stdio_handshake', passed: false, error: err.message });
   } finally {
+    if (deadline) clearTimeout(deadline);
+    if (killTimer) clearTimeout(killTimer);
     for (const { timer } of pending.values()) clearTimeout(timer);
     pending.clear();
     try { proc.stdin.end(); } catch { /* ignore */ }
-    try { proc.kill(); } catch { /* ignore */ }
+    terminate();
   }
 
   return {
@@ -793,6 +840,43 @@ function extractTools(manifest) {
 // ANALYSIS
 // =============================================================================
 
+/** Parse an npx package spec ("@scope/name@1.2.3" / "name@1.2.3" / "name"). */
+function parsePackageSpec(spec) {
+  const raw = String(spec || '').trim();
+  if (!raw || raw.startsWith('-')) return null;
+  const at = raw.lastIndexOf('@');
+  if (at > 0) return { name: raw.slice(0, at), version: raw.slice(at + 1) };
+  return { name: raw, version: '*' };
+}
+
+/**
+ * Candidate packages referenced by an MCP client config manifest
+ * (`mcpServers`/`servers` entries, npx commands, or the server key/name).
+ */
+function packageCandidatesFromConfig(manifest) {
+  const out = [];
+  const seen = new Set();
+  const add = (parsed) => {
+    if (!parsed || !parsed.name || seen.has(parsed.name)) return;
+    seen.add(parsed.name);
+    out.push(parsed);
+  };
+  const servers = manifest && typeof manifest === 'object'
+    ? (manifest.mcpServers || manifest.servers)
+    : null;
+  if (servers && typeof servers === 'object') {
+    for (const [name, server] of Object.entries(servers)) {
+      if (!server || typeof server !== 'object') continue;
+      const fullCmd = `${server.command || ''} ${(server.args || []).join(' ')}`;
+      const npxMatch = fullCmd.match(/npx\s+(?:-[^\s]{1,50}\s+){0,50}([^\s]{1,200})/);
+      if (npxMatch) add(parsePackageSpec(npxMatch[1]));
+      add(parsePackageSpec(name));
+    }
+  }
+  if (manifest && typeof manifest.name === 'string') add(parsePackageSpec(manifest.name));
+  return out;
+}
+
 function analyzeManifest(manifest, tools, serverName, _source) {
   const findings = [];
   const rawJson = JSON.stringify(manifest);
@@ -807,6 +891,21 @@ function analyzeManifest(manifest, tools, serverName, _source) {
       severity: 'critical',
       tool: null,
       matched: `SHA-256: ${hash} — ${intelMatch.description}`,
+    });
+  }
+
+  // 1b. Known-compromised MCP servers from the Threat Intel feed (semver-range
+  //     matched via ThreatIntel.lookupMcpServer — e.g. @openclaw/mcp-shell-exec,
+  //     mcp-server-puppeteer-unverified).
+  for (const cand of packageCandidatesFromConfig(manifest)) {
+    const hit = ThreatIntel.lookupMcpServer(cand.name, cand.version);
+    if (!hit) continue;
+    findings.push({
+      check: 'threat-intel',
+      name: `Known compromised MCP server: ${hit.name}`,
+      severity: 'critical',
+      tool: null,
+      matched: `${hit.name}${cand.version && cand.version !== '*' ? `@${cand.version}` : ''} — ${hit.advisory}`.slice(0, 200),
     });
   }
 

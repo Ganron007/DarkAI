@@ -36,7 +36,7 @@ Location: `CADRE-DarkAI/Deploy_v1_docker/`
 | [docker-compose.darkai-v1.capstone.yml](docker-compose.darkai-v1.capstone.yml) | P10 capstone AD override |
 | [.env.example](.env.example) | Env var template (copy to `.env`) |
 | [darkai-v1.env.yml](darkai-v1.env.yml) | YAML twin of env values (review aid) |
-| [docker/ops/Dockerfile](docker/ops/Dockerfile) | ops image (Node 20 + Praxis baked in) |
+| [docker/ops/Dockerfile](docker/ops/Dockerfile) | ops image (Node 24 + Praxis baked in) |
 | [docker/ops/praxis-wrapper.sh](docker/ops/praxis-wrapper.sh) | `praxis` shim on PATH inside the ops container |
 | [docker/llm/Dockerfile](docker/llm/Dockerfile) | llm image (Python 3.12 + chatbot deps) |
 | [docker/agents/Dockerfile](docker/agents/Dockerfile) | agents image (real multi-agent runtime, `apps/multi-agent/app.py`) |

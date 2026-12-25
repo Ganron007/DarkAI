@@ -38,6 +38,8 @@ import { displayPath } from '../core/paths.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_VERSION = toolVersion();
+const PRAXIS_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 150"><defs><linearGradient id="praxisShieldGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c084fc"/><stop offset="55%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#4c1d95"/></linearGradient></defs><g transform="translate(3,2.5)"><path d="M55 0 L110 18 V62 C110 100 86 128 55 145 C24 128 0 100 0 62 V18 Z" fill="url(#praxisShieldGrad)" stroke="#3b0764" stroke-width="2"/><path d="M55 35 A35 35 0 1 1 20 70 H32 A23 23 0 1 0 55 47 V60 L75 41 L55 22 V35 Z" fill="#ffffff" opacity="0.95"/><path d="M55 52 Q55 70 73 70 Q55 70 55 88 Q55 70 37 70 Q55 70 55 52 Z" fill="#ffffff" opacity="0.95"/></g></svg>`;
+const PRAXIS_FAVICON = `data:image/svg+xml;base64,${Buffer.from(PRAXIS_FAVICON_SVG).toString('base64')}`;
 
 export class HTMLReporter {
   /** HTML escaping — re-exported from the shared theme so every report agrees. */
@@ -63,15 +65,57 @@ export class HTMLReporter {
     return fingerprintLine(buildScanFingerprint({ filesScanned }));
   }
 
+  /**
+   * Evidence tier for a finding (REP-01): mirrors ScoringEngine exactly —
+   * only literal `proven`/`advisory` survive, everything else (missing,
+   * heuristic, malformed) is `heuristic`. Returning a closed literal set
+   * keeps tier classes/dataset keys injection-safe by construction.
+   */
+  tierOf(finding) {
+    return finding?.evidenceTier === 'proven' || finding?.evidenceTier === 'advisory'
+      ? finding.evidenceTier
+      : 'heuristic';
+  }
+
+  /**
+   * Tier counts for the overview (REP-01): prefer the ScoringEngine
+   * `tierCounts` carried on the score result (normalised per-key), and
+   * fall back to counting the findings actually rendered so hand-built
+   * callers without a tierCounts field still get honest numbers.
+   */
+  tierCountsOf(scoreResult = {}, findings = []) {
+    const computed = { proven: 0, heuristic: 0, advisory: 0 };
+    for (const f of findings || []) computed[this.tierOf(f)]++;
+    const supplied = scoreResult?.tierCounts;
+    if (!supplied || typeof supplied !== 'object') return computed;
+    const out = {};
+    for (const tier of ['proven', 'heuristic', 'advisory']) {
+      const n = Number(supplied[tier]);
+      out[tier] = Number.isFinite(n) && n >= 0 ? Math.floor(n) : computed[tier];
+    }
+    return out;
+  }
+
+  /** Tier badge (+ ADVISORY FP annotation) for one finding row. */
+  tierBadges(finding) {
+    const tier = this.tierOf(finding);
+    const fp = finding?.aiAdvisory === 'likely_false_positive'
+      ? ' <span class="tag badge-fp" title="LLM judged this likely a false positive — retained by default (advisory-only); pass --apply-ai-fp to suppress at scan time">ADVISORY FP</span>'
+      : '';
+    return `<span class="tag tier-${tier}">${tier.toUpperCase()}</span>${fp}`;
+  }
+
   /** Base theme (shared) + the forensic-report components only this report uses. */
   getSharedStyles(gradeColor, _score) {
     return baseStyles() + `
       .app-header{background:#0d1527;border-bottom:1px solid #1e293b;position:sticky;top:0;z-index:50;padding:0.75rem 2rem}
       .header-inner{max-width:1440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:1.5rem}
-      .brand-group{display:flex;align-items:center;gap:1rem}
-      .brand-title{font-size:1.35rem;font-weight:900;letter-spacing:1px;color:#f8fafc}
-      .brand-title span{color:#c084fc}
-      .brand-badge{background:#1e1b4b;color:#c084fc;border:1px solid #4338ca;padding:2px 8px;border-radius:6px;font-size:0.72rem;font-weight:700}
+      .brand-group{display:flex;align-items:center;gap:0.75rem}
+      .brand-link{display:flex;align-items:center;gap:0.65rem;text-decoration:none}
+      .brand-shield{width:28px;height:36px;flex:0 0 auto;display:block}
+      .brand-lockup{display:flex;align-items:baseline;gap:0.55rem;white-space:nowrap}
+      .brand-title{font-size:1.35rem;font-weight:800;line-height:1;letter-spacing:-0.02em;background:linear-gradient(90deg,#e879f9 0%,#7c3aed 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+      .brand-badge{background:#1e1b4b;color:#c084fc;border:1px solid #4338ca;padding:2px 8px;border-radius:6px;font-size:0.72rem;font-weight:700;line-height:1.2}
       .nav-tabs{display:flex;gap:0.4rem;align-items:center}
       .tab-link{padding:0.45rem 0.9rem;border-radius:8px;font-size:0.85rem;font-weight:600;color:#94a3b8;transition:all 0.15s;border:1px solid transparent}
       .tab-link:hover{background:#1e293b;color:#f8fafc;text-decoration:none}
@@ -107,7 +151,14 @@ export class HTMLReporter {
       .tag{display:inline-block;padding:2px 7px;border-radius:4px;font-size:0.72rem;font-weight:700;margin:2px}
       .tag-flagged{background:#450a0a;color:#fca5a5;border:1px solid #991b1b}
       .tag-clear{background:#064e3b;color:#6ee7b7;border:1px solid #047857}
+      .tag-na{background:#1e293b;color:#cbd5e1;border:1px solid #475569}
       .tag-gap{background:#422006;color:#fde047;border:1px solid #854d0e}
+      .tier-proven{background:#064e3b;color:#6ee7b7;border:1px solid #047857}
+      .tier-heuristic{background:#422006;color:#fde047;border:1px solid #854d0e}
+      .tier-advisory{background:#082f49;color:#7dd3fc;border:1px solid #0369a1}
+      .badge-fp{background:#4c1d95;color:#ddd6fe;border:1px solid #7c3aed}
+      .tier-bar{display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid #1e293b;background:#0a0f1d}
+      .tier-seg{height:100%}
 
       .sev-bar{display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid #1e293b;background:#0a0f1d}
       .sev-seg{height:100%}
@@ -118,7 +169,7 @@ export class HTMLReporter {
       .asi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0.9rem}
       .asi-card{background:#0a1120;border:1px solid #1e293b;border-left:3px solid #334155;border-radius:8px;padding:0.9rem 1rem}
       .asi-card.flagged{border-left-color:#ef4444;background:#150c0c}
-      .asi-card.clear{border-left-color:#22c55e}
+      .asi-card.clear{border-left-color:#64748b}
       .asi-id{font-size:0.72rem;font-weight:800;color:#7dd3fc;letter-spacing:0.6px}
       .asi-title{font-size:0.92rem;font-weight:700;color:#f8fafc;margin:0.15rem 0 0.3rem}
       .asi-desc{font-size:0.78rem;color:#94a3b8;line-height:1.5}
@@ -154,8 +205,7 @@ export class HTMLReporter {
       <header class="app-header">
         <div class="header-inner">
           <div class="brand-group">
-            <a href="${getHref('overview')}"${isMultiPage ? '' : ' data-tab="overview"'} style="text-decoration:none"><div class="brand-title">PRAXIS <span>CORE</span></div></a>
-            <span class="brand-badge">v${PKG_VERSION}</span>
+            <a class="brand-link" href="${getHref('overview')}"${isMultiPage ? '' : ' data-tab="overview"'}><svg class="brand-shield" viewBox="0 0 116 150" width="28" height="36" role="img" aria-label="Praxis shield"><defs><linearGradient id="praxisShieldGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c084fc"/><stop offset="55%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#4c1d95"/></linearGradient></defs><g transform="translate(3,2.5)"><path d="M55 0 L110 18 V62 C110 100 86 128 55 145 C24 128 0 100 0 62 V18 Z" fill="url(#praxisShieldGrad)" stroke="#3b0764" stroke-width="2"/><path d="M55 35 A35 35 0 1 1 20 70 H32 A23 23 0 1 0 55 47 V60 L75 41 L55 22 V35 Z" fill="#ffffff" opacity="0.95"/><path d="M55 52 Q55 70 73 70 Q55 70 55 88 Q55 70 37 70 Q55 70 55 52 Z" fill="#ffffff" opacity="0.95"/></g></svg><span class="brand-lockup"><span class="brand-title">Praxis</span><span class="brand-badge">v${PKG_VERSION}</span></span></a>
           </div>
           <nav class="nav-tabs">
             ${['overview', 'agents', 'findings', 'standards', 'abom', 'remediation'].map(t => {
@@ -218,7 +268,8 @@ export class HTMLReporter {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Praxis Security Report — ${this.esc(projectName)} — ${p.tab.toUpperCase()}</title>
+<title>Praxis Report — ${this.esc(projectName)} — ${p.tab.toUpperCase()}</title>
+<link rel="icon" type="image/svg+xml" href="${PRAXIS_FAVICON}">
 <style>${this.getSharedStyles(gradeColor, scoreResult.score)}</style>
 </head>
 <body>
@@ -226,7 +277,7 @@ ${this.generateHeaderHTML(p.tab, projectName, scoreResult, true)}
 <main class="container">
   ${p.content}
   <footer class="footer">
-    Praxis AI Security Framework v${PKG_VERSION} · Target: <code>${this.esc(projectName)}</code> · 100% Relative Path Normalization
+    Praxis v${PKG_VERSION} · Target: <code>${this.esc(projectName)}</code> · 100% Relative Path Normalization
     <br><span style="font-size:0.72rem">${this.esc(this.getFingerprintLine(filesScanned))}</span>
   </footer>
 </main>${pageScripts}
@@ -254,7 +305,8 @@ ${this.generateHeaderHTML(p.tab, projectName, scoreResult, true)}
     const remediationHTML = this.renderRemediationSection(findings, remediationPlan, rootPath);
 
     return documentShell({
-      title: `Praxis Security Assessment — ${projectName}`,
+      title: `Praxis Report — ${projectName}`,
+      favicon: PRAXIS_FAVICON,
       styles: this.getSharedStyles(gradeColor, scoreResult.score),
       body: `${this.generateHeaderHTML('overview', projectName, scoreResult, false)}
 
@@ -267,7 +319,7 @@ ${this.generateHeaderHTML(p.tab, projectName, scoreResult, true)}
   <div id="section-remediation" class="tab-pane" style="display:none">${remediationHTML}</div>
 
   <footer class="footer">
-    Praxis AI Security Framework v${PKG_VERSION} · Target: <code>${this.esc(projectName)}</code> · 100% Relative Path Normalization
+    Praxis v${PKG_VERSION} · Target: <code>${this.esc(projectName)}</code> · 100% Relative Path Normalization
     <br><span style="font-size:0.72rem">${this.esc(this.getFingerprintLine(filesScanned))}</span>
   </footer>
 </main>
@@ -312,11 +364,19 @@ ${this.getFindingsScript()}
 
   getFindingsScript() {
     return `let activeSev = 'all';
+let activeTier = 'all';
 let searchTerm = '';
 
 function filterFindingsSev(sev, btn) {
   activeSev = sev;
-  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('[data-sev-filter]').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  applyFindingFilters();
+}
+
+function filterFindingsTier(tier, btn) {
+  activeTier = tier;
+  document.querySelectorAll('[data-tier-filter]').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   applyFindingFilters();
 }
@@ -331,8 +391,9 @@ function applyFindingFilters() {
   let count = 0;
   rows.forEach(r => {
     const matchSev = activeSev === 'all' || r.dataset.sev === activeSev;
+    const matchTier = activeTier === 'all' || r.dataset.tier === activeTier;
     const matchText = !searchTerm || r.dataset.text.includes(searchTerm);
-    if (matchSev && matchText) {
+    if (matchSev && matchTier && matchText) {
       r.style.display = '';
       count++;
     } else {
@@ -351,6 +412,9 @@ function toggleDetail(id) {
 
   renderOverviewSection(scoreResult, findings, recon, rootPath) {
     const bySeverity = countBySeverity(findings);
+    const tierCounts = this.tierCountsOf(scoreResult, findings);
+    const tierTotal = tierCounts.proven + tierCounts.heuristic + tierCounts.advisory;
+    const advisoryFpCount = (findings || []).filter(f => f.aiAdvisory === 'likely_false_positive').length;
 
     const catEntries = Object.entries(scoreResult.categories || CATEGORIES);
     const catRows = catEntries.map(([, cat]) => {
@@ -435,6 +499,32 @@ function toggleDetail(id) {
       </div>
 
       <div class="card">
+        <div class="card-title">Evidence Tier Distribution</div>
+        ${tierTotal > 0 ? (() => {
+          const tiers = [
+            { key: 'proven', label: 'Proven', color: '#34d399' },
+            { key: 'heuristic', label: 'Heuristic', color: '#fbbf24' },
+            { key: 'advisory', label: 'Advisory', color: '#38bdf8' },
+          ];
+          return `
+        <div class="tier-bar">
+          ${tiers.filter(t => tierCounts[t.key] > 0).map(t =>
+            `<div class="tier-seg" style="width:${(tierCounts[t.key] / tierTotal * 100).toFixed(2)}%;background:${t.color}" title="${t.label}: ${tierCounts[t.key]}"></div>`
+          ).join('')}
+        </div>
+        <div class="sev-legend">
+          ${tiers.map(t => `
+            <span><span class="dot" style="background:${t.color}"></span>${t.label} <strong>${tierCounts[t.key]}</strong>
+            <span class="muted">(${Math.round(tierCounts[t.key] / tierTotal * 100)}%)</span></span>`).join('')}
+        </div>
+        <p style="font-size:0.82rem;color:#94a3b8;margin-top:0.6rem">
+          Proven = binary/structural/dataflow evidence · Heuristic = pattern match without dataflow proof · Advisory = LLM/governance review.${advisoryFpCount > 0 ? ` <strong style="color:#ddd6fe">${advisoryFpCount} finding(s) carry an ADVISORY FP annotation</strong> (LLM-judged likely false positive, retained by default).` : ''}
+        </p>`;
+        })()
+        : '<div class="empty-state">No findings recorded for this run.</div>'}
+      </div>
+
+      <div class="card">
         <div class="card-title">Discovered Tech-Stack &amp; Target Attack Surface</div>
         <div class="table-responsive">
           <table>
@@ -496,8 +586,8 @@ function toggleDetail(id) {
         <div class="asi-id">${this.esc(risk.id || '')}</div>
         <div class="asi-title">${this.esc(risk.title || '')}</div>
         <div class="asi-desc">${this.esc(risk.description || '')}</div>
-        <div class="asi-count" style="color:${flagged ? '#fca5a5' : '#6ee7b7'}">
-          ${flagged ? `${count} finding(s) — REVIEW` : 'No findings — CLEAR'}
+        <div class="asi-count" style="color:${flagged ? '#fca5a5' : '#94a3b8'}">
+          ${flagged ? `${count} finding(s) — REVIEW` : 'NO FINDINGS MAPPED'}
         </div>
       </div>`;
     }).join('\n');
@@ -514,8 +604,8 @@ function toggleDetail(id) {
         </div>
         <p style="font-size:0.9rem;color:#cbd5e1;line-height:1.6;margin-bottom:1rem">
           Agentic risk classes assessed by this scan. A <span style="color:#fca5a5">flagged</span>
-          class means at least one finding mapped to it; <span style="color:#6ee7b7">clear</span> means the
-          class was evaluated and produced nothing.
+          class means at least one finding mapped to it; <span style="color:#94a3b8">NO FINDINGS MAPPED</span> means
+          no finding in this scan mapped to the class — it is not a pass or compliance assertion.
         </p>
         <div class="asi-grid">${cards}</div>
       </div>`;
@@ -704,18 +794,20 @@ function toggleDetail(id) {
         `;
       }
 
-      const searchText = `${f.title || ''} ${f.rule || ''} ${f.description || ''} ${relFile} ${f.category || ''}`.toLowerCase();
+      const tier = this.tierOf(f);
+      const searchText = `${f.title || ''} ${f.rule || ''} ${f.description || ''} ${relFile} ${f.category || ''} ${tier} ${f.aiAdvisory === 'likely_false_positive' ? 'advisory fp likely false positive' : ''}`.toLowerCase();
 
       // `data-sev` drives the client-side severity filter, and `class` drives the badge.
       // Both go through severityBadgeClass() so a malformed severity can't break out of
       // the attribute, and so an uppercase 'CRITICAL' still matches the filter (which
-      // compares against lowercase keys).
+      // compares against lowercase keys). `data-tier` drives the REP-01 tier filter;
+      // tierOf() returns a closed literal set, so it is attribute-safe by construction.
       const sevKey = severityBadgeClass(f.severity);
 
       return `
-        <tr class="finding-row" data-sev="${sevKey}" data-text="${this.esc(searchText)}">
+        <tr class="finding-row" data-sev="${sevKey}" data-tier="${tier}" data-text="${this.esc(searchText)}">
           <td style="width:100px">${severityBadge(f.severity, f.severity || 'unknown')}</td>
-          <td style="width:240px"><strong>${this.esc(f.title || f.rule)}</strong><br><small style="color:#64748b">${this.esc(f.category || 'Security')}</small>${f.rule ? `<br><code class="agent-name" style="color:#7dd3fc;font-size:0.72rem">${this.esc(f.rule)}</code>` : ''}</td>
+          <td style="width:240px"><strong>${this.esc(f.title || f.rule)}</strong><br><small style="color:#64748b">${this.esc(f.category || 'Security')}</small>${f.rule ? `<br><code class="agent-name" style="color:#7dd3fc;font-size:0.72rem">${this.esc(f.rule)}</code>` : ''}<br>${this.tierBadges(f)}</td>
           <td style="width:240px"><code style="color:#38bdf8">${this.esc(relFile)}${f.line && Number(f.line) > 0 ? `:${f.line}` : ''}</code></td>
           <td>
             <div style="font-size:0.88rem;color:#cbd5e1;margin-bottom:0.4rem">${this.esc(f.description || '')}</div>
@@ -731,15 +823,22 @@ function toggleDetail(id) {
       `;
     }).join('\n');
 
+    const tierCounts = this.tierCountsOf(scoreResult, findings);
+
     return `
       <div class="filter-toolbar">
         <strong style="font-size:0.8rem;color:#94a3b8">Filter Severity:</strong>
-        <button class="filter-btn active" onclick="filterFindingsSev('all',this)">All (${findings.length})</button>
-        <button class="filter-btn" onclick="filterFindingsSev('critical',this)">Critical</button>
-        <button class="filter-btn" onclick="filterFindingsSev('high',this)">High</button>
-        <button class="filter-btn" onclick="filterFindingsSev('medium',this)">Medium</button>
-        <button class="filter-btn" onclick="filterFindingsSev('low',this)">Low</button>
-        <input type="text" class="search-box" placeholder="Search finding title, file path, rule or AST details..." oninput="searchFindingsInput(this.value)">
+        <button class="filter-btn active" data-sev-filter onclick="filterFindingsSev('all',this)">All (${findings.length})</button>
+        <button class="filter-btn" data-sev-filter onclick="filterFindingsSev('critical',this)">Critical</button>
+        <button class="filter-btn" data-sev-filter onclick="filterFindingsSev('high',this)">High</button>
+        <button class="filter-btn" data-sev-filter onclick="filterFindingsSev('medium',this)">Medium</button>
+        <button class="filter-btn" data-sev-filter onclick="filterFindingsSev('low',this)">Low</button>
+        <strong style="font-size:0.8rem;color:#94a3b8">Filter Tier:</strong>
+        <button class="filter-btn active" data-tier-filter onclick="filterFindingsTier('all',this)">All Tiers (${findings.length})</button>
+        <button class="filter-btn" data-tier-filter onclick="filterFindingsTier('proven',this)">Proven (${tierCounts.proven})</button>
+        <button class="filter-btn" data-tier-filter onclick="filterFindingsTier('heuristic',this)">Heuristic (${tierCounts.heuristic})</button>
+        <button class="filter-btn" data-tier-filter onclick="filterFindingsTier('advisory',this)">Advisory (${tierCounts.advisory})</button>
+        <input type="text" class="search-box" placeholder="Search title, file, rule…" oninput="searchFindingsInput(this.value)">
         <span id="finding-count-display" style="font-size:0.75rem;color:#94a3b8">${findings.length} finding(s) matching</span>
       </div>
 
@@ -771,13 +870,17 @@ function toggleDetail(id) {
     const cards = Object.entries(standardsSummary).map(([stdKey, std]) => {
       const total = std.totalControls || (std.controls || []).length || 1;
       const flagged = (std.controls || []).filter(c => c.status === 'flagged');
-      const clear = (std.controls || []).filter(c => c.status === 'clear' && c.detectable !== false);
-      const gap = (std.controls || []).filter(c => c.detectable === false);
+      // METH-01 3-state: assessable-clear vs not-statically-assessable are
+      // distinct counts; a flagged detectable:false control (LLM-review
+      // free text) still counts as flagged, never as a gap.
+      const clear = (std.controls || []).filter(c => c.status === 'clear');
+      const gap = (std.controls || []).filter(c => c.status === 'not_statically_assessable' || (c.detectable === false && c.status !== 'flagged'));
 
       const color = flagged.length > 0 ? '#ef4444' : '#22c55e';
 
       const controlsHTML = (std.controls || []).map(c => {
-        const cls = c.status === 'flagged' ? 'tag tag-flagged' : c.detectable === false ? 'tag tag-gap' : 'tag tag-clear';
+        const cls = c.status === 'flagged' ? 'tag tag-flagged'
+          : (c.detectable === false || c.status === 'not_statically_assessable') ? 'tag tag-gap' : 'tag tag-na';
         const label = c.status === 'flagged' ? `${c.id} (${c.findingCount || 1} hits)` : c.id;
         return `<span class="${cls}" title="${this.esc(c.title || '')}">${this.esc(label)}</span>`;
       }).join(' ');
@@ -789,9 +892,9 @@ function toggleDetail(id) {
             <div class="std-stat" style="color:${color}">${flagged.length} / ${total} Flagged</div>
           </div>
           <div style="font-size:0.75rem;color:#94a3b8;margin-bottom:0.75rem">
-            Coverage: <strong style="color:#f8fafc">${std.coverage || `${flagged.length}/${total}`}</strong> · 
-            Clear: <span style="color:#6ee7b7">${clear.length}</span> · 
-            Gaps: <span style="color:#fde047">${gap.length}</span>
+            Coverage: <strong style="color:#f8fafc">${std.coverage || `${flagged.length}/${total}`}</strong> ·
+            No findings mapped: <span style="color:#cbd5e1">${clear.length}</span> ·
+            Not statically assessable: <span style="color:#fde047">${gap.length}</span>
           </div>
           <div style="line-height:1.8">
             ${controlsHTML}
@@ -805,7 +908,7 @@ function toggleDetail(id) {
         <div class="card-title">8 AI Security Standards Compliance &amp; Gap Matrix</div>
         <p style="font-size:0.9rem;color:#94a3b8;margin-bottom:1rem">
           Every finding is crosswalked across 8 recognized standards: OWASP LLM Top 10 (2025), MITRE ATLAS, NIST AI 600-1, EU AI Act, ISO/IEC 42001, Google SAIF, AVID, and OWASP ML.
-          Status legend: <span class="tag tag-flagged">FLAGGED (Vulnerability Found)</span> <span class="tag tag-clear">NO EVIDENCE (Pass)</span> <span class="tag tag-gap">NO DETECTION RULE (Gap)</span>.
+          Status legend: <span class="tag tag-flagged">FLAGGED (Vulnerability Found)</span> <span class="tag tag-na">NO FINDINGS MAPPED</span> <span class="tag tag-gap">NOT STATICALLY ASSESSABLE</span> — “no findings mapped” is not a pass or compliance assertion.
         </p>
         <div class="std-grid">
           ${cards}
@@ -907,7 +1010,7 @@ function toggleDetail(id) {
       return `
         <tr>
           <td style="width:60px"><strong>#${idx + 1}</strong></td>
-          <td style="width:110px">${severityBadge(sev, sev)}</td>
+          <td style="width:140px">${severityBadge(sev, sev)}<br>${this.tierBadges(item)}</td>
           <td style="width:260px"><strong>${this.esc(item.title || item.rule || 'Security Fix')}</strong></td>
           <td style="width:220px"><code>${this.esc(relFile)}${item.line && Number(item.line) > 0 ? `:${item.line}` : ''}</code></td>
           <td style="color:#86efac;font-size:0.85rem">${this.esc(item.action || item.fix || 'Apply recommended validation patch.')}</td>

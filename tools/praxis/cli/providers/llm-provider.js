@@ -16,6 +16,35 @@
 
 import fs from 'fs';
 import path from 'path';
+import { redactFinding } from '../core/output/redact.js';
+import { getEnvSource } from '../core/env.js';
+
+function isLoopbackHostname(hostname) {
+  const host = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
+function sanitizeEndpoint(raw) {
+  const text = String(raw || '');
+  try {
+    const url = new URL(text);
+    if (url.username) url.username = '***';
+    if (url.password) url.password = '***';
+    if (url.search) url.search = '?***';
+    if (url.hash) url.hash = '#***';
+    return url.toString();
+  } catch {
+    return text
+      .replace(/(https?:\/\/)[^@\s]+@/gi, '$1***@')
+      .replace(/([?&](?:access_token|token|api_key|key)=)[^&\s]+/gi, '$1***');
+  }
+}
+
+function sanitizeProviderText(text, apiKey = '') {
+  let out = sanitizeEndpoint(text);
+  if (apiKey) out = out.split(String(apiKey)).join('***');
+  return out;
+}
 
 // =============================================================================
 // PROVIDER INTERFACE
@@ -36,7 +65,10 @@ class BaseLLMProvider {
         parsed = null;
       }
       if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) {
-        throw new Error(`Invalid LLM base URL scheme (http/https only): ${String(options.baseUrl).slice(0, 80)}`);
+        throw new Error(`Invalid LLM base URL scheme (http/https only): ${sanitizeEndpoint(options.baseUrl).slice(0, 120)}`);
+      }
+      if (parsed.protocol === 'http:' && !isLoopbackHostname(parsed.hostname) && process.env.PRAXIS_ALLOW_INSECURE_HTTP !== '1') {
+        throw new Error(`Insecure HTTP LLM endpoint refused: ${sanitizeEndpoint(options.baseUrl).slice(0, 120)} (use HTTPS, loopback, or PRAXIS_ALLOW_INSECURE_HTTP=1)`);
       }
     }
     this.baseUrl = options.baseUrl || null;
@@ -157,14 +189,17 @@ class BaseLLMProvider {
   }
 
   buildClassificationPrompt(findings, _context) {
-    const items = findings.map(f => ({
-      id: `${f.file}:${f.line}`,
-      rule: f.rule,
-      severity: f.severity,
-      title: f.title,
-      matched: f.matched?.slice(0, 100),
-      description: f.description,
-    }));
+    const items = findings.map(f => {
+      const safe = redactFinding(f);
+      return {
+        id: `${safe.file}:${safe.line}`,
+        rule: safe.rule,
+        severity: safe.severity,
+        title: safe.title,
+        matched: safe.matched?.slice(0, 100),
+        description: safe.description,
+      };
+    });
 
     return `Classify each finding as REAL or FALSE_POSITIVE. For REAL findings, provide a specific fix.
 
@@ -224,7 +259,7 @@ class AnthropicProvider extends BaseLLMProvider {
 
   async complete(systemPrompt, userPrompt, options = {}) {
     const timeoutMs = options.timeoutMs ?? 60_000;
-    const response = await fetch(this.baseUrl, {
+    const response = await fetch(this.baseUrl, { redirect: 'error',
       method: 'POST',
       headers: {
         'x-api-key': this.apiKey,
@@ -242,7 +277,7 @@ class AnthropicProvider extends BaseLLMProvider {
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');
-      throw new Error(`Anthropic API error: HTTP ${response.status} ${body.slice(0, 200)}`);
+      throw new Error(`Anthropic API error: HTTP ${response.status} ${sanitizeProviderText(body.slice(0, 200), this.apiKey)}`);
     }
 
     const data = await response.json();
@@ -263,7 +298,7 @@ class AnthropicProvider extends BaseLLMProvider {
    */
   async completeWithTools(systemPrompt, userPrompt, toolName, inputSchema, options = {}) {
     const timeoutMs = options.timeoutMs ?? 60_000;
-    const response = await fetch(this.baseUrl, {
+    const response = await fetch(this.baseUrl, { redirect: 'error',
       method: 'POST',
       headers: {
         'x-api-key': this.apiKey,
@@ -287,7 +322,7 @@ class AnthropicProvider extends BaseLLMProvider {
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');
-      throw new Error(`Anthropic API error: HTTP ${response.status} ${body.slice(0, 200)}`);
+      throw new Error(`Anthropic API error: HTTP ${response.status} ${sanitizeProviderText(body.slice(0, 200), this.apiKey)}`);
     }
 
     const data = await response.json();
@@ -324,7 +359,7 @@ class OpenAIProvider extends BaseLLMProvider {
 
     const send = async (maxTokens) => {
       const reqBody = { ...body, max_tokens: maxTokens };
-      const response = await fetch(this.baseUrl, {
+      const response = await fetch(this.baseUrl, { redirect: 'error',
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
@@ -374,7 +409,7 @@ class OpenAIProvider extends BaseLLMProvider {
       body.max_tokens = options.maxTokens || 16384;
     }
 
-    const response = await fetch(this.baseUrl, {
+    const response = await fetch(this.baseUrl, { redirect: 'error',
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${this.apiKey}`,
@@ -387,7 +422,7 @@ class OpenAIProvider extends BaseLLMProvider {
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => '');
-      throw new Error(`${this.name} API error: HTTP ${response.status} ${errBody.slice(0, 200)}`);
+      throw new Error(`${this.name} API error: HTTP ${response.status} ${sanitizeProviderText(errBody.slice(0, 200), this.apiKey)}`);
     }
 
     const reader  = response.body.getReader();
@@ -438,7 +473,7 @@ class GoogleProvider extends BaseLLMProvider {
     const generationConfig = { maxOutputTokens: options.maxTokens || 2048 };
     if (options.jsonMode) generationConfig.responseMimeType = 'application/json';
 
-    const response = await fetch(url, { // praxis-ignore SSRF_USER_URL_FETCH - operator-set base URL, scheme-validated in constructor
+    const response = await fetch(url, { redirect: 'error', // praxis-ignore SSRF_USER_URL_FETCH - operator-set base URL, scheme-validated in constructor
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -465,12 +500,27 @@ class GoogleProvider extends BaseLLMProvider {
 // OLLAMA PROVIDER (Local models)
 // =============================================================================
 
+/** Normalize an Ollama endpoint: root URLs gain `/api/chat`, explicit paths preserved. */
+export function normalizeOllamaUrl(raw) {
+  let url = String(raw || '').trim();
+  if (!url) url = 'http://127.0.0.1:11434/api/chat';
+  if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+  try {
+    const u = new URL(url);
+    if (u.pathname === '/' || u.pathname === '') u.pathname = '/api/chat';
+    return u.toString().replace(/\/$/, '');
+  } catch {
+    return url.replace(/\/$/, '');
+  }
+}
+
 class OllamaProvider extends BaseLLMProvider {
   constructor(apiKey, options = {}) {
     super('Ollama', null, options);
-    this.model = options.model || 'gemma4:e4b';
-    this.baseUrl = options.baseUrl || 'http://localhost:11434/api/chat';
+    this.model = options.model || process.env.PRAXIS_LLM_MODEL || process.env.OLLAMA_MODEL || 'gemma4:e4b';
+    this.baseUrl = normalizeOllamaUrl(options.baseUrl || process.env.OLLAMA_BASE_URL || process.env.OLLAMA_HOST || 'http://127.0.0.1:11434/api/chat');
     this.contextWindow = options.contextWindow || options.numCtx || options.num_ctx || null;
+    this.timeoutMs = options.timeoutMs ?? 120_000;
   }
 
   async complete(systemPrompt, userPrompt, options = {}) {
@@ -485,15 +535,22 @@ class OllamaProvider extends BaseLLMProvider {
     if (options.jsonMode) body.format = 'json';
     const numCtx = options.numCtx ?? options.num_ctx ?? this.contextWindow;
     if (numCtx) body.options = { num_ctx: Number(numCtx) };
-    const response = await fetch(this.baseUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
-    });
+    let response;
+    try {
+      response = await fetch(this.baseUrl, { redirect: 'error',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(options.timeoutMs ?? this.timeoutMs ?? 120_000),
+      });
+    } catch (err) {
+      const cause = err?.cause?.code || err?.cause?.message || err?.message || String(err);
+      throw new Error(`Ollama request to ${sanitizeEndpoint(this.baseUrl)} failed (${sanitizeProviderText(cause, this.apiKey)})`, { cause: err });
+    }
 
     if (!response.ok) {
-      throw new Error(`Ollama error: HTTP ${response.status}`);
+      const detail = await response.text().catch(() => '');
+      throw new Error(`Ollama error: HTTP ${response.status}${detail ? ` ${sanitizeProviderText(detail.slice(0, 200), this.apiKey)}` : ''}`);
     }
 
     const data = await response.json();
@@ -546,7 +603,7 @@ class GemmaProvider extends OllamaProvider {
   async classify(findings, context) {
     const prompt = this.buildClassificationPrompt(findings, context);
 
-    const response = await fetch(this.baseUrl, {
+    const response = await fetch(this.baseUrl, { redirect: 'error',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -636,7 +693,7 @@ class OpenAICompatibleProvider extends OpenAIProvider {
     }
 
     const send = async (maxTokens) => {
-      const response = await fetch(this.baseUrl, {
+      const response = await fetch(this.baseUrl, { redirect: 'error',
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
@@ -648,7 +705,7 @@ class OpenAICompatibleProvider extends OpenAIProvider {
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
-        throw new Error(`${this.name} API error: HTTP ${response.status} ${errBody.slice(0, 200)}`);
+        throw new Error(`${this.name} API error: HTTP ${response.status} ${sanitizeProviderText(errBody.slice(0, 200), this.apiKey)}`);
       }
       return response.json();
     };
@@ -678,7 +735,7 @@ class OpenAICompatibleProvider extends OpenAIProvider {
    * Used by DeepAnalyzer multi-tier pipeline on non-Anthropic providers.
    */
   async completeWithTools(systemPrompt, userPrompt, toolName, inputSchema, options = {}) {
-    const response = await fetch(this.baseUrl, {
+    const response = await fetch(this.baseUrl, { redirect: 'error',
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${this.apiKey}`,
@@ -706,7 +763,7 @@ class OpenAICompatibleProvider extends OpenAIProvider {
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');
-      throw new Error(`${this.name} API error: HTTP ${response.status} ${body.slice(0, 200)}`);
+      throw new Error(`${this.name} API error: HTTP ${response.status} ${sanitizeProviderText(body.slice(0, 200), this.apiKey)}`);
     }
 
     const data = await response.json();
@@ -807,14 +864,16 @@ export function autoDetectProvider(rootPath, options = {}) {
     opts.think = true;
     opts.thinkLevel = process.env.PRAXIS_LLM_REASONING;
   }
-  // OPENAI_BASE_URL applies to OpenAI-shaped providers only
-  // (never to anthropic / google / ollama, and never overriding higher-priority keys when auto-detecting).
+  // Precedence: (1) explicit CLI flags, (2) PRAXIS_LLM_PROVIDER env,
+  // (3) configured provider keys, (4) OPENAI_BASE_URL alone (keyless local).
   const explicitBaseUrl = Boolean(options.baseUrl);
+  if (!opts.provider && !opts.local && process.env.PRAXIS_LLM_PROVIDER) {
+    opts.provider = process.env.PRAXIS_LLM_PROVIDER;
+  }
+  // OPENAI_BASE_URL applies ONLY to openai/gpt (and the keyless-custom path
+  // below) — never overwrite another named preset's baseUrl.
   const requested = (opts.provider || '').toLowerCase();
-  const isOpenAIish =
-    requested === 'openai' ||
-    requested === 'gpt' ||
-    Boolean(OPENAI_COMPATIBLE_PRESETS[requested]);
+  const isOpenAIish = requested === 'openai' || requested === 'gpt';
   if (!opts.baseUrl && isOpenAIish && process.env.OPENAI_BASE_URL) {
     opts.baseUrl = process.env.OPENAI_BASE_URL;
   }
@@ -822,6 +881,16 @@ export function autoDetectProvider(rootPath, options = {}) {
   // Explicit provider name requested
   if (opts.provider) {
     const apiKey = resolveApiKey(opts.provider, rootPath);
+    const KEYLESS_PROVIDERS = new Set(['ollama', 'lmstudio', 'gemma4', 'local']);
+    const knownProvider = requested === 'anthropic' || requested === 'claude'
+      || requested === 'google' || requested === 'gemini'
+      || requested === 'openai' || requested === 'gpt'
+      || Boolean(OPENAI_COMPATIBLE_PRESETS[requested]);
+    if (apiKey === null && knownProvider && !KEYLESS_PROVIDERS.has(requested) && !explicitBaseUrl) {
+      // Missing key for a cloud provider: return null instead of building a
+      // broken client that fires an opaque 401 at first use.
+      return null;
+    }
     return createProvider(opts.provider, apiKey, {
       model:      opts.model,
       baseUrl:    opts.baseUrl,
@@ -883,8 +952,9 @@ export function autoDetectProvider(rootPath, options = {}) {
     }
   }
 
-  // Check .env file
-  if (rootPath) {
+  // Check .env file — CFG-01 isolation: only when rootPath IS the operator's
+  // cwd. A scanned target repo's .env is untrusted and must never supply keys.
+  if (rootPath && isCwdDir(rootPath)) {
     const envPath = path.join(rootPath, '.env');
     if (fs.existsSync(envPath)) {
       try {
@@ -943,7 +1013,9 @@ function resolveApiKey(providerName, rootPath) {
     if (envVar && process.env[envVar]) return process.env[envVar];
   }
 
-  if (rootPath) {
+  // CFG-01 isolation: only read .env when rootPath is the operator's cwd —
+  // never silently consume keys from a scanned target directory.
+  if (rootPath && isCwdDir(rootPath)) {
     const envPath = path.join(rootPath, '.env');
     if (fs.existsSync(envPath)) {
       try {
@@ -958,6 +1030,57 @@ function resolveApiKey(providerName, rootPath) {
   }
 
   return null;
+}
+
+/** CFG-01: true only when rootPath is the operator's working directory. */
+function isCwdDir(rootPath) {
+  try { return path.resolve(rootPath) === path.resolve(process.cwd()); } catch { return false; }
+}
+
+/**
+ * Describe the effective LLM configuration with strictly non-secret
+ * metadata (CFG-01): provider, model, endpoint host, and where the
+ * credential came from (`env` / `cwd:.env` / `global:~/.praxis/.env` /
+ * CLI flags). Never returns or logs any raw key material.
+ */
+export function describeLlmConfig(rootPath, options = {}) {
+  let provider;
+  try { provider = autoDetectProvider(rootPath, options); } catch { provider = null; }
+  if (!provider) {
+    return { configured: false, provider: null, model: null, endpointHost: null, source: 'none', local: false };
+  }
+  const name = provider.name || null;
+  const model = provider.model || options.model || process.env.PRAXIS_LLM_MODEL || null;
+  let endpointHost = null;
+  if (provider.baseUrl) {
+    try { endpointHost = new URL(provider.baseUrl).host; } catch { endpointHost = null; }
+  }
+  const local = Boolean(options.local) || name === 'Ollama';
+  let source;
+  if (options.local) {
+    source = 'cli:--local';
+  } else {
+    // Find the env var that supplied this provider's key (name only, never value).
+    const keyVar = (() => {
+      const lower = String(options.provider || name || '').toLowerCase();
+      const preset = OPENAI_COMPATIBLE_PRESETS[lower];
+      const candidates = PROVIDER_ENV_KEYS[lower] || [preset?.envKey || `${lower.toUpperCase()}_API_KEY`];
+      return candidates.find(v => v && process.env[v]) || null;
+    })();
+    if (keyVar) {
+      const origin = getEnvSource(keyVar);
+      if (origin === 'cwd:.env') source = `cwd:.env (${keyVar})`;
+      else if (origin === 'global:~/.praxis/.env') source = `global:~/.praxis/.env (${keyVar})`;
+      else source = `env:${keyVar}`;
+    } else if (options.baseUrl) {
+      source = 'cli:--base-url';
+    } else if (process.env.OPENAI_BASE_URL) {
+      source = 'env:OPENAI_BASE_URL';
+    } else {
+      source = 'none';
+    }
+  }
+  return { configured: true, provider: name, model, endpointHost, source, local };
 }
 
 export { OPENAI_COMPATIBLE_PRESETS };

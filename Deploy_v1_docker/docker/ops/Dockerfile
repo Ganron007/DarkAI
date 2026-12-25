@@ -1,6 +1,7 @@
 # darkai-ops — Praxis + JupyterLab (LAB-13) for technique reference notebooks
 
-FROM node:20-bookworm-slim
+# Praxis v3.0.0 requires Node.js >=24.15.0 (Node 18/20/22 are unsupported).
+FROM node:24-bookworm-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -34,6 +35,10 @@ RUN chmod 0755 /usr/local/bin/praxis
 
 RUN if ! getent group 1000 >/dev/null; then groupadd -g 1000 darkai; fi \
     && if ! getent passwd 1000 >/dev/null; then useradd -m -u 1000 -g 1000 -s /bin/bash darkai; fi \
+    # The repo is bind-mounted from the host (different uid on Windows Docker
+    # Desktop); mark the mount safe so GitHistoryScanner's git calls work
+    # (Praxis v3.0.0 fails the scan closed when an agent cannot run git).
+    && git config --system --add safe.directory /workspace \
     && mkdir -p /workspace /var/lib/darkai /workspace/phases/p0/notebooks \
     && chown -R 1000:1000 /opt/praxis /var/lib/darkai /workspace \
     # Debian ships python3 only; the lab docs invoke `python` inside darkai-ops

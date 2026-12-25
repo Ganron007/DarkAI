@@ -102,7 +102,7 @@ export class ModelFileScanner extends BaseAgent {
     const { rootPath } = context;
     const findings = [];
 
-    let modelFiles = [];
+    let modelFiles;
     try {
       modelFiles = await fg(MODEL_GLOBS, {
         cwd: rootPath,
@@ -141,6 +141,7 @@ export class ModelFileScanner extends BaseAgent {
       const cardPath = this._findModelCardPath(dir);
       if (!cardPath) {
         findings.push(createFinding({
+          evidenceTier: 'proven',
           file: sample,
           line: 0,
           severity: 'low',
@@ -157,6 +158,7 @@ export class ModelFileScanner extends BaseAgent {
         const missing = this._missingCardSections(cardPath);
         if (missing.length >= 2) {
           findings.push(createFinding({
+            evidenceTier: 'proven',
             file: cardPath,
             line: 1,
             severity: 'low',
@@ -321,6 +323,7 @@ export class ModelFileScanner extends BaseAgent {
     const isZip = headBuf.length >= 2 && headBuf[0] === 0x50 && headBuf[1] === 0x4B;
 
     findings.push(createFinding({
+      evidenceTier: 'proven',
       file: filePath,
       line: 0,
       severity: 'high',
@@ -340,7 +343,10 @@ export class ModelFileScanner extends BaseAgent {
 
     let hasReduce = false;
     let hasGlobal = false;
-    if (!isZip && pickleBuf) {
+    // METH-04: also opcode-scan ZIP PyTorch checkpoints (pickleBuf holds the
+    // extracted .pkl entries) — previously ZIPs without a known dangerous
+    // symbol silently skipped the REDUCE check entirely.
+    if (pickleBuf) {
       for (let i = 0; i < pickleBuf.length; i++) {
         const b = pickleBuf[i];
         if (b === PICKLE_OPCODE_REDUCE) hasReduce = true;
@@ -351,6 +357,7 @@ export class ModelFileScanner extends BaseAgent {
 
     if (hits.length > 0) {
       findings.push(createFinding({
+        evidenceTier: 'proven',
         file: filePath,
         line: 0,
         severity: 'critical',
@@ -366,6 +373,7 @@ export class ModelFileScanner extends BaseAgent {
       }));
     } else if (hasReduce && hasGlobal) {
       findings.push(createFinding({
+        evidenceTier: 'proven',
         file: filePath,
         line: 0,
         severity: 'medium',
@@ -386,6 +394,7 @@ export class ModelFileScanner extends BaseAgent {
 
   _informational(filePath, relPath, label, description) {
     return createFinding({
+      evidenceTier: 'proven',
       file: filePath,
       line: 0,
       severity: 'low',

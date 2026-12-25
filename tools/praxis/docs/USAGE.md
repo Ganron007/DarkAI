@@ -2,7 +2,7 @@
 
 Security CLI for AI applications and codebases. Praxis runs 28 built-in scanners
 in parallel batches, maps findings to security standards, and supports reviewed
-LLM remediations with verification and an undo log. Requires Node.js 18 or newer.
+LLM remediations with verification and an undo log. Requires Node.js 24.15 or newer.
 
 For a local static audit, use `praxis scan . --no-ai --no-deps`. Default dependency
 audits contact package services, and configured LLM providers may classify findings.
@@ -53,7 +53,7 @@ npm link                         # exposes `praxis` globally
 node cli/bin/praxis.js --help
 ```
 
-Requires Node.js ≥ 18. No build step — Praxis runs from source via the `bin`
+Requires Node.js ≥ 24.15. No build step — Praxis runs from source via the `bin`
 entry in `package.json`.
 
 ---
@@ -126,6 +126,7 @@ no assurance for that part of the project.
 | `--exclude-tests` | Exclude test directories and files from agent & history scans |
 | `--ai-limit <n>` | Maximum findings sent to LLM classification (default `100`) |
 | `--keep-ai-fp` | Keep AI-flagged false positives in output (tagged rather than dropped) |
+| `--apply-ai-fp` | Suppress findings judged FALSE_POSITIVE by AI before scoring/SARIF (explicit opt-in; default is advisory annotation + retention) |
 | `--trust-plugins` | Execute trusted local `.praxis/agents` plugins with your permissions |
 | `--pdf [file]` | Generate PDF (requires Chrome/Chromium) |
 | `--compare` | Detailed comparison with last scan |
@@ -234,6 +235,7 @@ Credential health check: `.env` coverage, source cross-ref, git history.
 | `--no-ai` | Skip AI classification |
 | `--ai-limit <n>` | Max findings sent to AI classification, severity-prioritized (default: 100) |
 | `--keep-ai-fp` | Keep findings marked FALSE_POSITIVE by AI in scored output |
+| `--apply-ai-fp` | Suppress findings judged FALSE_POSITIVE by AI before scoring (explicit opt-in; default is advisory annotation + retention) |
 | `--deep` | LLM-powered taint analysis with AST scope evaluation |
 | `--review` | Opt-in LLM whole-file architectural review for top AI orchestration, RAG, MCP, and authz modules |
 | `--review-limit <n>` | Max files sent to whole-file LLM review (default: 6) |
@@ -266,6 +268,7 @@ CI/CD pipeline mode: scan, score, exit 1 on failure.
 | `--threshold <score>` | Minimum passing score (default 75) |
 | `--fail-on <severity>` | Fail on findings ≥ this severity |
 | `--always-fail-on <severity>` | Severity floor that even an accepted baseline cannot suppress |
+| `--min-tier <proven\|heuristic\|advisory>` | Only gate (`--fail-on`/`--always-fail-on`) on findings at this evidence tier or above (default `advisory` = all tiers; dependency CVEs count as `proven`) |
 | `--include-findings` | Include finding identities (`file`/`rule`/`severity`) in JSON output — used by the GitHub Action's net-new PR diff |
 | `--sarif <file>` | Write SARIF for GitHub Code Scanning |
 | `--json` | JSON output |
@@ -325,7 +328,7 @@ Deterministic secret fixer: rewrite source + write `.env`. No LLM.
 
 ### `fix from-report [path]`
 
-Apply LLM fixes from a deep-analysis JSON report and open a PR.
+Apply LLM fixes from a deep-analysis JSON report and open a PR. Works with any provider: single-tier deep analysis (e.g. OpenAI) emits actionable `fix` suggestions on confirmed/likely findings, which this command consumes.
 
 | Flag | Description |
 | --- | --- |
@@ -532,7 +535,7 @@ Initialize security configs in your project.
 
 ### `project doctor`
 
-Diagnose environment: Node.js, git, API keys, cache, dependencies.
+Diagnose environment: Node.js, git, cache, dependencies — plus the effective LLM configuration. Doctor reports the **provider, model, endpoint host, and exact config source** (`env:…`, `cwd:.env`, or `global:~/.praxis/.env`) for whichever credential an LLM feature would use, and never prints key material; the same non-secret status is exposed by `praxis web` (`GET /api/config` → `llm`).
 
 ### `project hooks [action]`
 
@@ -681,6 +684,14 @@ single or concurrent scans, watch live progress over SSE, browse findings, and r
 multi-repo **Portfolio** view — aggregated baselines per project plus a findings
 heatmap (projects × categories) with drill-down into per-source findings. Projects
 without a completed scan (or with a stale baseline) are shown honestly as such.
+The UI is a zero-build modular app with six strictly
+compartmentalized views — **Overview** (executive posture only), **Findings**
+(filterable workbench with a slide-over detail drawer showing evidence-tier and
+AI-advisory badges), **Standards** (3-state workspace with drill-down into
+pre-filtered findings), **Inventory** (ABOM & attack surface + agent roster),
+**Portfolio** (org KPIs + heatmap), and **Scans** (launch/progress/cancel) —
+plus a responsive mobile sidebar. The sidebar shows non-secret LLM readiness
+(provider/model from `/api/config`), refreshed on every poll.
 
 **Read-only by default.** It orchestrates scans and shows results. Fix application is
 available only behind the explicit `--enable-fix` opt-in (loopback-only, preview +
@@ -710,9 +721,19 @@ praxis web --port 8080
   so no scan request can ask the server to scan `/` or a home directory.
 - **Anti-CSRF.** Mutating requests must carry a header a cross-origin form cannot set,
   plus a same-origin `Origin` (defends against DNS rebinding).
-- **Nothing is served from disk.** The frontend is generated in memory from the shared
-  theme, so there is no static-file path to traverse.
-- **Bounded work.** Concurrency, queue depth and request body size are all capped.
+- **Allowlist-only static serving.** The shell HTML is generated in memory; the
+  modular frontend under `cli/core/web/public/` is served only through
+  an explicit startup-validated allowlist (`STATIC_ASSETS`) with a fixed MIME per
+  entry — request paths are never joined to the filesystem, so traversal probes
+  and unknown paths return `404`. The page CSP is `script-src 'self'; style-src
+  'self'` (no `unsafe-inline`); see `docs/design/WEB-UI.md` threat **T6**.
+- **Bounded work.** Concurrency, queue depth and request body size are all capped;
+  malformed or oversized JSON bodies return `400`/`413`, and SSE connections are
+  capped at 32 with keepalive and cleanup.
+- **Remote transport warning.** `--allow-remote` prints an explicit plaintext-HTTP
+  warning; non-loopback deployments must terminate TLS at a trusted reverse proxy.
+- **Serialized fix approval.** Per-project apply locking prevents concurrent
+  nonce races; replayed, stale, or TOCTOU-mismatched previews fail closed.
 - **Fix approval (opt-in).** With `--enable-fix` (loopback binds only — startup is
   refused otherwise), a finding's drawer offers *Preview fix…*: the server builds a
   plan with the CLI planner, returns the diff with a single-use nonce (5-minute TTL,
@@ -737,6 +758,8 @@ Vibe-graded security score with emoji and shareable badge.
 ### `praxis score [path]`
 
 Compute a 0–100 security health score.
+
+Scoring (ENG-03): category weights sum to 100 — `llm: 20, secrets: 15, injection: 15, auth: 13, deps: 11, supply-chain: 11, api: 8, config: 7`. Each finding's deduction is weighted by confidence **and** evidence tier (`proven` 1.0 × `heuristic` 0.85 × `advisory` 0.5), with a bounded `low: 1` deduction per category. `ScoringEngine.compute()` returns `tierCounts {proven, heuristic, advisory}`, also emitted in scan JSON. Scores are not comparable across major engine revisions.
 
 | Flag | Description |
 | --- | --- |
@@ -831,11 +854,11 @@ praxis scan standard nist-ai-600-1 . --format compliance
 
 In the JSON / SARIF / HTML reports:
 - Each finding carries `standards: { 'owasp-llm': ['LLM01'], ... }`.
-- The top-level `standardsSummary` shows per-standard coverage (e.g. `4/10`) with per-control `status` and `detectable` flags.
+- The top-level `standardsSummary` shows per-standard coverage (e.g. `4/10`) with per-control `status` and `detectable` flags. Statuses are 3-state: `flagged` (findings mapped), `clear` (statically assessable, zero findings mapped), and `not_statically_assessable` (`detectable: false` — no deterministic static producer; never a pass).
 - `mitre-atlas` JSON reports include an `atlas` block hydrating flagged techniques with tactics, mitigations, and case studies.
 - SARIF embeds standards as `result.properties.standards` plus a flat `tags`
   array — GitHub Code Scanning will display them as labels.
-- HTML reports render a "Standards Compliance" section with the 3-state coverage map and a reading legend.
+- HTML reports render a "Standards Compliance" section with the 3-state coverage map (`FLAGGED` / `NO FINDINGS MAPPED` / `NOT STATICALLY ASSESSABLE`) and a reading legend; “no findings mapped” is explicitly not a pass or compliance assertion.
 
 **Adding a new standard**: drop a module under
 `cli/utils/standards/sources/<name>.js` exporting `name`, `version`, `title`,
@@ -876,19 +899,28 @@ Praxis incorporates a pure-ESM scope and dataflow engine (`cli/core/ast/`): Acor
 | `PERPLEXITY_API_KEY` | Perplexity |
 | `XAI_API_KEY` | xAI (Grok) |
 | `MOONSHOT_API_KEY` / `KIMI_API_KEY` | Kimi (Moonshot AI) |
-| `OPENAI_BASE_URL` | Custom OpenAI-compatible endpoint (OpenRouter, LM Studio, vLLM, ...) |
+| `OPENAI_BASE_URL` | Custom OpenAI-compatible endpoint (OpenRouter, LM Studio, vLLM, ...) — applied only to the `openai` provider |
+| `PRAXIS_LLM_PROVIDER` | Preferred provider name (e.g. `openai`, `anthropic`, `ollama`) when no `--provider` flag is given |
 | `PRAXIS_LLM_MODEL` | Default model when no `--model` flag is given |
 | `PRAXIS_LLM_REASONING` | `low`/`medium`/`high` — enables extended thinking (reasoning_effort) |
+| `OLLAMA_HOST` / `OLLAMA_BASE_URL` | Local Ollama endpoint for `--local` (bare host:port gets `/api/chat` appended) |
+| `OLLAMA_MODEL` | Default local Ollama model |
 
 `--local` uses Ollama; no key needed.
 
 ### `.env` loading
 
-Praxis loads a `.env` file from your **working directory** at startup
-(`.env.example` in the repo is the documented template; `.env` is gitignored).
-Real environment variables always win over `.env`; CLI flags
-(`--provider`, `--model`, `--base-url`) win over both. `OPENAI_BASE_URL`
-applies only to OpenAI-shaped providers (never anthropic/google/ollama).
+Praxis loads configuration at startup with per-variable precedence (highest
+first): **CLI flags → real environment variables → your working directory's
+`.env` → `~/.praxis/.env`** (the global fallback, `CFG-01` —
+created `0600` on POSIX, so globally installed users don't need a key in every
+repo). `.env.example` in the repo is the documented template; `.env` files are
+gitignored. A **scanned target's `.env` is never read for keys** unless that
+target *is* your working directory: scanning an untrusted repo uses your shell /
+cwd / global configuration only. `OPENAI_BASE_URL` applies only to
+OpenAI-shaped providers (never anthropic/google/ollama). Run
+`praxis project doctor` to see the effective provider, model, endpoint host,
+and exact config source (never key material).
 
 ```bash
 # .env — cloud LLM features without any flags
@@ -902,8 +934,9 @@ praxis scan full . --deep      # LLM taint analysis, no flags needed
 praxis fix interactive .       # LLM remediation planning
 ```
 
-Run Praxis from the directory that holds your `.env` (the config is the
-operator's, not the target's).
+Put shared credentials in `~/.praxis/.env` once (the config is always the
+operator's, never the target's) and per-repo overrides in the working
+directory's `.env`.
 
 ### Threat intelligence (raise rate limits)
 
@@ -1016,10 +1049,10 @@ The output formatter registry lives in `cli/core/output/`. Built-in formats:
 
 | Format | Flag | Notes |
 | --- | --- | --- |
-| `json` | `--json` | Registry formatter (`cli/core/output/json.js`) emits `schemaVersion: 3` + redacted findings; `scan full` JSON exposes `findings[]`, `standardsSummary`, `compliance`, `agenticSummary`, and `fingerprint` |
-| `sarif` | `--sarif` (`--sarif <file>` on `scan ci`) | SARIF 2.1.0 with **`security-severity`** (critical 9.5 / high 7.5 / medium 5.0 / low 2.5); `scan ci --sarif <file>` writes to `<file>`, other scan commands write SARIF to stdout |
+| `json` | `--json` | Registry formatter (`cli/core/output/json.js`) emits `schemaVersion: 3` + redacted findings (each with `evidenceTier`); `scan full` JSON exposes `findings[]`, `tierCounts`, `standardsSummary`, `compliance`, `agenticSummary`, and `fingerprint` |
+| `sarif` | `--sarif` (`--sarif <file>` on `scan ci`) | SARIF 2.1.0 with **`security-severity`** (critical 9.5 / high 7.5 / medium 5.0 / low 2.5) and `result.properties.evidenceTier` (`proven`/`heuristic`/`advisory`); `scan ci --sarif <file>` writes to `<file>`, other scan commands write SARIF to stdout |
 | `compliance` | `--format compliance` (or `scan standard --format compliance`) | GRC compliance audit text report (scoped to OWASP LLM Top 10 + NIST AI 600-1; other frameworks via `scan standard` / Web UI Standards matrix) |
-| `html` | `--html [file]` | **Professional assessment report** — tabbed single-file report: Overview (KPIs, severity distribution, category breakdown, discovered attack surface, OWASP ASI agentic-risk coverage, score trend), **Agent Coverage**, Findings & AST Dataflow (per-finding rule IDs, severity filter, search, evidence + dataflow panels, LLM verdicts), Standards Matrix, Agent BOM (ABOM), Remediation Plan + **Remediation Ledger** |
+| `html` | `--html [file]` (`--html-dir [dir]` for the multi-page suite) | **Professional assessment report** — tabbed single-file report: Overview (KPIs, severity + **evidence-tier distributions**, category breakdown, discovered attack surface, OWASP ASI agentic-risk coverage, score trend), **Agent Coverage**, Findings & AST Dataflow (per-finding rule IDs, severity **and evidence-tier** filters, `PROVEN`/`HEURISTIC`/`ADVISORY` badges, `ADVISORY FP` annotations, search, evidence + dataflow panels, LLM verdicts), Standards Matrix, Agent BOM (ABOM), Remediation Plan + **Remediation Ledger** |
 | `pdf` | `--pdf [file]` | Print-rendered PDF (requires Chrome/Chromium) |
 | `csv` | `--csv` | Tabular |
 | `md` | `--md` | Markdown |
@@ -1093,7 +1126,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Ganron007/Praxis@v2.0.1
+      - uses: Ganron007/Praxis@v3.0.0
         with:
           path: '.'
           threshold: '80'
@@ -1106,7 +1139,7 @@ jobs:
           always-fail-on: 'critical'
 ```
 
-Use a release tag or commit for reproducibility; `v2` is the floating 2.x release-line tag (`v1` remains pinned at 1.6.0).
+Use a release tag or commit for reproducibility; `v3` is the floating 3.x release-line tag (`v2` remains pinned at 2.3.0 and `v1` at 1.6.0).
 Inside this repository, `uses: ./` runs the checked-out source.
 
 Outputs: `score`, `grade`, `findings`, `secrets`, `vulns`, `cves`,
@@ -1131,10 +1164,10 @@ to a workflow warning and never affect the gate.
 
 ### Plain CLI in CI
 
-After 2.0.1 is published to npm, install that exact version in your CI setup:
+After 3.0.0 is published to npm, install that exact version in your CI setup:
 
 ```bash
-npm install -g praxis-sec@2.0.1
+npm install -g praxis-sec@3.0.0
 praxis scan ci . --fail-on high --sarif results.sarif
 ```
 

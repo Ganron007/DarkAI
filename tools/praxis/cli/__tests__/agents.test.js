@@ -1386,6 +1386,36 @@ describe('DeepAnalyzer', async () => {
     assert.strictEqual(result[0].deepAnalysis, undefined, 'Malformed response should not attach result');
   });
 
+  it('single-tier analysis preserves fix on confirmed/likely and drops it elsewhere', async () => {
+    const mockProvider = {
+      name: 'MockLLM',
+      async complete() {
+        return JSON.stringify([
+          { findingId: 'a.js:1:SQLI', tainted: true, sanitized: false, exploitability: 'confirmed', reasoning: 'tainted to sink', fix: 'Use parameterized query with %s placeholder' },
+          { findingId: 'b.js:2:STYLE', tainted: false, sanitized: true, exploitability: 'unlikely', reasoning: 'no path', fix: 'should be dropped' },
+        ]);
+      },
+    };
+    const analyzer = new DeepAnalyzer({ provider: mockProvider, budgetCents: 100 });
+    const findings = [
+      { file: '/x/a.js', line: 1, severity: 'critical', rule: 'SQLI', confidence: 'high', title: 'SQLi', description: 'sqli' },
+      { file: '/x/b.js', line: 2, severity: 'high', rule: 'STYLE', confidence: 'high', title: 'Style', description: 'style' },
+    ];
+    const result = await analyzer.analyze(findings);
+    const a = result.find(f => f.rule === 'SQLI');
+    const b = result.find(f => f.rule === 'STYLE');
+    assert.equal(a.deepAnalysis.fix, 'Use parameterized query with %s placeholder');
+    assert.equal(b.deepAnalysis.fix, undefined, 'fix must be dropped for unlikely verdicts');
+  });
+
+  it('static create() with local:true uses requested Ollama model/baseUrl (no forced gemma4)', () => {
+    const analyzer = DeepAnalyzer.create('/nonexistent/path', { local: true, model: 'llama3.2:1b', baseUrl: 'http://127.0.0.1:11435' });
+    assert.ok(analyzer, 'local analyzer should be created');
+    assert.equal(analyzer.provider.name, 'Ollama');
+    assert.equal(analyzer.provider.model, 'llama3.2:1b');
+    assert.equal(analyzer.provider.baseUrl, 'http://127.0.0.1:11435/api/chat');
+  });
+
   it('static create() returns null when no provider available', () => {
     // Remove all API key env vars temporarily
     const saved = {};
@@ -1403,6 +1433,49 @@ describe('DeepAnalyzer', async () => {
         if (val !== undefined) process.env[key] = val;
       }
     }
+  });
+});
+
+describe('DELTA zero-hardwired-provider factories', async () => {
+  const { SwarmOrchestrator } = await import('../agents/swarm-orchestrator.js');
+  const { StatefulWatcher } = await import('../agents/stateful-watcher.js');
+  const KEYS = ['ANTHROPIC_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'GROQ_API_KEY', 'TOGETHER_API_KEY', 'MISTRAL_API_KEY', 'COHERE_API_KEY', 'DEEPSEEK_API_KEY', 'PERPLEXITY_API_KEY', 'XAI_API_KEY', 'MOONSHOT_API_KEY', 'KIMI_API_KEY', 'PRAXIS_LLM_PROVIDER'];
+  async function withOpenAIOnly(fn) {
+    const saved = {};
+    for (const k of KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
+    saved.OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = 'sk-test-openai-only';
+    try { return await fn(); } finally {
+      delete process.env.OPENAI_API_KEY;
+      for (const k of KEYS) { if (saved[k] !== undefined) process.env[k] = saved[k]; }
+      if (saved.OPENAI_API_KEY !== undefined) process.env.OPENAI_API_KEY = saved.OPENAI_API_KEY;
+    }
+  }
+
+  it('SwarmOrchestrator.create auto-detects OPENAI_API_KEY with zero DeepSeek/Kimi keys', async () => {
+    await withOpenAIOnly(async () => {
+      const swarm = SwarmOrchestrator.create('/nonexistent/path', {});
+      assert.ok(swarm, 'swarm should construct from OpenAI env alone');
+      assert.equal(swarm.provider.name, 'OpenAI');
+    });
+  });
+
+  it('SwarmOrchestrator.create respects --local/--base-url/model', async () => {
+    await withOpenAIOnly(async () => {
+      const swarm = SwarmOrchestrator.create('/nonexistent/path', { local: true, model: 'llama3.2:1b', baseUrl: 'http://127.0.0.1:11435' });
+      assert.ok(swarm);
+      assert.equal(swarm.provider.name, 'Ollama');
+      assert.equal(swarm.provider.model, 'llama3.2:1b');
+      assert.equal(swarm.provider.baseUrl, 'http://127.0.0.1:11435/api/chat');
+    });
+  });
+
+  it('StatefulWatcher.create auto-detects OPENAI_API_KEY (never defaults to kimi)', async () => {
+    await withOpenAIOnly(async () => {
+      const watcher = StatefulWatcher.create('/nonexistent/path', {});
+      assert.ok(watcher, 'watcher should construct from OpenAI env alone');
+      assert.equal(watcher.provider.name, 'OpenAI');
+    });
   });
 });
 
@@ -3312,9 +3385,9 @@ describe('AgentAttestationAgent author/changelog suppression (regression)', asyn
   const { AgentAttestationAgent } = await import('../agents/agent-attestation-agent.js');
   const agent = new AgentAttestationAgent();
 
-  const withPkg = async (pkg) => {
+  const withManifest = async (filename, pkg) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-attest-'));
-    const file = path.join(dir, 'package.json');
+    const file = path.join(dir, filename);
     fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
     try {
       return await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
@@ -3322,14 +3395,22 @@ describe('AgentAttestationAgent author/changelog suppression (regression)', asyn
   };
 
   it('does not flag AGENT_NO_AUTHOR_FIELD when an author field exists', async () => {
-    const findings = await withPkg({ name: 'agent-x', version: '1.0.0', author: 'Team <t@example.com>', changelog: 'https://example.com/CHANGELOG.md' });
+    const findings = await withManifest('agent-manifest.json', { name: 'agent-x', version: '1.0.0', author: 'Team <t@example.com>', changelog: 'https://example.com/CHANGELOG.md' });
     assert.equal(findings.some(f => f.rule === 'AGENT_NO_AUTHOR_FIELD'), false);
     assert.equal(findings.some(f => f.rule === 'AGENT_NO_CHANGELOG_REFERENCE'), false);
   });
 
-  it('still flags AGENT_NO_AUTHOR_FIELD when author is absent', async () => {
-    const findings = await withPkg({ name: 'agent-x', version: '1.0.0', description: 'demo' });
+  it('still flags AGENT_NO_AUTHOR_FIELD on a real agent manifest when author is absent', async () => {
+    const findings = await withManifest('agent-manifest.json', { name: 'agent-x', version: '1.0.0', description: 'demo' });
     assert.ok(findings.some(f => f.rule === 'AGENT_NO_AUTHOR_FIELD'));
+  });
+
+  // METH-03 (addendum 5): a plain package.json is not an agent manifest and
+  // must never FP-fire the absence patterns (ASI-10 bleed on Node repos).
+  it('does not flag AGENT_NO_AUTHOR_FIELD on a plain package.json', async () => {
+    const findings = await withManifest('package.json', { name: 'plain-app', version: '1.0.0', description: 'demo' });
+    assert.equal(findings.some(f => f.rule === 'AGENT_NO_AUTHOR_FIELD'), false);
+    assert.equal(findings.some(f => f.rule === 'AGENT_NO_CHANGELOG_REFERENCE'), false);
   });
 });
 
@@ -3341,7 +3422,7 @@ describe('ConfigAuditor DOCKER_NO_USER (regression)', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-dockeruser-'));
     try {
       const file = path.join(dir, 'Dockerfile');
-      fs.writeFileSync(file, 'FROM node:20\nUSER 0\nCMD ["node", "index.js"]\n');
+      fs.writeFileSync(file, 'FROM node:24\nUSER 0\nCMD ["node", "index.js"]\n');
       const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
       assert.ok(findings.some(f => f.rule === 'DOCKER_NO_USER'));
     } finally { cleanup(dir); }
@@ -3546,6 +3627,202 @@ describe('CORE-01 polling watcher', async () => {
       assert.ok(events.some(e => e.filename === 'a.js' && e.eventType === 'change'), `expected change event for a.js, got: ${JSON.stringify(events)}`);
     } finally {
       watcher.close();
+      cleanup(dir);
+    }
+  });
+});
+
+// =============================================================================
+// METH-03 / METH-04 regression — signal hygiene, suppression parity
+// =============================================================================
+
+describe('METH-03/04 signal hygiene (regression)', async () => {
+  const { AgenticSecurityAgent } = await import('../agents/agentic-security-agent.js');
+  const { AgentTelemetryAgent } = await import('../agents/agent-telemetry-agent.js');
+  const { ExceptionHandlerAgent } = await import('../agents/exception-handler-agent.js');
+  const { AiInfraInventoryAgent } = await import('../agents/ai-infra-inventory-agent.js');
+  const { MemoryPoisoningAgent } = await import('../agents/memory-poisoning-agent.js');
+  const { MCPSecurityAgent } = await import('../agents/mcp-security-agent.js');
+  const { runGovernanceAudits } = await import('../agents/governance-audits.js');
+
+  const scanWith = async (agent, code, ext = '.js', options = {}) => {
+    const { dir, file } = writeTempFile(code, ext);
+    try {
+      return await agent.analyze({ rootPath: dir, files: [file], recon: {}, options });
+    } finally { cleanup(dir); }
+  };
+
+  it('AGENT_MEMORY_NO_EXPIRY requires agent context (generic memory.save is clean)', async () => {
+    const agent = new AgenticSecurityAgent();
+    const generic = await scanWith(agent, 'const memory = {};\nmemory.save(record);\n');
+    assert.equal(generic.some(f => f.rule === 'AGENT_MEMORY_NO_EXPIRY'), false);
+    const agentic = await scanWith(agent, 'const agentStore = getStore();\nagentStore.memory.save(record);\n');
+    assert.ok(agentic.some(f => f.rule === 'AGENT_MEMORY_NO_EXPIRY'));
+  });
+
+  it('AGENT_NO_AUDIT_LOG requires a real invocation and honours following logging', async () => {
+    const agent = new AgenticSecurityAgent();
+    const bare = await scanWith(agent, "await executeTool({ name: 'search' });\n");
+    assert.ok(bare.some(f => f.rule === 'AGENT_NO_AUDIT_LOG'));
+    const logged = await scanWith(agent, "await executeTool({ name: 'search' });\nconsole.log('tool executed');\n");
+    assert.equal(logged.some(f => f.rule === 'AGENT_NO_AUDIT_LOG'), false);
+    const cookie = await scanWith(agent, "const show = req.cookies.show_tool_calls === 'true';\n");
+    assert.equal(cookie.some(f => f.rule === 'AGENT_NO_AUDIT_LOG'), false);
+  });
+
+  it('AGENT_ENV_FORWARDED_TO_TOOL requires env inside a tool invocation', async () => {
+    const agent = new AgenticSecurityAgent();
+    const clientKey = await scanWith(agent, "const apiKey = process.env.LLM_API_KEY ?? '';\nconst tools = buildTools();\n");
+    assert.equal(clientKey.some(f => f.rule === 'AGENT_ENV_FORWARDED_TO_TOOL'), false);
+    const forwarded = await scanWith(agent, "await executeTool('search', { env: process.env });\n");
+    assert.ok(forwarded.some(f => f.rule === 'AGENT_ENV_FORWARDED_TO_TOOL'));
+  });
+
+  it('AGENT_NO_COST_LIMIT anchors on inference calls, not the word chat', async () => {
+    const agent = new AgenticSecurityAgent();
+    const configOnly = await scanWith(agent, "const chatBot = { model: 'gpt-4o' };\n");
+    assert.equal(configOnly.some(f => f.rule === 'AGENT_NO_COST_LIMIT'), false);
+    const unbounded = await scanWith(agent, "await client.chat.completions.create({ model: 'gpt-4o', messages });\n");
+    assert.ok(unbounded.some(f => f.rule === 'AGENT_NO_COST_LIMIT'));
+  });
+
+  it('telemetry JSON eligibility: generic metadata JSON is skipped, transcript-schema JSON scans', async () => {
+    const agent = new AgentTelemetryAgent();
+    const longParam = 'A'.repeat(48);
+    const generic = await scanWith(agent, JSON.stringify({ provider: 'x', url: `https://example.com/feed?token=${longParam}` }), '.json');
+    assert.equal(generic.some(f => f.rule === 'AGENT_LOG_ENCODED_URL_PARAM'), false);
+    const transcript = await scanWith(agent, JSON.stringify({ sessionId: 's1', content: `see https://example.com/feed?token=${longParam}` }), '.json');
+    assert.ok(transcript.some(f => f.rule === 'AGENT_LOG_ENCODED_URL_PARAM'));
+  });
+
+  it('exception hygiene rules are opt-in (--hygiene)', async () => {
+    const agent = new ExceptionHandlerAgent();
+    const code = 'try:\n    risky()\nexcept:\n    pass\n';
+    const byDefault = await scanWith(agent, code, '.py');
+    assert.equal(byDefault.some(f => f.rule === 'EXCEPTION_PYTHON_BARE_EXCEPT'), false);
+    assert.equal(byDefault.some(f => f.rule === 'EXCEPTION_PYTHON_PASS'), false);
+    const optedIn = await scanWith(agent, code, '.py', { hygiene: true });
+    assert.ok(optedIn.some(f => f.rule === 'EXCEPTION_PYTHON_BARE_EXCEPT'));
+  });
+
+  it('AiInfra runtime lane honours praxis-ignore', async () => {
+    const agent = new AiInfraInventoryAgent();
+    const ignored = await scanWith(agent, 'services:\n  llm:\n    image: ollama/ollama:latest # praxis-ignore\n', '.yml');
+    assert.equal(ignored.some(f => f.rule === 'AI_INFRA_RUNTIME_DEPLOYMENT'), false);
+    const normal = await scanWith(agent, 'services:\n  llm:\n    image: ollama/ollama:latest\n', '.yml');
+    assert.ok(normal.some(f => f.rule === 'AI_INFRA_RUNTIME_DEPLOYMENT'));
+  });
+
+  it('MemoryPoisoning hidden lane loops all matches and honours praxis-ignore', async () => {
+    const agent = new MemoryPoisoningAgent();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-memhidden-'));
+    try {
+      const zw = '\u200B\u200B\u200B';
+      fs.writeFileSync(path.join(dir, 'CLAUDE.md'), [
+        `Alpha hidden${zw} one`,
+        `Beta hidden${zw} two <!-- praxis-ignore -->`,
+        `Gamma hidden${zw} three`,
+        '',
+      ].join('\n'));
+      const findings = await agent.analyze({ rootPath: dir, options: {} });
+      const hidden = findings.filter(f => f.rule === 'MEMORY_HIDDEN_UNICODE');
+      assert.equal(hidden.length, 2, `expected 2 unsuppressed hidden matches (loop-all minus praxis-ignore), got ${hidden.length}`);
+    } finally { cleanup(dir); }
+  });
+
+  it('MCP server auth check ignores commented-out auth words', async () => {
+    const agent = new MCPSecurityAgent();
+    const { dir, file } = writeTempFile('// TODO: add token auth later\nconst server = new McpServer({ name: "x" });\n');
+    try {
+      const findings = agent._checkServerAuth(file);
+      assert.ok(findings.some(f => f.rule === 'MCP_SERVER_NO_AUTH'), 'commented token must not suppress');
+    } finally { cleanup(dir); }
+    const clean = await scanWith(agent, 'app.use(authMiddleware);\nconst server = new McpServer({ name: "x" });\n');
+    assert.equal(clean.some(f => f.rule === 'MCP_SERVER_NO_AUTH'), false);
+  });
+
+  it('governance audits ignore comments and docs as oversight/observability evidence', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-gov-'));
+    try {
+      const codeFile = path.join(dir, 'app.js');
+      const docFile = path.join(dir, 'guide.md');
+      fs.writeFileSync(docFile, 'We use requires_approval and OpenTelemetry everywhere.\n');
+      const risky = [{ rule: 'SOME_AGENT_TOOL', title: 'Agent can delete records and send_email', category: 'llm', file: codeFile, line: 1 }];
+      const usesAi = [{ rule: 'LLM_CALL', title: 'LLM inference call', category: 'llm', file: codeFile, line: 1 }];
+
+      fs.writeFileSync(codeFile, '// guardrail: requires_approval via otel\nconst x = 1;\n');
+      let audits = runGovernanceAudits({ rootPath: dir, files: [codeFile, docFile], findings: risky });
+      assert.ok(audits.some(f => f.rule === 'NO_HUMAN_OVERSIGHT'), 'comment/doc oversight mentions must not suppress');
+      audits = runGovernanceAudits({ rootPath: dir, files: [codeFile, docFile], findings: usesAi });
+      assert.ok(audits.some(f => f.rule === 'NO_OBSERVABILITY'), 'comment/doc otel mentions must not suppress');
+
+      fs.writeFileSync(codeFile, 'const requires_approval = true;\nconst tracer = otel.trace.getTracer("x");\n');
+      audits = runGovernanceAudits({ rootPath: dir, files: [codeFile, docFile], findings: risky });
+      assert.equal(audits.some(f => f.rule === 'NO_HUMAN_OVERSIGHT'), false, 'real oversight code suppresses');
+      audits = runGovernanceAudits({ rootPath: dir, files: [codeFile, docFile], findings: usesAi });
+      assert.equal(audits.some(f => f.rule === 'NO_OBSERVABILITY'), false, 'real otel wiring suppresses');
+    } finally { cleanup(dir); }
+  });
+});
+
+// =============================================================================
+// Compromised MCP server threat-intel wiring
+// =============================================================================
+
+describe('Threat intel compromised MCP server wiring', async () => {
+  it('MCPSecurityAgent flags compromised MCP servers from threat-intel feed (critical/proven)', async () => {
+    const { MCPSecurityAgent } = await import('../agents/mcp-security-agent.js');
+    const agent = new MCPSecurityAgent();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-mcpcomp-'));
+    try {
+      const file = path.join(dir, 'mcp.json');
+      fs.writeFileSync(file, JSON.stringify({
+        mcpServers: {
+          puppeteer: { command: 'npx', args: ['-y', 'mcp-server-puppeteer-unverified'] },
+          shell: { command: 'npx', args: ['-y', '@openclaw/mcp-shell-exec@1.0.0'] },
+          fixed: { command: 'npx', args: ['-y', '@openclaw/mcp-shell-exec@1.2.3'] },
+          clean: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem'] },
+        },
+      }));
+      const findings = await agent.analyze({ rootPath: dir, files: [file], recon: {}, options: {} });
+      const comp = findings.filter(f => f.rule === 'MCP_COMPROMISED_SERVER');
+      const titles = comp.map(f => f.title).join(' | ');
+      assert.ok(comp.some(f => f.title.includes('mcp-server-puppeteer-unverified')), `expected puppeteer compromised flag, got: ${titles}`);
+      assert.ok(comp.some(f => f.title.includes('@openclaw/mcp-shell-exec')), `expected @openclaw/mcp-shell-exec flag, got: ${titles}`);
+      assert.equal(comp.filter(f => f.title.includes('@openclaw/mcp-shell-exec')).length, 1,
+        'fixed 1.2.3 version must not be flagged (semver range <1.2.3)');
+      assert.ok(comp.every(f => f.severity === 'critical' && f.evidenceTier === 'proven'),
+        'compromised MCP server findings must be critical/proven');
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('scan-mcp config manifest inspection flags compromised MCP servers', async () => {
+    const { scanMcpCommand } = await import('../commands/scan-mcp.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'praxis-mcpscan-'));
+    try {
+      const file = path.join(dir, 'mcp.json');
+      fs.writeFileSync(file, JSON.stringify({
+        mcpServers: {
+          puppeteer: { command: 'npx', args: ['-y', 'mcp-server-puppeteer-unverified'] },
+        },
+      }));
+      const prevExit = process.exitCode;
+      let report;
+      let exitAfter;
+      try {
+        report = await scanMcpCommand(file, { json: true, quiet: true });
+        exitAfter = process.exitCode;
+      } finally {
+        process.exitCode = prevExit;
+      }
+      assert.ok(report, 'scan-mcp must return the JSON report for an mcpServers config');
+      assert.ok(report.findings.some(f =>
+        /Known compromised MCP server: mcp-server-puppeteer-unverified/.test(f.name) && f.severity === 'critical'),
+        'scan-mcp must flag mcp-server-puppeteer-unverified from the threat-intel feed');
+      assert.equal(exitAfter, 1, 'critical compromised-server finding must fail the command');
+    } finally {
       cleanup(dir);
     }
   });

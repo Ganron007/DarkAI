@@ -16,7 +16,7 @@ const { CICDScanner } = await import('../agents/cicd-scanner.js');
 const { ManagedAgentScanner } = await import('../agents/managed-agent-scanner.js');
 const { HTMLReporter } = await import('../agents/html-reporter.js');
 const { DeepAnalyzer } = await import('../agents/deep-analyzer.js');
-const { renderFrontend } = await import('../core/web/ui.js');
+const { renderFrontend, STATIC_ASSETS } = await import('../core/web/ui.js');
 const { createServer } = await import('../core/web/server.js');
 const { JobQueue } = await import('../core/web/jobs.js');
 const { ASTParser, ScopeTree, TaintTracker } = await import('../core/ast/index.js');
@@ -132,6 +132,20 @@ describe('Bugfix Regressions', () => {
       const ssrfRes = await ssrf.analyze({ rootPath: dir, files: [netFile], recon: {}, options: {} });
       assert.equal(ssrfRes.filter(f => f.rule === 'SSRF_INTERNAL_IP').length, 2);
 
+      // METH-03: bare bind/listen/host-default literals and commented-out
+      // URLs are not SSRF surface and must not fire SSRF_INTERNAL_IP.
+      const bindFile = path.join(dir, 'bind.js');
+      fs.writeFileSync(bindFile, [
+        'server.listen(8080, "127.0.0.1");',
+        'const cfg = { host: "0.0.0.0", port: 3000 };',
+        '// const old = "http://192.168.1.10/internal";',
+        'const dc = process.env.DC_IP || "192.168.77.10";',
+        '',
+      ].join('\n'));
+      const bindRes = await ssrf.analyze({ rootPath: dir, files: [bindFile], recon: {}, options: {} });
+      assert.equal(bindRes.filter(f => f.rule === 'SSRF_INTERNAL_IP').length, 0,
+        'bind/listen/host defaults, env defaults, and comments must not fire SSRF_INTERNAL_IP');
+
       const wfDir = path.join(dir, '.github', 'workflows');
       fs.mkdirSync(wfDir, { recursive: true });
       const wfFile = path.join(wfDir, 'ci.yml');
@@ -177,8 +191,27 @@ describe('Bugfix Regressions', () => {
     const html = renderFrontend();
     assert.ok(!html.includes("removeProject('${esc"));
     assert.ok(!html.includes("copyText('${esc"));
-    assert.ok(html.includes("f.standards?.['owasp-llm']"));
-    assert.ok(html.includes("f.standards?.['mitre-atlas']"));
+    // UI-01 modular frontend: the shell carries no behaviour; every asset
+    // is delegated [data-action] with zero inline handlers, and standards
+    // lookup is dynamic over the kebab-case registry keys in bootstrap.
+    assert.ok(!/<script>([\s\S]*?)<\/script>/.test(html), 'shell must not contain an inline executable script');
+    const bootstrapMatch = html.match(/id="praxis-bootstrap">([\s\S]*?)<\/script>/);
+    assert.ok(bootstrapMatch, 'shell must carry bootstrap JSON');
+    const bootstrap = JSON.parse(bootstrapMatch[1]);
+    const stdNames = bootstrap.standards.map(s => s.name);
+    assert.ok(stdNames.includes('owasp-llm'), 'bootstrap catalog must include owasp-llm');
+    assert.ok(stdNames.includes('mitre-atlas'), 'bootstrap catalog must include mitre-atlas');
+    assert.ok(stdNames.every(n => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n)), `standards keys must be kebab-case: ${stdNames.join(',')}`);
+    const assetTexts = Object.entries(STATIC_ASSETS)
+      .filter(([urlPath]) => urlPath.endsWith('.js'))
+      .map(([, entry]) => fs.readFileSync(entry.file, 'utf8'));
+    for (const text of assetTexts) {
+      assert.ok(!/\bon(click|input|change)=/.test(text), 'public modules must contain zero inline handlers');
+      assert.ok(!text.includes("removeProject('${esc"));
+      assert.ok(!text.includes("copyText('${esc"));
+    }
+    const standardsView = assetTexts.find(t => t.includes("f.standards?.[stdName]"));
+    assert.ok(standardsView, 'Standards view must look up findings via dynamic kebab-case standards keys');
 
     const tok = 'a'.repeat(32);
     const { server } = createServer({

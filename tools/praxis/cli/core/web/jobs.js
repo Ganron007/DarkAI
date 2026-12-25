@@ -240,6 +240,7 @@ export async function runScanWithOrchestrator(rootPath, onProgress, options = {}
           description: f.description,
           matched: f.matched,
           confidence: f.confidence,
+          evidenceTier: 'proven',
           fix: 'Move secret to an environment variable and rotate if exposed.',
         });
       }
@@ -296,9 +297,21 @@ export async function runScanWithOrchestrator(rootPath, onProgress, options = {}
       totalFindings: findings.length,
       scanComplete,
       scanErrors,
-      scanWarnings: (() => { const s = ThreatIntel.getStaleness(); return s.stale ? [{ code: 'intel-stale', message: s.neverUpdated ? 'Threat-intel feed has never been updated (seed-only enrichment)' : `Threat-intel feed is ${Math.max(0, Math.round(s.ageMs / 86_400_000))}d old` }] : []; })(),
+      scanWarnings: (() => {
+        const s = ThreatIntel.getStaleness();
+        const warnings = s.stale
+          ? [{ code: 'intel-stale', message: s.neverUpdated ? 'Threat-intel feed has never been updated (seed-only enrichment)' : `Threat-intel feed is ${Math.max(0, Math.round(s.ageMs / 86_400_000))}d old` }]
+          : [];
+        // FEAT-03 fail-closed parity with audit.js/red-team.js: a rejected
+        // remote ThreatPack signature must never be silent in the web UI.
+        const tpWarning = ThreatIntel.getThreatPackSignatureWarning();
+        if (tpWarning) warnings.push(tpWarning);
+        return warnings;
+      })(),
       skippedAgents: skippedAgents || [],
       agents: agentResults || [],
+      agentResults: agentResults || [],
+      tierCounts: scoreResult?.tierCounts || null,
       recon: recon || null,
       findings,
       score,
